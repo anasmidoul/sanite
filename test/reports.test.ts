@@ -56,6 +56,43 @@ describe("opening a report", { concurrency: 3 }, () => {
     } finally { await w.close(); }
   });
 
+  test("a number never means another report, and a login page is left at once", async () => {
+    const w = await World.create({ twins: true, reports: 4 });
+    try {
+      await w.login();
+      assert.equal((await w.run("reports")).code, 0);
+      assert.equal((await w.run("reports", "3")).code, 0);
+      w.portal.clicks.length = 0;
+      w.portal.scenario.onTop = true; // Number 3 now looks the same, and is another one.
+      assert.equal((await w.run("reports", "3")).code, 22);
+      assert.deepEqual(w.portal.clicks, []);
+      assert.equal((await w.run("reports")).code, 0);
+      Object.assign(w.portal.scenario, { signsOut: true, fileDelay: 5_000 });
+      assert.equal((await w.run("reports", "1")).code, 4);
+      assert.match(w.portal.clicks.join(), /page is clean/);
+      assert.deepEqual(saved(w), []);
+    } finally { await w.close(); }
+  });
+
+  test("the person changes, or the user stops, while a report is on its way", async () => {
+    const w = await World.create({ fileDelay: 2_000 });
+    try {
+      await w.login();
+      const going = w.spawn("reports", "1");
+      const done = w.finish(going);
+      await until(() => w.portal.clicks.some((c) => c.startsWith("Descarregar")));
+      going.kill("SIGINT");
+      await done;
+      await until(() => w.portal.clicks.includes("saved"));
+      await sleep(500);
+      assert.deepEqual(saved(w), []);
+      assert.match((await w.run("status")).out, /A session is open/);
+      w.portal.scenario.swapAtFile = true;
+      const other = await w.run("reports", "1");
+      assert.deepEqual([other.code, other.out], [6, ""]);
+    } finally { await w.close(); }
+  });
+
   test("the original opens in the window, and the next commands still work", async () => {
     const w = await World.create();
     try {
@@ -63,7 +100,7 @@ describe("opening a report", { concurrency: 3 }, () => {
       w.portal.scenario.file = "scan";
       const r = await w.run("reports", "1", "--window");
       assert.equal(r.code, 0, r.err);
-      assert.match(r.out, /open in a new tab/);
+      assert.match(r.out, new RegExp(`1\\. 02/11/2031 {2}${SECRET.report} 1\\n[^]*open in a new tab`));
       assert.equal((await w.run("reports", "--json")).code, 0);
       assert.equal((await w.run("meds")).code, 0);
       assert.deepEqual(saved(w), []);

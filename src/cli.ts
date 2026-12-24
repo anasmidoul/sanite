@@ -10,7 +10,7 @@ import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts"
 import { SCREENS } from "./labels.ts";
 import type { OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
-import { clean, human, json, opened, outline } from "./render.ts";
+import { clean, human, inWindow, json, opened, outline } from "./render.ts";
 
 const HELP = `salud - see your own prescriptions, appointments and reports from La Meva Salut
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
@@ -75,7 +75,7 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     say("Chrome is closed and its temporary data is deleted.");
   } else if (report) {
     const result = data as OpenedReport;
-    if (result.pdf === null) return say("The report is open in a new tab of the Chrome window. Close that tab when you finish. The tool saves no file."), 0;
+    if (result.pdf === null) return say(inWindow(result)), 0;
     say(opened(result, await readPdf(new Uint8Array(Buffer.from(result.pdf, "base64"))), process.stdout.columns || 80));
   } else if (isScreen(name)) {
     say((asJson ? json : human)(data as ReadResult));

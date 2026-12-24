@@ -1,4 +1,5 @@
 // Invented reports as real PDF files, written by hand so that each one has exactly the fault it is meant to have.
+import { deflateSync } from "node:zlib";
 
 /** Text at a place on an A4 page. "y" counts from the top. */
 export const at = (x: number, y: number, text: string, size = 10, font = "F1") => `BT /${font} ${size} Tf ${x} ${842 - y} Td (${text.replace(/[\\()]/g, "\\$&")}) Tj ET\n`;
@@ -13,18 +14,28 @@ const FONTS = {
   F3: "<</Type/Font/Subtype/Type3/FontBBox[0 0 600 700]/FontMatrix[.001 0 0 .001 0 0]/FirstChar 48/LastChar 57/Widths[600 600 600 600 600 600 600 600 600 600]/CharProcs<</x7 5 0 R>>/Encoding<</Differences[48/x7/x7/x7/x7/x7/x7/x7/x7/x7/x7]>>/Resources<<>>>>",
 };
 
-export interface Extra { rotate?: number; annotation?: string }
+export interface Extra {
+  rotate?: number; annotation?: string;
+  /** For files of one page: more fonts, resources, entries of the catalog, and objects numbered from 8. */
+  fonts?: Record<string, string>; resources?: string; catalog?: string; objects?: string[];
+  /** One more part of each page. */
+  part?: string;
+  /** Compresses the pages, and changes the result. */
+  squeeze?: (data: Buffer) => Buffer;
+}
 
-export function pdf(pages: string[], { rotate = 0, annotation }: Extra = {}): Buffer {
+export function pdf(pages: string[], { rotate = 0, annotation, fonts = {}, resources = "", catalog = "", objects: more = [], part, squeeze }: Extra = {}): Buffer {
   const kids = pages.map((_, i) => 6 + 2 * i);
+  const page = (data: string) => (squeeze ? stream("/Filter/FlateDecode", squeeze(deflateSync(data)).toString("latin1")) : stream("", data));
   const stream = (dict: string, data: string) => `<<${dict}/Length ${data.length}>>stream\n${data}\nendstream`;
   const objects = [
-    "<</Type/Catalog/Pages 2 0 R>>",
-    `<</Type/Pages/Count ${pages.length}/Kids[${kids.map((k) => `${k} 0 R`).join(" ")}]/MediaBox[0 0 595 842]/Rotate ${rotate}/Resources<</Font<<${Object.entries(FONTS).map(([k, v]) => `/${k} ${v}`).join("")}>>/XObject<</Im 3 0 R>>>>>>`,
+    `<</Type/Catalog/Pages 2 0 R${catalog}>>`,
+    `<</Type/Pages/Count ${pages.length}/Kids[${kids.map((k) => `${k} 0 R`).join(" ")}]/MediaBox[0 0 595 842]/Rotate ${rotate}/Resources<</Font<<${Object.entries({ ...FONTS, ...fonts }).map(([k, v]) => `/${k} ${v}`).join("")}>>/XObject<</Im 3 0 R>>${resources}>>>>`,
     stream("/Type/XObject/Subtype/Image/Width 2/Height 2/ColorSpace/DeviceGray/BitsPerComponent 8", "\x10\x90\x50\xf0"),
     annotation ?? "null",
     stream("", "600 0 0 0 600 700 d1 0 0 500 700 re f"),
-    ...pages.flatMap((content, i) => [`<</Type/Page/Parent 2 0 R/Contents ${kids[i]! + 1} 0 R${annotation ? "/Annots[4 0 R]" : ""}>>`, stream("", content)]),
+    ...pages.flatMap((content, i) => [`<</Type/Page/Parent 2 0 R/Contents[${kids[i]! + 1} 0 R ${part ?? ""}]${annotation ? "/Annots[4 0 R]" : ""}>>`, page(content)]),
+    ...more,
   ];
   let file = "%PDF-1.4\n";
   const places = objects.map((o, i) => { const place = file.length; file += `${i + 1} 0 obj\n${o}\nendobj\n`; return place; });

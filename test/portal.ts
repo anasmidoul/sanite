@@ -48,12 +48,16 @@ export interface Scenario {
   oddReport: boolean; bareReport: boolean; uncounted: boolean; newReport: boolean;
   /** What the document of a report is, and whether LMS fails to send it. */
   file: keyof typeof FILES | "none"; fileDelay: number;
+  /** Reports 2 and 3 look the same; a new report arrived on top; LMS shows its login page while the document is on its way. */
+  twins: boolean; onTop: boolean; signsOut: boolean;
+  /** Another person's record opens while the document is on its way. */
+  swapAtFile: boolean;
 }
 
 export const NORMAL: Scenario = {
   loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
-  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50,
+  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
 };
 
 const FILES = {
@@ -276,6 +280,11 @@ function app(this: void) {
 
   /** Fetches the document and saves it, step by step as LMS's own code does. */
   async function save(title: string) {
+    if (s.swapAtFile) sessionStorage.ward = "1";
+    if (s.signsOut) {
+      history.replaceState(null, "", "/v2/ajuda/entrar");
+      setTimeout(() => track(/native code/.test(String(URL.createObjectURL)) ? "page is clean" : "page is still hooked"), 700);
+    }
     const answer = await fetch("/document");
     if (!answer.ok) return;
     const bytes = Uint8Array.from(atob(await answer.text()), (c) => c.charCodeAt(0));
@@ -300,15 +309,16 @@ function app(this: void) {
     await wait(s.delay);
     if (me !== run) return;
     if (s.error) return page(el("div", { role: "alert" }, el("p", {}, t("Error de comunicació amb el sistema.", "Error de comunicación con el sistema."))));
-    const total = s.reports + (s.newReport && at > 1 ? 1 : 0);
+    const total = s.reports + (s.newReport && at > 1 ? 1 : 0) + (s.onTop ? 1 : 0);
     if (!total) return page(el("div", {}, el("h3", {}, s.emptyText ?? t("Actualment, no consta cap informe clínic ni cap arxiu de prova diagnòstica d'imatge a la teva història clínica.", "Actualmente, no consta ningún informe clínico ni ningún archivo de prueba diagnóstica de imagen en tu historia clínica.")), el("p", {})));
     const last = Math.ceil(total / 10);
     const cards = Array.from({ length: Math.min(10, total - (at - 1) * 10) }, (_, k) => {
       const n = (at - 1) * 10 + k + 1;
-      const title = nasty(`${S.report} ${n}`);
+      const was = s.onTop ? n - 1 : n;
+      const title = nasty(`${S.report} ${s.twins && was === 3 ? 2 : was}`);
       const bare = s.bareReport && n === 2;
       if (s.oddReport && n === 2) return el("div", {}, el("strong", {}, title));
-      return el("div", {}, el("div", {}, el("span", {}, bare ? "" : `0${1 + (n % 9)}/11/2031`), el("p", {}, title), el("p", {}, bare ? "" : `${S.centre} - ${S.laboratory}`)),
+      return el("div", {}, el("div", {}, el("span", {}, bare ? "" : `0${1 + ((s.twins ? 2 : n) % 9)}/11/2031`), el("p", {}, title), el("p", {}, bare ? "" : `${S.centre} - ${S.laboratory}`)),
         el("div", {}, ...(bare ? [] : [file(t("Document", "Documento"), title, "Descarregar")]), ...(n === 3 ? [file(t("Imatge", "Imagen"), title, "Visualitzar")] : [])));
     });
     page(el("div", {}, ...cards), el("div", {}, el("div", {}, button("Primera pàgina", "first", 1, at === 1), button("Pàgina anterior", "previous", at - 1, at === 1), el("p", {}, String(at)), button("Pàgina següent", "next page", at + 1, at === last), button("Última pàgina", "last", last, at === last)),

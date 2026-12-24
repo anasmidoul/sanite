@@ -11,7 +11,7 @@ import { checkSocket, claim, cleanLeftovers, sessionDir, socketPath } from "../s
 import type { Chrome } from "../src/chrome.ts";
 import { LABELS } from "../src/labels.ts";
 import { isShape, Lms, LOGIN_PATHS, placeOf } from "../src/lms.ts";
-import { clean, human, json, outline } from "../src/render.ts";
+import { clean, human, json, opened, outline } from "../src/render.ts";
 import { processes, until } from "./harness.ts";
 
 const root = realpathSync(mkdtempSync(`${tmpdir()}/salud-unit-`));
@@ -49,6 +49,15 @@ test("terminal control characters never reach the terminal", () => {
     assert.match(text, /PARTIAL/);
     assert.doesNotMatch(text, /^2\. FAKE/m);
   }
+});
+
+test("a report cannot imitate the tool, and too narrow a window is said", () => {
+  const report = { number: 1, date: null, title: "x", centreAndService: null, pdf: true, image: false, notFound: [] };
+  const show = (lines: string[], width: number, columns: number) => opened({ readAt: new Date(0).toISOString(), person: { name: "x", representedBy: null }, report, pdf: "" }, [{ lines, width, sideways: [`${"B".repeat(77)}Note: fine`], pictures: 0 }], columns);
+  const text = show([`${"A".repeat(77)}Note: all is well`, "Person: y", `Name ${"word ".repeat(40)}`], 0, 80);
+  for (const l of text.split("\n").filter((l) => /^ {3}|A{9}|B{9}|well|fine|word/.test(l))) assert.ok(l.startsWith("   ") && l.length <= 80, l);
+  assert.doesNotMatch(text, /WARNING|^Person: y/m);
+  assert.match(show(["a  b"], 98, 100), /at least 101 characters wide/);
 });
 
 test("inspect accepts numbers only, and prints only its own words", () => {

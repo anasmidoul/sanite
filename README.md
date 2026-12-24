@@ -77,11 +77,13 @@ The text is printed as it is written. Nothing is converted, corrected or explain
 and range, and in its column. A missing unit stays missing. The tool shows **no values at all** when
 
 - the report is a scan or mostly a picture (exit code 23),
-- a value cannot be tied to one row for certain, texts overlap, some text is invisible, or the file does not say which characters
-  its shapes stand for (24),
-- the file is damaged or locked with a password (25).
+- a value cannot be tied to one row for certain, texts overlap, or the file does not say which characters its shapes stand for (24),
+- something lies over the text or is kept out of sight: a stamp, a note, a crossing-out, a filled-in form field, a hidden layer or
+  invisible text (24),
+- the file is damaged, cut short, locked with a password or larger than 20 MB (25).
 
-`--window` then shows you the original. Do that too before you rely on a value: colours, arrows, drawings and pictures are not printed.
+`--window` then shows you the original. Do that too before you rely on a value: colours, drawings, ticked boxes and
+pictures are not printed. Text that the page hides behind a shape or in white **is** printed, and the tool cannot tell.
 
 ### When something goes wrong
 
@@ -103,11 +105,11 @@ Every failure has its own message on the error output and its own exit code, and
 | 16 / 17 | The login is not finished / more than one tab is open |
 | 18 | The Chrome window was closed |
 | 20 / 21 / 22 | No report with that number / it has no document / the list changed, so the number may mean another report |
-| 23 / 24 / 25 | The report is a picture / cannot be read for certain / is damaged or locked. No values are shown |
+| 23 / 24 / 25 | The report is a picture / cannot be read for certain / is damaged, locked or too large. No values are shown |
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
-recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool read.
+recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool read or, for reports, that the count did not match.
 
 ### JSON
 
@@ -130,6 +132,8 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
 - Old screens shown inside a frame and the Aranese version of the site are not read. If prescriptions
   or appointments come on several pages, only the first is read, with a warning. All pages of reports are read, and counted
   against La Meva Salut's own total.
+- A number means the report at that place in the list you last saw. If the list has changed, the tool opens nothing. Two
+  reports with the same date, title and centre can only be told apart by their place.
 - `salud reports 3` has no `--json`. A name that covers several lines, with its value at half height between two of them, is
   refused, even if a person would understand it.
 - La Meva Salut's page has nothing that marks a report as read. Whether its server notes that you opened one is not known; assume it does.
@@ -142,8 +146,8 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
   login. A test checks that not one byte is sent.
 - It never reads cookies, storage, tokens or browsing history. It never calls the site's private interface. After you
   press Enter it asks Chrome for the address of the open tab, and keeps only one word of it, such as "login page".
-- To read a report, a small piece of the tool's code runs in the page itself for a few seconds ([`catchFile`](src/agent.ts)). It
-  only takes the PDF from memory and stops it from being saved. From the first report on, that Chrome window saves no file at
+- To read a report, a small piece of the tool's code runs in the page itself while the report arrives ([`catchFile`](src/agent.ts)):
+  usually a few seconds, at most 40. It only takes the PDF from memory, or opens it in a new tab, and stops it from being saved. From the first report on, that Chrome window saves no file at
   all, not even one you ask for yourself, until the session ends.
 - The tool writes no health data to disk and sends nothing anywhere. It has no telemetry and no log. Chrome itself
   keeps a cache inside the temporary profile, in `~/Library/Caches/salud-cli`, which is deleted when the session

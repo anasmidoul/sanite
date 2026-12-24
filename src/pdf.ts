@@ -1,5 +1,4 @@
 import { registerHooks } from "node:module";
-import type { ErrorCode } from "./errors.ts";
 import { SaludError } from "./errors.ts";
 
 /**
@@ -12,15 +11,26 @@ interface Piece { s: string; x: number; end: number; y: number; h: number; shift
 /** "width" is how wide the terminal must be to keep the columns. */
 export interface PdfPage { lines: string[]; width: number; sideways: string[]; pictures: number }
 
+const unclear = (): never => { throw new SaludError("pdf_unclear"); };
+
+// pdf.js is made to show something at any price. These changes make it stop, or say "unknown", where it would guess or skip.
 const PATCHES: Record<string, [string, string][]> = {
-  // A PDF may leave out which character a shape stands for. pdf.js then guesses, and a guess can turn one digit into another.
-  // These two changes make it say "unknown" instead, unless the PDF gives the character or a standard name for it.
   "pdf.worker.mjs": [
+    // A PDF may leave out which character a shape stands for, and a guess can turn one digit into another. A character counts as given if
+    // the PDF names it. The names say nothing in fonts of symbols, where "m" draws a "µ".
     ["    this.differences = properties.differences;", `    this.differences = properties.differences;
     const given = new Set(), names = getGlyphsUnicode(), base = properties.baseEncodingName ? getEncoding(properties.baseEncodingName) : file && !file.isEmpty ? [] : properties.defaultEncoding;
     if (properties.hasIncludedToUnicodeMap && !(properties.toUnicode instanceof IdentityToUnicodeMap)) properties.toUnicode.forEach((code) => given.add(code));
-    this.isGiven = (code) => given.has(code) || (!properties.composite && names[properties.differences?.get(code) ?? base?.[code]] !== undefined);`],
-    ["let unicode = this.toUnicode.get(charcode) || charcode;", `let unicode = this.isGiven(charcode) ? this.toUnicode.get(charcode) || charcode : "\\uFFFD";`],
+    this.isGiven = (code) => given.has(code) || (!properties.composite && !(properties.type === "TrueType" && (properties.flags & 4 || /symbol/i.test(properties.name))) && !/dings/i.test(properties.name) && names[properties.differences?.get(code) ?? base?.[code]] !== undefined);`],
+    ["let unicode = this.toUnicode.get(charcode) || charcode;", `let unicode = this.isGiven(charcode) ? this.toUnicode.get(charcode) || charcode : "\\uFFFD";
+    if (unicode === "\\u00AD") unicode = "-"; else if (width && /\\p{Cf}/u.test(String(unicode))) unicode = "\\uFFFD";`], // Drawn hyphens that would be dropped as invisible.
+    // Text in a font that cannot be loaded, the rest of a damaged page, and a missing part of a page.
+    ["  charsToGlyphs() {\n    return [];", "  charsToGlyphs() {\n    throw new Error();"],
+    ["      info(ex.message);\n      this.eof = true;", "      throw ex;"],
+    ["    streams = streams.filter(s => s instanceof BaseStream && !s.isImageStream);", "    if (!streams.every(s => s instanceof BaseStream && !s.isImageStream)) throw new Error();"],
+    // Every piece of text comes out on its own, with its own place, and is never joined to the next over a wide gap.
+    ["        currentTextState ||= textState.clone();", "        currentTextState ||= textState.clone();\n        flushTextContentItem();"],
+    ["const SPACE_IN_FLOW_MAX_FACTOR = 0.6;", "const SPACE_IN_FLOW_MAX_FACTOR = 0.4;"],
   ],
   // An optional native library, only for drawing.
   "pdf.mjs": [[`      canvas = require("@napi-rs/canvas");`, ""]],
@@ -51,48 +61,65 @@ const pdfjs = () => (loaded ??= (async () => {
 
 export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
   const { getDocument, OPS, Util } = await pdfjs();
+  // The end is missing: what is left could be an older version of the report, before a correction.
+  const tail = Buffer.from(data).toString("latin1").split("%%EOF");
+  if (tail.length < 2 || tail.at(-1)!.length > 1024 || /obj|xref/.test(tail.at(-1)!)) throw new SaludError("pdf_broken");
   const task = getDocument({ data, verbosity: 0, stopAtErrors: true, disableFontFace: true, useSystemFonts: false, useWasm: false });
   const broken = <T>(promise: Promise<T>): Promise<T> => promise.catch(() => { throw new SaludError("pdf_broken"); });
   try {
     const doc = await broken(task.promise);
+    for (const [, layer] of (await broken(doc.getOptionalContentConfig())) as unknown as Iterable<[string, { visible: boolean }]>) if (!layer.visible) unclear();
     const pages: PdfPage[] = [];
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await broken(doc.getPage(n));
       const view = page.getViewport({ scale: 1 });
       const { fnArray, argsArray } = await broken(page.getOperatorList());
       const seen = drawn(fnArray, argsArray, OPS, view.transform, Util.transform, view.width * view.height);
-      if (seen.hidden) throw new SaludError("pdf_unclear");
-      for (const a of await broken(page.getAnnotations()))
-        if (a.subtype === "FreeText" || (a.subtype === "Widget" && a.fieldType !== "Sig" && a.fieldType !== "Btn" && String(a.fieldValue ?? "").trim())) throw new SaludError("pdf_unclear");
+      if (seen.hidden) unclear();
+      // Stamps, crossings-out, notes and filled-in fields lie on top of the page and are not part of its text.
+      for (const a of await broken(page.getAnnotations({ intent: "any" }))) {
+        if (a.subtype === "Widget" && a.fieldType === "Sig") seen.pictures += a.hasAppearance ? 1 : 0;
+        else if (a.subtype !== "Link" && a.subtype !== "Popup" && !(a.subtype === "Widget" && a.fieldType === "Btn" && (a.pushButton || !a.fieldValue || a.fieldValue === "Off"))) unclear();
+      }
 
-      const pieces: Piece[] = [];
-      const sideways: string[] = [];
+      /** By direction of writing, in degrees. */
+      const turned = new Map<number, Piece[]>([[0, []]]);
       const unit = Math.hypot(view.transform[0]!, view.transform[1]!);
       const { items } = await broken(page.getTextContent({ disableNormalization: true }));
       for (const item of items) {
         if (!("str" in item) || !item.str.trim()) continue;
         // Unknown characters: marked by the change above, private ones, and leftovers of codes.
         // oxlint-disable-next-line no-control-regex
-        if (/[\uFFFD\uE000-\uF8FF\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(item.str)) throw new SaludError("pdf_unclear");
+        if (/[\uFFFD\uE000-\uF8FF\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(item.str)) unclear();
         const [a, b, c, d, x, y] = Util.transform(view.transform, item.transform) as number[] as [number, number, number, number, number, number];
         const h = Math.hypot(c, d);
-        if (a > 0 && d < 0 && Math.abs(b) < 0.02 * a) pieces.push({ s: item.str, x, end: x + item.width * unit, y, h });
-        else sideways.push(item.str);
+        if (!h || !(a * d - b * c < 0)) unclear(); // Mirrored.
+        const w = Math.hypot(a, b);
+        const along = (x * a + y * b) / w;
+        const angle = Math.round((Math.atan2(b, a) * 180) / Math.PI);
+        if (!turned.has(angle)) turned.set(angle, []);
+        turned.get(angle)!.push({ s: item.str, x: along, end: along + item.width * unit, y: (y * a - x * b) / w, h });
       }
+      const pieces = turned.get(0)!;
+      turned.delete(0);
+      for (const { x, end, y } of seen.rules) // Crossed out.
+        for (const p of pieces) if (Math.min(end, p.end) - Math.max(x, p.x) > 0.5 * (p.end - p.x) && y > p.y - 0.45 * p.h && y < p.y - 0.12 * p.h) unclear();
       // A page of its own kind: nothing but a picture, or letters drawn as shapes.
-      if (seen.area > 0.3 || (!pieces.length && !sideways.length && seen.marks)) throw new SaludError("pdf_picture");
-      pages.push({ ...layOut(pieces), sideways, pictures: seen.pictures });
+      if (seen.area > 0.3 || (!pieces.length && !turned.size && seen.marks)) throw new SaludError("pdf_picture");
+      const aside = [...turned.values()].map((p) => layOut(p));
+      const { lines, width } = layOut(pieces);
+      pages.push({ lines, width: Math.max(width, ...aside.map((l) => l.width)), sideways: aside.flatMap((l) => l.lines), pictures: seen.pictures });
     }
-    if (!pages.some((p) => p.lines.length)) throw new SaludError(pages.some((p) => p.sideways.length) ? "pdf_unclear" : "pdf_picture");
+    if (!pages.some((p) => p.lines.length || p.sideways.length)) throw new SaludError("pdf_picture");
     return pages;
   } finally { await task.destroy().catch(() => {}); }
 }
 
 /** What the page draws besides plain text: pictures and how much of the page they cover, and text that is there but not visible. */
 function drawn(codes: number[], args: any[], OPS: Record<string, number>, start: number[], combine: (a: number[], b: number[]) => number[], size: number) {
-  let state = { at: start, mode: 0 };
+  let state = { at: start, mode: 0, alpha: 1 };
   const stack: (typeof state)[] = [];
-  const result = { pictures: 0, area: 0, hidden: false, marks: false };
+  const result = { pictures: 0, area: 0, hidden: false, marks: false, rules: [] as { x: number; end: number; y: number }[] };
   const add = (at: number[], times = 1) => { result.pictures += times; result.area += (times * Math.abs(at[0]! * at[3]! - at[1]! * at[2]!)) / size; };
   const names = Object.fromEntries(Object.entries(OPS).map(([k, v]) => [v, k]));
   for (const [i, code] of codes.entries()) {
@@ -103,8 +130,15 @@ function drawn(codes: number[], args: any[], OPS: Record<string, number>, start:
     if (name === "transform") state.at = combine(state.at, a);
     if (name === "paintFormXObjectBegin" && a[0]) state.at = combine(state.at, [...a[0]]);
     if (name === "setTextRenderingMode") state.mode = a[0];
-    if (/^show(Spaced)?Text$/.test(name) && (state.mode === 3 || state.mode === 7)) result.hidden = true;
+    if (name === "setGState") for (const [key, value] of a[0]) if (key === "ca") state.alpha = value;
+    if (/^show(Spaced)?Text$/.test(name) && (state.mode === 3 || state.mode === 7 || !state.alpha)) result.hidden = true;
+    if (/^set(Fill|Stroke)ColorN$/.test(name) && a[0] === "TilingPattern") result.area = 1; // It can hold a whole scanned page.
     if (/^(constructPath|shadingFill)$/.test(name)) result.marks = true;
+    if (name === "constructPath" && a[0] !== OPS.endPath && a[2]) {
+      const [x0, y0, x1, y1] = a[2];
+      const [[left, top], [right, bottom]] = [[x0, y0], [x1, y1]].map(([x, y]) => [0, 1].map((i) => state.at[i]! * x + state.at[i + 2]! * y + state.at[i + 4]!)) as [[number, number], [number, number]];
+      if (Math.abs(bottom - top) < 2) result.rules.push({ x: Math.min(left, right), end: Math.max(left, right), y: (top + bottom) / 2 });
+    }
     if (!/^paint.*(Image|Solid)/.test(name)) continue;
     result.marks = true;
     if (name.endsWith("Repeat")) {
@@ -126,8 +160,6 @@ function written({ s, shift }: Piece): string {
   return small.every(Boolean) ? small.join("") : shift === "up" ? `^${s}` : s;
 }
 
-const unclear = (): never => { throw new SaludError("pdf_unclear" satisfies ErrorCode); };
-
 /** Places the text of one page on a grid of characters. */
 export function layOut(input: Piece[]): Pick<PdfPage, "lines" | "width"> {
   const pieces: Piece[] = [];
@@ -138,7 +170,7 @@ export function layOut(input: Piece[]): Pick<PdfPage, "lines" | "width"> {
   pieces.sort((a, b) => a.x - b.x);
   for (const p of pieces) {
     const beside = pieces.filter((q) => q !== p && (Math.abs(p.x - q.end) < 0.25 * q.h || Math.abs(q.x - p.end) < 0.25 * q.h));
-    const big = beside.find((q) => !q.shift && p.h <= 0.85 * q.h && Math.abs(q.y - p.y) >= 0.1 * q.h && q.y - p.y <= 0.7 * q.h && p.y - q.y <= 0.4 * q.h);
+    const big = beside.find((q) => !q.shift && p.h <= 0.95 * q.h && Math.abs(q.y - p.y) >= 0.1 * q.h && q.y - p.y <= 0.7 * q.h && p.y - q.y <= 0.4 * q.h);
     if (big) { p.shift = p.y < big.y ? "up" : "down"; p.y = big.y; }
     else {
       const before = beside.find((q) => q.shift && q.x < p.x && Math.abs(q.h - p.h) < 0.05 * p.h);
@@ -164,20 +196,33 @@ export function layOut(input: Piece[]): Pick<PdfPage, "lines" | "width"> {
       for (const p of line) for (const q of other) if (Math.abs(q.y - p.y) < 0.75 * Math.min(p.h, q.h)) unclear();
     }
 
-  /** Words with an ordinary space between them, as one run. */
+  /** Words with an ordinary space between them, as one run. A cut is a place where a new piece follows after such a space. */
+  interface Run { text: string; x: number; end: number; cuts: { at: number; x: number; end: number }[] }
   const rows = lines.map((line) => {
-    const runs: { text: string; x: number; end: number }[] = [];
+    const runs: Run[] = [];
     let last: Piece | undefined;
     for (const p of line.sort((a, b) => a.x - b.x)) {
       const h = last ? Math.min(last.h, p.h) : 0;
       const gap = last ? p.x - last.end : 0;
       if (last && gap < -0.25 * h) unclear(); // Printed over each other.
+      if (last && gap < 0.25 * h && !p.shift && !last.shift && Math.abs(p.y - last.y) > 0.1 * h) unclear(); // A raised number of the same size?
       const run = runs.at(-1);
-      if (run && gap < 0.8 * h) { run.text += (gap < 0.12 * h || p.shift ? "" : " ") + written(p); run.end = p.end; }
-      else runs.push({ text: written(p), x: p.x, end: p.end });
+      if (run && gap < 0.4 * h) {
+        const space = gap >= 0.12 * h && !p.shift;
+        if (space) run.cuts.push({ at: run.text.length, x: p.x, end: last!.end });
+        run.text += (space ? " " : "") + written(p);
+        run.end = p.end;
+      } else runs.push({ text: written(p), x: p.x, end: p.end, cuts: [] });
       last = p;
     }
     return { runs, y: line[0]!.y, h: Math.max(...line.map((p) => p.h)) };
+  });
+
+  // A long name can end so close to its value that they look like one run. Where the end of a run lines up with a column of other rows, it is cut.
+  const columns = rows.flatMap((row) => row.runs.slice(1).map((run) => ({ row, x: run.x, end: run.end })));
+  for (const row of rows) row.runs = row.runs.flatMap((run) => {
+    const cut = run.cuts.length > 8 ? undefined : run.cuts.findLast((c) => columns.some((o) => o.row !== row && (Math.abs(o.x - c.x) < 1 || Math.abs(o.end - run.end) < 1 || Math.abs(o.x + o.end - c.x - run.end) < 2)));
+    return cut ? [{ ...run, text: run.text.slice(0, cut.at), end: cut.end }, { text: run.text.slice(cut.at + 1), x: cut.x, end: run.end, cuts: [] }] : [run];
   });
 
   // What stands apart on the page stays apart here, also between rows: a value never lands under the heading beside its own.

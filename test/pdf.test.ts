@@ -63,3 +63,52 @@ test("scanned pages, damaged files and other files are told apart from an empty 
   await refused("pdf_broken", readPdf(new Uint8Array(pdf([TABLE]).subarray(0, 900))));
   await refused("pdf_broken", readPdf(new Uint8Array(Buffer.from("hola"))));
 });
+
+test("a minus sign is never lost, and a raised number never joins the one before it", async () => {
+  const map = "/CIDInit /ProcSet findresource begin begincmap 1 begincodespacerange <00> <ff> endcodespacerange 2 beginbfrange <20> <2c> <0020> <2e> <7e> <002e> endbfrange 1 beginbfchar <2d> <00ad> endbfchar endcmap end";
+  const soft = { fonts: { F4: "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/ToUnicode 8 0 R>>" }, objects: [`<</Length ${map.length}>>stream\n${map}\nendstream`] };
+  assert.deepEqual((await read([at(40, 100, "Exces -2,5 70-110", 10, "F4")], soft))[0]!.lines, ["Exces -2,5 70-110"]);
+  for (const size of [6, 8.5, 9]) assert.deepEqual((await read([at(40, 100, "x10") + at(56.4, 96.5, "9", size) + at(56.6 + 0.556 * size, 100, "/L")]))[0]!.lines, ["x10⁹/L"]);
+  await refused("pdf_unclear", read(["BT /F1 10 Tf 40 700 Td (x10) Tj 4 Ts (9) Tj 0 Ts (/L) Tj ET\n"]));
+  await refused("pdf_unclear", read(["BT /F1 1 Tf 10 0 0 10 40 700 Tm (x10) Tj 10 0 0 10 56.7 702 Tm (9) Tj ET\n"]));
+});
+
+test("symbols that only look like letters to the file, and fonts that cannot be loaded, make it unreadable", async () => {
+  for (const name of ["Symbol", "Wingdings"]) await refused("pdf_unclear", read([TABLE + at(330, 180, "m", 10, "F4")], { fonts: { F4: `<</Type/Font/Subtype/TrueType/BaseFont/${name}/Encoding/WinAnsiEncoding>>` } }));
+  assert.deepEqual((await read([at(40, 100, "m", 10, "F4") + at(45.8, 100, "g/L")], { fonts: { F4: "<</Type/Font/Subtype/Type1/BaseFont/Symbol>>" } }))[0]!.lines, ["\u00b5g/L"]);
+  await refused("pdf_unclear", read([TABLE + at(330, 180, "3", 10, "F4")], { fonts: { F4: "<</Type/Font/Subtype/Type1/BaseFont/Wingdings/Encoding/WinAnsiEncoding>>" } }));
+  await refused("pdf_broken", read([TABLE + at(250, 180, "1,20", 10, "F9")]));
+});
+
+test("half a report is not a report", async () => {
+  const long = TABLE.repeat(1) + Array.from({ length: 30 }, (_, i) => row(200 + 14 * i, `Prova ${i}`, `${i * 7},${i}`, "g/L")).join("");
+  assert.equal((await read([long], { squeeze: (d) => d }))[0]!.lines.at(-1), "Prova 29         203,29    g/L");
+  await refused("pdf_broken", read([long], { squeeze: (d) => d.subarray(0, 0.6 * d.length) }));
+  // A corrected version was added at the end, and the end is missing.
+  await refused("pdf_broken", readPdf(new Uint8Array(Buffer.concat([pdf([TABLE]), Buffer.from("\n90 0 obj\n<<>>\nendobj\n7 0 o")]))));
+  await refused("pdf_broken", read([TABLE], { part: "99 0 R" })); // A page in two parts, one of them missing.
+});
+
+test("close columns stay two columns", async () => {
+  const head = row(100, "Prova") + at(198.4, 100, "Resultat") + at(260, 100, "Anterior") + at(320, 100, "Unitats");
+  const lines = (await read([head + at(40, 116, "Anticossos antizimbrina IgG (CLIA)") + at(198.4, 116, "Negatiu") + row(132, "Zimbrina") + at(198.4, 132, "12") + at(260, 132, "14") + at(320, 132, "g/L")]))[0]!.lines;
+  assert.equal(lines[1]!.indexOf("Negatiu"), lines[0]!.indexOf("Resultat"), lines.join("\n"));
+  for (const two of [at(200, 100, "12") + at(216, 100, "345"), "BT /F1 10 Tf 200 700 Td [(12) -500 (345)] TJ ET\n"]) assert.match((await read([two]))[0]!.lines[0]!, /^12 {2,}345$/);
+});
+
+test("a table turned on its side keeps its rows", async () => {
+  const side = (x: number, y: number, s: string) => `BT /F1 10 Tf 0 1 -1 0 ${y} ${x} Tm (${s}) Tj ET\n`;
+  const [page] = await read([at(40, 60, "Pag 2") + side(40, 100, "Zimbrina") + side(250, 100, "7,35") + side(330, 100, "mg/dL") + side(40, 116, "Altra") + side(330, 116, "g/L")]);
+  assert.deepEqual([page!.lines, page!.sideways], [["Pag 2"], ["Zimbrina  7,35  mg/dL", "Altra           g/L"]]);
+});
+
+test("what the reader sees must be what is printed", async () => {
+  const mark = (kind: string) => ({ annotation: `<</Type/Annot/Subtype/${kind}/Rect[0 0 90 90]/Contents(ANULLAT)>>` });
+  for (const kind of ["Stamp", "StrikeOut", "Ink", "FreeText", "Text"]) await refused("pdf_unclear", read([TABLE], mark(kind)));
+  assert.equal((await read([TABLE], mark("Link")))[0]!.lines.length, 7);
+  await refused("pdf_unclear", read([TABLE + "1 w 251 729 m 281 729 l S\n"])); // A line through 7,35.
+  assert.equal((await read([TABLE + "1 w 40 722 m 500 722 l S\n"]))[0]!.lines.length, 7); // One under it.
+  await refused("pdf_unclear", read([`${TABLE}/G gs ${at(250, 180, "9,99")}`], { resources: "/ExtGState<</G<</ca 0>>>>" }));
+  await refused("pdf_unclear", read([`${TABLE}/OC /L BDC ${at(250, 180, "9,99")}EMC\n`], { resources: "/Properties<</L 8 0 R>>", catalog: "/OCProperties<</OCGs[8 0 R]/D<</OFF[8 0 R]/Order[8 0 R]>>>>", objects: ["<</Type/OCG/Name(x)>>"] }));
+  await refused("pdf_picture", read([`${TABLE}/Pattern cs /P scn 0 0 595 600 re f\n`], { resources: "/Pattern<</P 8 0 R>>", objects: ["<</Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 9 9]/XStep 9/YStep 9/Resources<<>>/Length 11>>stream\n0 0 5 5 re f\nendstream"] }));
+});

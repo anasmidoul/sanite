@@ -71,7 +71,7 @@ export class Lms {
   #document = "";
   #opened: number | undefined;
   /** The reports in the order last shown to the user, so that a number keeps meaning the same report. */
-  #shown: Card[] | undefined;
+  #shown: { cards: Card[]; total: number | null } | undefined;
   /** A report is open in a tab of its own. */
   #second = false;
   cancelled = false;
@@ -298,7 +298,7 @@ export class Lms {
     const cards: Card[] = [];
     for await (const page of this.#pages(first)) cards.push(...page);
     await this.#check(expected);
-    this.#shown = cards;
+    this.#shown = { cards, total: first.page?.total ?? null };
     const isFilter = (s: string) => LABELS.filter.some((l) => s.startsWith(l));
     const dates = first.notices.find(isFilter)?.match(/\d{2}\/\d{2}\/\d{4}/g) ?? [];
     return {
@@ -314,13 +314,16 @@ export class Lms {
     await this.#goTo(LABELS.reports.path);
     await this.#watch("reports");
     await this.#check(expected);
-    let before = 0;
-    for await (const cards of this.#pages(await this.#list("reports"))) {
-      const index = number - 1 - before;
+    const first = await this.#list("reports");
+    const read: Card[] = [];
+    for await (const cards of this.#pages(first)) {
+      const index = number - 1 - read.length;
       const card = cards[index];
-      before += cards.length;
+      read.push(...cards);
+      // The whole list up to here, because two reports can have the same date, title and place.
+      const shown = this.#shown;
+      if (shown && (shown.total !== (first.page?.total ?? null) || JSON.stringify(shown.cards.slice(0, read.length)) !== JSON.stringify(read))) throw new SaludError("list_changed");
       if (!card) continue;
-      if (this.#shown && JSON.stringify(this.#shown[number - 1]) !== JSON.stringify(card)) throw new SaludError("list_changed");
       const report = toReport(card, number);
       if (!report.pdf) throw new SaludError("no_pdf");
       const file = await this.#file(index, JSON.stringify(cards));
@@ -353,8 +356,16 @@ export class Lms {
       const { result } = await this.#chrome.send("Runtime.evaluate", { expression }, this.#session);
       if (!result.objectId) throw new SaludError("temporary");
       if (!(await this.#once<{ pressed: boolean }>({ op: "file", index, signature }))?.pressed) throw new SaludError("page_changed");
-      const file = await this.#chrome.send("Runtime.awaitPromise", { promiseObjectId: result.objectId }, this.#session);
-      if (file.result?.objectId) return file.result.objectId;
+      const file = this.#chrome.send("Runtime.awaitPromise", { promiseObjectId: result.objectId }, this.#session);
+      file.catch(() => {});
+      // LMS may end the session meanwhile. The tool must not stay attached to a login page.
+      for (let place: Place = "lms"; place === "lms" || place === "moving"; place = await this.#place()) {
+        const answer = await Promise.race([file, sleep(250)]);
+        if (answer) {
+          if (answer.result?.objectId) return answer.result.objectId;
+          break;
+        }
+      }
     } catch (error) {
       if (!(error instanceof ProtocolError)) throw error;
     }

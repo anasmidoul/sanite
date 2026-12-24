@@ -280,7 +280,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
 }
 
 /**
- * The only code that runs in the page's own world, for the few seconds in which one report is fetched. LMS's button makes a file in memory
+ * Runs in the page's own world while one report is fetched, usually for a few seconds. LMS's button makes a file in memory
  * and saves it to disk. This takes the file from memory and stops the saving. It puts everything back when it ends. Null means no file came.
  */
 export function catchFile(origin: string, loginPaths: string, ms: number): Promise<Blob | null> | null {
@@ -291,7 +291,7 @@ export function catchFile(origin: string, loginPaths: string, ms: number): Promi
     const end = (file: Blob | null) => {
       URL.createObjectURL = make;
       removeEventListener("click", stop, true);
-      clearTimeout(timer);
+      clearInterval(timer);
       resolve(file);
     };
     const stop = (event: Event) => {
@@ -301,7 +301,8 @@ export function catchFile(origin: string, loginPaths: string, ms: number): Promi
       const file = made.get(link.href);
       if (file) end(file);
     };
-    const timer = setTimeout(end, ms, null);
+    const until = Date.now() + ms;
+    const timer = setInterval(() => { if (Date.now() > until || new RegExp(loginPaths).test(location.pathname)) end(null); }, 100);
     URL.createObjectURL = (object) => {
       const address = make.call(URL, object);
       if (object instanceof Blob) made.set(address, object);

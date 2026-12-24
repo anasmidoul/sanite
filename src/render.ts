@@ -61,18 +61,27 @@ const heading = (person: Person, readAt: string) => [
   `Person: ${line(person.name)}${person.representedBy === null ? "" : ` (opened from the account of ${line(person.representedBy)})`}`, `Read:   ${new Date(readAt).toLocaleString("en-GB")}`,
 ];
 
+export const inWindow = ({ person, readAt, report: r }: OpenedReport) => [
+  ...heading(person, readAt), "", ...report(r), "",
+  "This report is open in a new tab of the Chrome window. Close that tab when you finish. The tool saves no file.",
+  "It also closes when the session does: after 15 minutes without a command.",
+].join("\n");
+
+/** Breaks a line that has no columns to keep, so that the terminal does not break it at its own first column. */
+const fold = (text: string, columns: number) => (/\S {2}/.test(text) ? [text] : text.match(new RegExp(`.{1,${Math.max(20, columns - 3)}}(?= |$)|.{${Math.max(20, columns - 3)}}`, "gu")) ?? [text]).map((l) => `   ${l.trimEnd()}`.trimEnd());
+
 /** The text of one report. Every line of the page is set in, so it can never look like a line of this tool. */
 export function opened({ person, readAt, report: r }: OpenedReport, pages: PdfPage[], columns: number): string {
   const out = [...heading(person, readAt), "", ...report(r), ""];
   const width = Math.max(...pages.map((p) => p.width)) + 3;
   if (width > columns) out.push(`WARNING: make this window at least ${width} characters wide. In a narrower one, lines break and a value can end up under the wrong name.`, "");
   for (const [i, page] of pages.entries()) {
-    out.push(`--- Page ${i + 1} of ${pages.length} ---`, ...(page.lines.length ? page.lines : ["(no text)"]).map((l) => `   ${line(l)}`.trimEnd()));
-    if (page.sideways.length) out.push("--- Written sideways on this page ---", ...page.sideways.map((l) => `   ${line(l)}`));
+    out.push(`--- Page ${i + 1} of ${pages.length} ---`, ...(page.lines.length ? page.lines : ["(no text)"]).flatMap((l) => fold(line(l), columns)));
+    if (page.sideways.length) out.push("--- Written sideways on this page ---", ...page.sideways.flatMap((l) => fold(line(l), columns)));
     if (page.pictures) out.push(`Note: this page also has ${page.pictures} picture(s). What they show is not printed here.`);
     out.push("");
   }
-  out.push("Note: this is the text of the report as it is written. Colours, drawings and marks are not shown, and nothing is interpreted.",
+  out.push("Note: this is the text of the report as it is written. Colours, drawings and marks are not shown. Text that is hidden on the page, for example white on white, is printed too.",
     "Note: before you rely on a value, compare it with the original: repeat the command with --window at the end.", "Note: only a health professional can interpret the results.");
   return out.join("\n");
 }
