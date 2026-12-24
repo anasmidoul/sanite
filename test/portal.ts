@@ -28,7 +28,7 @@ export interface Scenario {
   /** The represented person has the same name as the account holder. */
   sameName: boolean;
   /** One card in another shape; a result counter instead of a pager; a label shown twice; an unknown badge; a visit without a title. */
-  oddCard: boolean; counter: boolean; repeatedRow: boolean; oddBadge: boolean; untitled: boolean;
+  oddCard: boolean; /** Other things that look like a card: one above the first heading, an action under it. */ earlyCard: boolean; action: boolean; /** The second prescription comes later than the first. */ inParts: boolean; counter: boolean; repeatedRow: boolean; oddBadge: boolean; untitled: boolean;
   /** The list changes when the detail page with this number opens. */
   listChangesAt: number | null;
   dialog: boolean; extraSecrets: boolean;
@@ -39,7 +39,7 @@ export interface Scenario {
 
 export const NORMAL: Scenario = {
   loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
-  detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
+  detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
   dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false,
 };
 
@@ -96,6 +96,7 @@ function app(this: void) {
   let run = 0;
   let details = 0;
   let cached = false;
+  let partly = false;
 
   const person = () => nasty(sessionStorage.ward && !s.sameName ? S.child! : S.person!);
   function menu() {
@@ -149,7 +150,14 @@ function app(this: void) {
       const changed = s.listChangesAt !== null && details >= s.listChangesAt ? " NOU" : "";
       return card(names()[i]! + changed, s.oddBadge ? "Novetat" : i === 1 ? t("Disponible en 12 dies", "Disponible en 12 días") : t("Ja disponible", "Ya disponible"), el("span", {}, el("span", {}, t("Vigència:", "Vigencia:")), el("br"), "Del 01/02/2031 al 03/04/2032"), open(i));
     });
+    if (s.inParts && !partly) {
+      partly = true;
+      root.replaceChildren(...head(), el("div", {}, el("h2", {}, t("Medicació vigent", "Medicación vigente")), el("div", {}, ...make(0, 1))));
+      await wait(1000);
+      if (me !== run) return;
+    }
     root.replaceChildren(...head(),
+      ...(s.earlyCard ? [card("SORPRESINA", "Ja disponible", el("span", {}, "Vigència: sempre"), () => {})] : []),
       ...(s.filter ? [el("p", {}, t("Mostrant resultats des de 01/01/2031 fins a 02/02/2031", "Mostrando resultados desde 01/01/2031 hasta 02/02/2031"))] : []),
       ...(s.meds + s.asNeeded ? [
         ...(s.meds ? [el("div", {}, el("h2", {}, t("Medicació vigent", "Medicación vigente")), el("div", {}, ...make(0, s.meds), ...(s.oddCard ? [el("button", {}, el("h4", {}, "SORPRESINA"))] : [])))] : []),
@@ -198,7 +206,7 @@ function app(this: void) {
     const head = [el("h1", {}, "Agenda"), el("p", {}, t("Consulta les cites que tens programades per a visites i proves diagnòstiques. És possible que no es mostrin totes ja que els centres sanitaris s'estan incorporant progressivament a l'agenda.", "Consulta las citas que tienes programadas para visitas y pruebas diagnósticas. Es posible que no se muestren todas ya que los centros sanitarios se están incorporando progresivamente a la agenda.")),
       el("button", { onclick: () => track("request") }, t("Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria"))];
     if (s.error) return root.replaceChildren(...head, el("div", { role: "alert" }, el("p", {}, t("No s’han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.", ""))));
-    root.replaceChildren(...head, ...(s.appointments ? [el("h2", {}, t("Properes cites", "Próximas citas")), el("div", {}, ...visits().map((v, i) =>
+    root.replaceChildren(...head, ...(s.appointments ? [el("h2", {}, t("Properes cites", "Próximas citas")), ...(s.action ? [el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}, "Anul·lar la cita"))] : []), el("div", {}, ...visits().map((v, i) =>
       el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => { track(`visit ${i}`); go("/cites-agenda/agenda/detall-cita", { i }); } },
         el("div", {}, el("h3", {}, `${v.date} · ${v.time}`), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, nasty(S.visit!)), el("p", {}, "Servei de zimbre"), el("p", {}, S.centre!))))))))]
       : [el("div", {}, el("p", {}, t("Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.")))]),

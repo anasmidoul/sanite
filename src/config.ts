@@ -20,7 +20,7 @@ export interface Options {
   loadMs: number;
   /** How long the tab may pass through a login or unknown page before the tool gives up on it. */
   detourMs: number;
-  /** For inspect: how long a page must stay unchanged to count as loaded. */
+  /** How long a page must stay unchanged when nothing else shows that it has loaded. */
   settleMs: number;
   /** How long LMS must keep saying "nothing here" before the tool believes it. */
   emptyMs: { meds: number; appointments: number };
@@ -43,7 +43,7 @@ export const PRODUCTION: Options = {
   totalMs: 60 * 60_000,
   loadMs: 45_000,
   detourMs: 8_000,
-  settleMs: 4_000,
-  // LMS's medication page shows its "nothing prescribed" text while the list is still loading. Its agenda does not.
+  settleMs: 6_000,
+  // LMS's medication page can show its "nothing prescribed" text while the list is still loading. Its agenda does not.
   emptyMs: { meds: 30_000, appointments: 3_000 },
 };

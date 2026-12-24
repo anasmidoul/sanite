@@ -55,7 +55,7 @@ export class Lms {
   #tab: string | undefined;
   #session: string | undefined;
   #world: number | undefined;
-  /** The page last opened by this tool, and when it was first seen showing its title or its loading sign. */
+  /** The page last opened by this tool, and when its title was first seen. */
   #document = "";
   #opened: number | undefined;
   cancelled = false;
@@ -186,7 +186,7 @@ export class Lms {
   }
 
   #appeared(s: ListState): boolean {
-    if (s.onPath && (s.titled || s.busy)) this.#opened ??= Date.now();
+    if (s.onPath && s.titled) this.#opened ??= Date.now();
     return this.#opened !== undefined;
   }
 
@@ -217,7 +217,9 @@ export class Lms {
   async #list(screen: Screen): Promise<ListState> {
     let held = "";
     let since = 0;
-    const needed = (s: ListState) => (s.cards.length ? 600 : s.empty ? this.#options.emptyMs[screen] : 3_000);
+    // LMS shows the title once its requests are on their way. No request running after that means they all ended.
+    const loaded = () => (this.#chrome.idle.get(this.#document) ?? 0) > (this.#opened ?? Infinity);
+    const needed = (s: ListState) => (s.cards.length ? (loaded() ? 600 : this.#options.settleMs) : s.empty ? this.#options.emptyMs[screen] : 3_000);
     const state = await this.#until<ListState>({ op: "list", screen }, (s) => {
       if (s.expired) throw new SaludError("session_expired");
       if (s.captcha) throw new SaludError("blocked");
@@ -225,8 +227,8 @@ export class Lms {
       if (now !== held) { held = now; since = Date.now(); }
       this.#appeared(s);
       // LMS's medication page says "nothing prescribed" while the list is still on its way. Believe it only
-      // if every request finished after the page opened. Time alone would turn a slow list into an empty one.
-      if (s.empty && screen === "meds" && !((this.#chrome.idle.get(this.#document) ?? 0) > (this.#opened ?? Infinity))) return false;
+      // once the page is loaded. Time alone would turn a slow list into an empty one.
+      if (s.empty && !loaded()) return false;
       if (!s.onPath || s.busy || !(s.error || s.odd || s.empty || s.cards.length || s.framed)) return false;
       return Date.now() - since >= needed(s);
     }, (last) => {
@@ -281,7 +283,8 @@ export class Lms {
     const notFound: string[] = [];
     const get = (field: string, block: string, labels: string[]) => pick(state.blocks[block]?.rows ?? [], labels, field, notFound);
     const R = LABELS.medRows;
-    const availability = card.before.find((line) => LABELS.meds.availability.some((l) => line.toLowerCase().startsWith(l.toLowerCase())));
+    // The badge above the name. Its words come from the health service, so there is no list to compare them with.
+    const availability = card.before.length === 1 ? card.before[0] : null;
     if (!availability) notFound.push("availability");
     return {
       name: card.name,
@@ -303,7 +306,7 @@ export class Lms {
         date: get("lastDispensing.date", "dispensing", R.dispensedDate),
         place: get("lastDispensing.place", "dispensing", R.dispensedPlace),
       },
-      availability: availability ?? null,
+      availability: availability || null,
       notices: state.alerts,
       notFound,
     };

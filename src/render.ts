@@ -15,6 +15,7 @@ const LIMITS = {
   meds: ["Medicines dispensed by a hospital are not shown in La Meva Salut."],
   appointments: ["La Meva Salut may leave out visits: some centres are not connected yet, and it hides a source that fails to load."],
 };
+const EMPTY = "If you expected something here, look at the Chrome window before you rely on this.";
 const PARTIAL = "This list has more pages than the tool can read. It is PARTIAL. See the rest in the Chrome window.";
 
 export function json(result: ReadResult): string {
@@ -29,7 +30,7 @@ export function json(result: ReadResult): string {
     status: items.length ? "ok" : "empty",
     allPagesRead,
     lmsNotices,
-    limits: [...(allPagesRead ? [] : [PARTIAL]), ...LIMITS[screen]],
+    limits: [...(allPagesRead ? [] : [PARTIAL]), ...(items.length ? [] : [EMPTY]), ...LIMITS[screen]],
     items,
   }), null, 2);
 }
@@ -42,7 +43,7 @@ export function human(result: ReadResult): string {
   out.push(items.length ? `${items.length} ${items.length === 1 ? what.slice(0, -1) : what}` : `La Meva Salut shows no ${what}.`, "");
   for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : appointment(item, i + 1)), "");
   for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
-  for (const limit of LIMITS[screen]) out.push(`Note: ${limit}`);
+  for (const limit of [...(items.length ? [] : [EMPTY]), ...LIMITS[screen]]) out.push(`Note: ${limit}`);
   return out.join("\n");
 }
 

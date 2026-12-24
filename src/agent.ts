@@ -89,19 +89,23 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       const button = el.closest('button,[role="button"],a');
       if (button && button !== el) continue;
       if (/^H[12]$/.test(el.tagName)) {
-        section = known.find(([, labels]) => is(text(el), labels))?.[0] ?? (is(text(el), S.otherSections) || is(text(el), S.title) ? "" : null);
+        section = known.find(([, labels]) => is(text(el), labels))?.[0] ?? (is(text(el), S.otherSections) ? "" : null);
         if (section) filled.delete(section);
         continue;
       }
       const heading = button ? all(el, "h3") : [];
       if (heading.length) {
         if (section === "" || is(text(heading[0]), S.otherSections)) continue;
-        if (section === null) { odd = true; continue; }
-        const name = heading[0]!;
+        const name = text(heading[0]);
         const lines = all(el, "h3,p");
-        const at = lines.indexOf(name);
+        const at = lines.indexOf(heading[0]!);
+        const before = lines.slice(0, at).map(text);
+        const after = lines.slice(at + 1).map(text);
+        // Only what carries the mark of a real card may ever be pressed: "Vigència: ..." or "date · time".
+        const marked = screen === "meds" ? after.some((t) => L.meds.validity.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name);
+        if (section === null || !marked) { odd = true; continue; }
         filled.add(section);
-        found.push({ el, card: { section, name: text(name), before: lines.slice(0, at).map(text), after: lines.slice(at + 1).map(text) } });
+        found.push({ el, card: { section, name, before, after } });
       } else if (section && (el.tagName === "H3" || (button && !isPager(el)) || (/^(LI|ARTICLE|TR)$/.test(el.tagName) && !all(el, "button h3,a h3,[role=button] h3").length))) {
         odd = true; // Something is listed that is not a card we understand.
       }

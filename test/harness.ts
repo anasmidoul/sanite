@@ -26,7 +26,7 @@ export class World {
     const { port, origin } = world.portal;
     world.options = {
       ...PRODUCTION, origin, startUrl: `http://localhost:${port}/login`, loginHosts: [`localhost:${port}`], queueHosts: [`queue.localhost:${port}`],
-      base: world.base, daemon: [here("daemon-entry.ts"), world.config], loadMs: 6_000, detourMs: 1_500, settleMs: 700, emptyMs: { meds: 2_500, appointments: 800 },
+      base: world.base, daemon: [here("daemon-entry.ts"), world.config], loadMs: 6_000, detourMs: 1_500, settleMs: 1_500, emptyMs: { meds: 2_500, appointments: 800 },
       chromeArgs: [...(process.env.SALUD_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"], ...options,
     };
     writeFileSync(world.config, JSON.stringify(world.options));
@@ -47,7 +47,9 @@ export class World {
     const result: Result = { code: null, out: "", err: "" };
     child.stdout!.on("data", (d) => { result.out += d; this.printed += d; });
     child.stderr!.on("data", (d) => { result.err += d; this.printed += d; });
-    return new Promise((resolve) => { child.on("close", (code) => resolve({ ...result, code })); });
+    // A command that hangs must fail its test, not stop the whole run.
+    const limit = setTimeout(() => { result.err += "HUNG"; child.kill("SIGKILL"); }, 90_000);
+    return new Promise((resolve) => { child.on("close", (code) => { clearTimeout(limit); resolve({ ...result, code }); }); });
   }
 
   /** Starts "salud login" and leaves it at its first question. */

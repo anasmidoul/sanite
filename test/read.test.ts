@@ -65,6 +65,13 @@ describe("reading", { concurrency: 3 }, () => {
     }
   }));
 
+  test("an action that looks like a visit is never pressed", () => session(async (go, w) => {
+    failed(await go({ action: true }, "appointments"), 8);
+    assert.deepEqual(w.portal.clicks, []);
+    assert.equal((await go({ action: true }, "inspect", "appointments")).code, 0);
+    assert.deepEqual(w.portal.clicks, ["visit 0"]);
+  }));
+
   test("empty is said only when LMS says it, and only once it has stopped loading", () => session(async (go) => {
     const nothing = { meds: 0, asNeeded: 0, appointments: 0 };
     for (const [args, words] of [[["meds"], "La Meva Salut shows no active prescriptions."], [["appointments"], "La Meva Salut shows no upcoming appointments."]] as const) {
@@ -73,6 +80,8 @@ describe("reading", { concurrency: 3 }, () => {
       assert.ok(r.out.includes(words));
     }
     assert.equal(JSON.parse((await go({ ...nothing, lang: "es" }, "meds", "--json")).out).status, "empty");
+    const parts = await go({ inParts: true, meds: 2, asNeeded: 0 }, "meds", "--json");
+    assert.equal(JSON.parse(parts.out).items.length, 2);
     // LMS shows its empty text first and the list 1.5 seconds later.
     const late = await go({ staleEmpty: true, delay: 1500, meds: 1, asNeeded: 0 }, "meds", "--json");
     assert.equal(JSON.parse(late.out).items.length, 1);
@@ -107,6 +116,7 @@ describe("reading", { concurrency: 3 }, () => {
     failed(await go({ wrongDetail: true }, "appointments"), 8);
     failed(await go({ listChangesAt: 1 }, "meds"), 10);
     failed(await go({ oddCard: true }, "meds"), 8);
+    failed(await go({ earlyCard: true }, "meds"), 8);
   }));
 
   test("a slow page is waited for, and a page that never answers is a temporary fault", () => session(async (go) => {
@@ -128,7 +138,7 @@ describe("reading", { concurrency: 3 }, () => {
     const counted = await go({ counter: true, meds: 1, asNeeded: 0 }, "meds");
     assert.match(counted.out, /WARNING: .*PARTIAL[^]*La Meva Salut says: S'han trobat un total de 12 resultats/);
     const strange = JSON.parse((await go({ repeatedRow: true, oddBadge: true, meds: 1, asNeeded: 0 }, "meds", "--json")).out).items[0];
-    assert.deepEqual([strange.activeIngredient, strange.availability, strange.notFound], [null, null, ["availability", "activeIngredient"]]);
+    assert.deepEqual([strange.activeIngredient, strange.availability, strange.notFound], [null, "Novetat", ["activeIngredient"]]);
     const untitled = JSON.parse((await go({ untitled: true, appointments: 1 }, "appointments", "--json")).out).items[0];
     assert.deepEqual([untitled.type, untitled.notFound], [null, ["type"]]);
     assert.match((await go({ missingRow: true, meds: 1, asNeeded: 0 }, "meds")).out, /Active ingredient +\(not found on the page\)/);

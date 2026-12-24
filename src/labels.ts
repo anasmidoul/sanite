@@ -43,8 +43,6 @@ export const LABELS = {
     notices: [] as string[],
     unnamed: ["Prescripció sense nom", "Prescripción sin nombre"],
     validity: ["Vigència", "Vigencia"],
-    // Beginnings of the badge above each name: "Disponible en 12 dies", "Ja disponible en cas necessari".
-    availability: ["Ja disponible", "Ya disponible", "Disponible en", "No disponible", "Pendent de validar", "Pendiente de validar"],
   },
 
   medDetail: {

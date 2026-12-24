@@ -98,8 +98,8 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
 - La Meva Salut may not show everything. Some centres are not connected to its agenda, and it can hide a
   source of appointments that fails to load without saying so. Medicines dispensed by a hospital are not listed.
 - La Meva Salut can show its "nothing prescribed" message while prescriptions are still loading. The tool believes it
-  only after the page has finished every request and the message has stayed for 30 seconds. If the page never
-  settles, you get a temporary fault (exit code 10), not an empty list.
+  only after the page has stopped loading and the message has stayed for 30 seconds. If the page never settles, you
+  get a temporary fault (exit code 10), not an empty list. Still, if you expected something, check the window.
 - Old screens shown inside a frame and the Aranese version of the site are not read. For a list with several pages, only
   the first page is read, with a warning.
 - What you read is recorded by La Meva Salut as your own visit, like any other.
