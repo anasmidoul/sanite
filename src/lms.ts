@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import { agent, type Card, catchFile, type DetailState, type ListState, type Query, type Row, type Shape, type Stillness } from "./agent.ts";
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
@@ -52,6 +53,8 @@ export interface ReadResult {
   screen: Screen; readAt: string; person: Person; items: (Medication | Finished | Appointment | PastVisit | Report | Notification)[]; allPagesRead: boolean; lmsNotices: string[];
   /** Reports only: the dates LMS says it searched. */
   period?: { from: string; to: string } | null;
+  /** Reports only: names this list, in this session. */
+  list?: string;
 }
 
 export interface Outline { menu: Shape | null; list: Shape; detail: Shape | null }
@@ -88,8 +91,9 @@ export class Lms {
   /** The page last opened by this tool, and when its title was first seen. */
   #document = "";
   #opened: number | undefined;
-  /** The reports in the order last shown to the person, and to the AI, so that a number keeps meaning the same report to each. */
-  #shown: Partial<Record<Reader, { cards: Card[]; total: number | null; from: string | undefined }>> = {};
+  /** The reports in the order shown, so that a number keeps meaning the same report: the last list of the person, and every list of an AI by its name. */
+  #shown = new Map<string, { cards: Card[]; total: number | null; from: string | undefined }>();
+  #salt = randomUUID();
   /** A report is open in a tab of its own. */
   #second = false;
   cancelled = false;
@@ -391,25 +395,28 @@ export class Lms {
     const cards: Card[] = [];
     for await (const page of this.#pages("reports", first)) cards.push(...page);
     await this.#check(expected);
-    this.#shown[reader] = { cards, total: first.page?.total ?? null, from };
+    const shown = { cards, total: first.page?.total ?? null, from };
+    const list = createHash("sha256").update(JSON.stringify([this.#salt, shown])).digest("hex").slice(0, 16);
+    this.#shown.set(reader === "ai" ? list : reader, shown);
     return {
       screen: "reports", readAt: new Date().toISOString(), person: expected, items: cards.map((card, i) => toReport(card, i + 1)),
-      period: periodOf(first),
+      period: periodOf(first), list,
       allPagesRead: !cards.length || first.page?.total === cards.length,
       lmsNotices: first.notices.filter((s) => !isFilter(s)),
     };
   }
 
   /** Opens one report by its number. The PDF stays in memory: it is returned, or shown in a new tab of the window. */
-  async openReport(number: number, inWindow: boolean, expected: Person, reader: Reader): Promise<OpenedReport> {
-    const first = await this.#firstReports(expected, this.#shown[reader]?.from);
+  async openReport(number: number, inWindow: boolean, expected: Person, list = "person"): Promise<OpenedReport> {
+    const shown = this.#shown.get(list);
+    if (!shown && list !== "person") throw new SaludError("list_changed");
+    const first = await this.#firstReports(expected, shown?.from);
     const read: Card[] = [];
     for await (const cards of this.#pages("reports", first)) {
       const index = number - 1 - read.length;
       const card = cards[index];
       read.push(...cards);
       // The whole list up to here, because two reports can have the same date, title and place.
-      const shown = this.#shown[reader];
       if (shown && (shown.total !== (first.page?.total ?? null) || JSON.stringify(shown.cards.slice(0, read.length)) !== JSON.stringify(read))) throw new SaludError("list_changed");
       if (!card) continue;
       const report = toReport(card, number);

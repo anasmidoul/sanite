@@ -31,13 +31,14 @@ const today = () => {
 
 /** What the AI is told where the text for the person would send it the wrong way. */
 const CHANGED = "The list is not the one you saw before, or this is another session. Nothing is shown. Drop what you have of it and call the list tool again, without start and with the same first day if you gave one.";
-const ORIGINAL = "The patient can see the original in the Chrome window: salud reports, and then the same command with the report's number and --window.";
+const ORIGINAL = "The patient can see the original in the Chrome window: first salud reports, with --from and the same first day if you gave one, and then salud reports, the number and --window.";
 const FOR_AI: Partial<Record<ErrorCode, string>> = {
+  usage: "That first day is not accepted. Give a day that exists, as YYYY-MM-DD, from 1990-01-01 up to today.",
   list_changed: CHANGED, no_report: CHANGED,
   pdf_picture: `This report is a picture, not text, so no values are shown. ${ORIGINAL}`,
   pdf_unclear: `The text of this report cannot be read for certain, so no values are shown. ${ORIGINAL}`,
   pdf_broken: `This report is damaged, locked or larger than 20 MB, so no values are shown. ${ORIGINAL}`,
-  cancelled: "Stopped before finishing: it was cancelled or took too long. Nothing is shown. Ask for one thing at a time.",
+  cancelled: "Stopped before finishing: it was cancelled or took too long. Nothing is shown. Ask for one thing at a time. If this was the only one, do not repeat it: the patient can read it in the terminal.",
 };
 
 const stamp = (...what: unknown[]) => createHash("sha256").update(JSON.stringify(what)).digest("hex").slice(0, 16);
@@ -93,9 +94,9 @@ export function serve(options: Options): void {
       tool<{ start?: string; from?: string }>(name, `${description} Takes up to two minutes.`, { ...properties, start }, [], async (get, input) => {
         const asked = input.from ? (`reports --from ${input.from}` as const) : command;
         if (!isList(asked)) throw new SaludError("usage");
-        const { ownRecord, sessionStarted, ...result } = (await get(`ai ${asked}`)) as Unnamed<ReadResult>;
+        const { ownRecord, sessionStarted, list, ...result } = (await get(`ai ${asked}`)) as Unnamed<ReadResult>;
         const { items, ...rest } = envelope(result);
-        const named = result.screen === "reports" ? items.map((r) => ({ id: `${(r as Report).number}-${stamp(sessionStarted, r)}`, ...r })) : items;
+        const named = list ? items.map((r) => ({ id: `${(r as Report).number}-${list}`, ...r })) : items;
         return { ownRecord, sessionStarted, ...rest, ...fit([sessionStarted, asked], named, input.start) };
       });
 
@@ -104,7 +105,7 @@ export function serve(options: Options): void {
         if (codeOf(error) === "not_logged_in") return { state: "closed", minutesLeft: 0, ai: false, sessionStarted: null };
         throw error;
       })) as Omit<Status, "state" | "sessionStarted"> & { state: string; sessionStarted: string | null };
-      return { ...status, aiAccess: ai, ...(ai ? {} : { next: "Only the patient can open a session for you: salud login --ai, in their own terminal." }) };
+      return { ...status, aiAccess: ai, ...(ai ? {} : { next: status.state === "closed" ? "Only the patient can open a session for you: salud login --ai, in their own terminal." : status.state === "waiting for login" ? messageOf(new SaludError("login_unfinished")) : messageOf(new SaludError("ai_off")) }) };
     });
     list("list_prescriptions", "meds", "The patient's active prescriptions, with dose, duration, prescriber and last dispensing.");
     list("list_finished_prescriptions", "meds --previous", "The patient's finished prescriptions: name and end date only. These are not active.");
@@ -113,12 +114,10 @@ export function serve(options: Options): void {
     list("list_reports", "reports", "The patient's reports and lab results: number, date, title and centre. Does not open them.", { from });
     list("list_notifications", "notifications", "The patient's notifications from La Meva Salut, with their whole text. Opens none of them.");
     tool<{ id: string; start?: string }>("read_report", "The text of one report, as it is written. In tables, spaces keep the columns apart.", { id, start }, ["id"], async (get, input) => {
-      const { ownRecord, sessionStarted, readAt, pdf, ...opened } = (await get(`ai reports ${Number.parseInt(input.id, 10)}`)) as Unnamed<OpenedReport>;
-      const report = deepClean(opened.report) as Report;
-      if (input.id !== `${report.number}-${stamp(sessionStarted, report)}`) throw new SaludError("list_changed");
+      const { ownRecord, sessionStarted, readAt, report, pdf } = (await get(`ai reports ${input.id as `${number}-${string}`}`)) as Unnamed<OpenedReport>;
       const pages = await readPdf(new Uint8Array(Buffer.from(pdf!, "base64")));
       const items = pages.map(({ lines, sideways, pictures }, i) => ({ page: i + 1, lines, ...(sideways.length ? { writtenSideways: sideways } : {}), picturesNotShown: pictures }));
-      return { ownRecord, sessionStarted, readAt, report, limits: [REPORT_NOTES[0], `before anyone relies on a value, it must be compared with the original. ${ORIGINAL}`, REPORT_NOTES[2]], ...fit([sessionStarted, input.id], deepClean(items) as object[], input.start) };
+      return { ownRecord, sessionStarted, readAt, report: deepClean(report), limits: [REPORT_NOTES[0], `before anyone relies on a value, it must be compared with the original. ${ORIGINAL}`, REPORT_NOTES[2]], ...fit([sessionStarted, input.id], deepClean(items) as object[], input.start) };
     });
     return server;
   }, { onerror: () => {} });

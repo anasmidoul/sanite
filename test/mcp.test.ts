@@ -67,7 +67,7 @@ describe("AI access", { concurrency: 3 }, () => {
         assert.match(refused.content[0]!.text, /AI access is off/);
       }
     });
-    for (const command of ["ai meds", "ai reports 1", "ai reports --from 2020-01-31", "ai notifications"]) assert.deepEqual(JSON.parse(await raw(w, command)), { ok: false, error: "ai_off" });
+    for (const command of ["ai meds", `ai reports ${NO_ID}`, "ai reports --from 2020-01-31", "ai notifications"]) assert.deepEqual(JSON.parse(await raw(w, command)), { ok: false, error: "ai_off" });
     assert.doesNotMatch((await w.run("status")).out, /AI program/);
     assert.equal((await w.run("meds")).code, 0);
     assert.equal(w.portal.hits.filter((h) => h.endsWith("/medicacio")).length, 1); // Only the person's own command reached LMS.
@@ -116,8 +116,10 @@ describe("AI access", { concurrency: 3 }, () => {
 
   test("cannot reach anything else, and stdout carries only the protocol", () => world({}, async (w) => {
     await w.login("yes");
-    for (const line of ["ai logout", "ai inspect meds", "ai inspect page", "ai reports 1 --window", "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
+    for (const line of ["ai logout", "ai inspect meds", "ai inspect page", "ai reports 1", `ai reports ${NO_ID} --window`, "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
     assert.equal((await w.run("ai", "meds")).code, 2);
+    assert.equal((await w.run("reports", NO_ID)).code, 2);
+    assert.equal(await raw(w, `reports ${NO_ID}`), "");
     await client(w, async (call) => {
       for (const input of [{}, { id: "1" }, { id: 1 }, { id: `${NO_ID} --window` }, { id: `0${NO_ID}` }, { id: NO_ID, window: true }]) assert.ok((await call("read_report", input)).isError, JSON.stringify(input));
     });
@@ -183,17 +185,38 @@ describe("AI access", { concurrency: 3 }, () => {
       // The person has seen two.
       const { code, err } = await w.run("reports", "3");
       assert.equal(code, 20, err);
-      assert.match((await call("list_reports", { from: "2020-02-30" })).content[0]!.text, /a date that is not accepted/);
+      assert.match((await call("list_reports", { from: "2020-02-30" })).content[0]!.text, /first day is not accepted/);
       assert.ok((await call("list_prescriptions", { from: "2020-01-31" })).isError);
       const refused = async (old: string) => { const { isError, content } = await call("read_report", { id: old }); assert.ok(isError); assert.match(content[0]!.text, /another session.*call the list tool again/); };
-      await refused(id.replace("3-", "2-"));
-      // A new login: the same number, date and title can now be of somebody else.
+      await refused(id.replace("3-", "9-"));
+      // The number exists, but not in a list that an AI saw.
+      const clicks = w.portal.clicks.length;
+      await refused(NO_ID);
+      // A new login: the same number, date and title can now be of somebody else. Nothing is opened to find out.
       assert.equal((await w.run("logout")).code, 0);
       w.portal.ready = 0;
       await w.login("yes");
       assert.equal(read(await call("list_reports", { from: "2020-01-31" })).items[2].title, third.title);
       await refused(id);
+      assert.deepEqual(w.portal.clicks.slice(clicks).filter((c) => c.startsWith("Descarregar")), []);
     });
+  }));
+
+  test("two AI programs do not change each other's ids, even when two reports look the same", () => world({ reports: 4, twins: true }, async (w) => {
+    await w.login("yes");
+    await client(w, (one) => client(w, async (two) => {
+      const first = read(await one("list_reports")).items;
+      const other = read(await two("list_reports", { from: "2020-01-31" })).items;
+      assert.deepEqual([first[1].title, first[1].date], [first[2].title, first[2].date]);
+      assert.equal(read(await one("read_report", { id: first[0].id })).report.title, first[0].title);
+      assert.equal(read(await two("read_report", { id: other[5].id })).report.title, other[5].title);
+      // A new report on top: number 3 is now what number 2 was, and looks just like it.
+      w.portal.scenario.onTop = true;
+      assert.equal(read(await two("list_reports")).items.length, 5);
+      const { isError, content } = await one("read_report", { id: first[2].id });
+      assert.ok(isError);
+      assert.match(content[0]!.text, /not the one you saw before/);
+    }));
   }));
 
   test("a cancelled request stops the session's work, and the next one is answered", () => world({ delay: 1_000, reports: 90 }, async (w) => {

@@ -11,6 +11,7 @@ import { Lms, type OpenedReport, type Person, type Reader, type ReadResult } fro
 type ListCommand = keyof typeof LISTS | `reports --from ${string}`;
 export type Command = "status" | "logout" | ListCommand | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} --window`;
 const REPORT = /^reports ([1-9]\d{0,3})( --window)?$/;
+const AI_REPORT = /^reports ([1-9]\d{0,3})-([0-9a-f]{16})$/;
 const FROM = /^reports --from (\d{4}-\d{2}-\d{2})$/;
 /** A day that exists, from 1990 up to today where LMS is. */
 function isDay(text: string): boolean {
@@ -19,9 +20,9 @@ function isDay(text: string): boolean {
 }
 export const isList = (text: string): text is ListCommand => Object.hasOwn(LISTS, text) || isDay(FROM.exec(text)?.[1] ?? "");
 export const isCommand = (text: string): text is Command => text === "status" || text === "logout" || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text);
-/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report and the status. */
-export type AiCommand = `ai ${"status" | ListCommand | `reports ${number}`}`;
-const isAiCommand = (text: string): text is AiCommand => /^ai (status|reports [1-9]\d{0,3})$/.test(text) || (text.startsWith("ai ") && isList(text.slice(3)));
+/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report of a list it got, and the status. */
+export type AiCommand = `ai ${"status" | ListCommand | `reports ${number}-${string}`}`;
+const isAiCommand = (text: string): text is AiCommand => text === "ai status" || (text.startsWith("ai ") && (isList(text.slice(3)) || AI_REPORT.test(text.slice(3))));
 
 /** What "salud login" sends over its private channel to the process it started. */
 export type LoginMessage = "attach" | "confirm" | "confirm ai" | "keep";
@@ -112,7 +113,9 @@ export async function runDaemon(options: Options): Promise<void> {
     const confirmed = person;
     if (!confirmed) throw new SaludError("person_unclear");
     const report = REPORT.exec(command);
-    if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed, reader));
+    if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed));
+    const listed = AI_REPORT.exec(command);
+    if (listed) return exclusive((l) => l.openReport(Number(listed[1]), false, confirmed, listed[2]));
     const from = FROM.exec(command)?.[1];
     return exclusive((l) => l.read(from ? "reports" : LISTS[command as keyof typeof LISTS], confirmed, reader, from));
   }
