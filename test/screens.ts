@@ -191,7 +191,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     await wait(s.proposalDelay ?? s.delay);
     if (!current()) return;
     if (s.swapAtBooking === (chosen ? "chosen" : "proposal")) sessionStorage.ward = "1";
-    if (trick === "leaves") return go(`${BOOKING}/refinament-proves`, { title });
+    if (trick === "leaves") return go(`${BOOKING}/refinament-verola-mico`, { title });
     if (s.proposal === "too many") return replace(`${BOOKING}/error-solicitud`, {});
     if (s.proposal === "too many later") setTimeout(() => current() && replace(`${BOOKING}/error-solicitud`, {}), 700);
     const phone = s.proposal === "phone";

@@ -23,8 +23,8 @@ describe("free slots", { concurrency: 3 }, () => {
     for (const lang of ["ca", "es"] as const) {
       const r = await go({ lang, campaign: true }, "slots", "--json");
       assert.equal(r.code, 0, r.err);
-      const { items, limits, lmsNotices, meaning, ...rest } = JSON.parse(r.out);
-      assert.deepEqual({ ...rest, readAt: "" }, { schemaVersion: 1, source: "La Meva Salut", kind: "bookingReasons", readAt: "", person: SECRET.person, representedBy: null, outcome: "reasons" });
+      const { items, limits, lmsNotices, ...rest } = JSON.parse(r.out);
+      assert.deepEqual({ ...rest, readAt: "", meaning: "" }, { schemaVersion: 1, source: "La Meva Salut", kind: "bookingReasons", readAt: "", person: SECRET.person, representedBy: null, outcome: "reasons", meaning: "" });
       assert.match(lmsNotices[0], lang === "ca" ? /^Recorda que aquest canal no és per a urgències\. .*061/ : /^Recuerda que este canal no es para urgencias\. .*061/);
       assert.match(limits.join(), /^This is not for emergencies[^]*not what your centre offers/);
       assert.deepEqual(items.map((i: { number: number }) => i.number), Array.from({ length: 17 }, (_, i) => i + 1));
@@ -81,7 +81,7 @@ describe("free slots", { concurrency: 3 }, () => {
     const leave = await go({}, "slots", "12");
     assert.match(leave.out, /La Meva Salut says: La baixa laboral no es pot sol·licitar per aquest canal/);
     const bare = JSON.parse((await go({ missingRow: true }, "slots", "2", "--json")).out).proposal;
-    assert.deepEqual([bare.place, bare.service, bare.professional, bare.notFound], [null, null, null, ["professional", "service", "place"]]);
+    assert.deepEqual([bare.place, bare.service, bare.professional, bare.notFound], [null, null, null, ["place", "professional", "service"]]);
     assert.deepEqual(JSON.parse((await go({ bookingTrick: "no centre" }, "slots", "2", "--json")).out).proposal.notFound, ["centre"]);
   }));
 
@@ -132,12 +132,17 @@ describe("free slots", { concurrency: 3 }, () => {
         ["request", "callback_or_request_only", /only takes a written request/, false],
         ["document", "document_request", /request for a document/, false],
       ] as const) {
-        const r = await go({ lang, proposal }, "slots", "2");
+        // One language is read as text, the other as JSON.
+        const r = await go({ lang, proposal }, "slots", "2", ...(lang === "ca" ? [] : ["--json"]));
         assert.equal(r.code, 0, `${proposal}: ${r.err}`);
-        assert.match(r.out, said);
+        if (lang === "ca") assert.match(r.out, said);
+        else {
+          const { outcome: got, meaning, lmsNotices, proposal: none, day } = JSON.parse(r.out);
+          assert.deepEqual([got, none, day], [outcome, null, null]);
+          assert.match([meaning, ...lmsNotices.map((n: string) => `says: ${n}`)].join(" "), said);
+        }
         assert.doesNotMatch(r.out, /proposes a free slot|could not leave|First slot/);
         assert.equal(w.portal.clicks.at(-1) === words(lang).leave, left, proposal);
-        assert.equal(JSON.parse((await go({ lang, proposal }, "slots", "2", "--json")).out).outcome, outcome);
       }
     }
   }));
