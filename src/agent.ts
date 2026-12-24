@@ -194,7 +194,9 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     const shown = alerts();
     const starting = (labels: string[]) => leaves(main ?? document.createElement("div")).filter(outside).map(text).filter((t) => labels.some((l) => norm(t).startsWith(norm(l))));
     const counters = starting(L.counter);
-    const error = said(S.errors).length > 0;
+    // LMS says "none" also for an answer without content. Its bell can tell that this is not so.
+    const lost = screen === "notifications" && !found.length && said(S.empty).length > 0 && all(document, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), L.notifications.bell));
+    const error = said(S.errors).length > 0 || lost;
     return {
       onPath: onPath(S.path),
       header: header(),

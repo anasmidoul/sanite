@@ -53,15 +53,17 @@ describe("notifications", { concurrency: 3 }, () => {
       assert.deepEqual([allPagesRead, lmsNotices.length], [true, 1]);
       assert.deepEqual(items.slice(0, 7), [
         item(0, { unread: true }), item(1, { unread: true, title: null, notFound: ["title"] }), item(2, { unread: true, body: null, notFound: ["body"] }),
-        item(3, { body: "Ja ho saps. Leída. Fecha: 01/01/2030" }), item(4, { body: "Primera línia. Segona línia." }),
+        item(3, { body: "Ja ho saps. Leída. Fecha: 01/01/2030" }), item(4, { body: "Primera línia.\nSegona línia." }),
         item(5, { linkText: "Consulta la campanya" }), item(6, { linkText: lang === "ca" ? "Obrir enllaç extern" : "Abrir enlace externo" }),
       ]);
       assert.match(items[7].title, /^No t/);
       assert.match(items[8].title, /99 resultats$/);
+      assert.deepEqual(items[10], item(10, { notFound: ["linkText"] }));
       assert.equal(items.length, 11);
     }
     const { out } = await go({ notifications: 6, unread: 0, variety: true }, ...N);
     assert.match(out, /\n2\. 23\/12\/2031 {2}\(title not found on the page\)\n {3}Unread +no\n[^]*\n3\. [^]*Text +\(not found on the page\)\n[^]*Link shown as +Consulta la campanya\n/);
+    assert.match(out, /\n {3}Text +Primera línia\.\n {4,}Segona línia\.\n/);
     assert.doesNotMatch(out, /WARNING/);
   }));
 
@@ -72,12 +74,14 @@ describe("notifications", { concurrency: 3 }, () => {
       assert.match(none.out, /\nLa Meva Salut shows no notifications\.\n/);
     }
     assert.equal(JSON.parse((await go({ notifications: 0 }, ...JSON_)).out).status, "empty");
+    // LMS says "none" for an answer without content too. Its own bell can tell that this is not so.
+    for (const lang of ["ca", "es"] as const) failed(await go({ lang, notifications: 0, noticeTrick: "lost" }, ...N), 10);
     failed(await go({ laterText: "No hi ha res." }, ...N), 8);
     for (const noticeTrick of ["alert", "blank", "no h1", "no h2", "no button", "wrong count"] as const) failed(await go({ notifications: 0, noticeTrick }, ...N), 8);
   }));
 
   test("a page that is not as expected is never shown as a list", () => steps(async (go) => {
-    for (const noticeTrick of ["no h1", "no h2", "no button", "no date", "missing part", "strange item", "strange state", "other label", "wrong count"] as const)
+    for (const noticeTrick of ["no h1", "no h2", "no button", "no date", "missing part", "strange item", "strange state", "other label", "wrong count", "extra part", "stray button"] as const)
       failed(await go({ notifications: 3, noticeTrick }, ...N), 8);
   }));
 
@@ -105,13 +109,18 @@ describe("notifications", { concurrency: 3 }, () => {
     assert.deepEqual(JSON.parse(late.out).items, Array.from({ length: 8 }, (_, i) => item(i, { unread: i < 1 })));
     const uncounted = await go({ notifications: 7, uncounted: true }, ...N);
     assert.match(uncounted.out, /WARNING: .*may be PARTIAL/);
+    for (const [noticeTrick, shown] of [["wrong total", 7], ["odd pager", 6]] as const) {
+      const { out } = await go({ notifications: 7, unread: 0, noticeTrick }, ...N);
+      assert.match(out, new RegExp(`\\n${shown} notifications\\n`));
+      assert.match(out, /WARNING: .*may be PARTIAL/);
+    }
   }));
 
   test("another person's record is never shown, and page text stays text", () => steps(async (go) => {
     for (const args of [N, JSON_]) {
-      const r = await go({ hostile: true, notifications: 7 }, ...args);
+      const r = await go({ hostile: true, notifications: 7, variety: true }, ...args);
       assert.equal(r.code, 0, r.err);
-      assert.ok(r.out.includes(`${SECRET.notice} 7`));
+      assert.ok(r.out.includes(`${SECRET.notice} 7`) && r.out.includes("Consulta la campanya"));
       // oxlint-disable-next-line no-control-regex
       assert.doesNotMatch(r.out, /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
     }

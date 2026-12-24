@@ -11,6 +11,7 @@ const AGENDA_ERRORS = [
   "Error de comunicació amb el sistema.", "Error de comunicación con el sistema.",
 ];
 
+const UNREAD = ["Tens notificacions pendents de llegir.", "Tienes notificaciones pendientes de leer."];
 export const LABELS = {
   main: ["Contingut principal", "Contenido principal"],
   profileButton: ["Obrir el menú de perfil", "Abrir el menú de perfil"],
@@ -136,6 +137,8 @@ export const LABELS = {
     path: "/llistat-notificacions",
     title: ["Notificacions", "Notificaciones"],
     heading: ["Llistat de notificacions", "Listado de notificaciones"],
+    /** The bell, only while something is unread. */
+    bell: UNREAD,
     empty: ["No tens cap notificació.", "No tienes ninguna notificación."],
     errors: [
       "S'ha produït un error durant la càrrega de les notificacions. No s'ha pogut determinar si hi ha notificacions o no.",
@@ -168,7 +171,7 @@ export const LABELS = {
     // The bell, wherever it is. LMS has it only with the new page of notifications; the address can also open the old one.
     notifications: {
       from: "appointments" as const, under: [],
-      link: ["Tens notificacions pendents de llegir.", "Tienes notificaciones pendientes de leer.", "No tens notificacions pendents de llegir.", "No tienes notificaciones pendientes de leer."],
+      link: [...UNREAD, "No tens notificacions pendents de llegir.", "No tienes notificaciones pendientes de leer."],
     },
     // LMS shows it only where its own online booking is in use.
     booking: { from: "appointments" as const, under: null, link: ["Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria"] },
