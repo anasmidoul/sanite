@@ -154,7 +154,7 @@ describe("booking", { concurrency: 3 }, () => {
 
   test("a slot that is gone, or that LMS changes, is not handed over", () => session(async (go, w) => {
     await go({}, "slots");
-    const refused = async (change: Partial<Scenario>, code: number, last: string, ...slot: string[]) => {
+    const refused = async (change: Partial<Scenario>, code: number, last: string | undefined, ...slot: string[]) => {
       const r = await go(change, "book", ...(slot.length ? slot : SLOT));
       failed(r, code);
       assert.doesNotMatch(r.err, /UNKNOWN/);
@@ -169,13 +169,13 @@ describe("booking", { concurrency: 3 }, () => {
     await refused({ bookingTrick: "other hour" }, 31, "Sortir");
     assert.ok(w.portal.clicks.includes("Seleccionar"));
     await refused({}, 31, "Sortir", "2", "2033-02-02", "10:00"); // Too far on.
+    await refused({ free, bookingTrick: "no way out" }, 7, "Sortir");
     await refused({ bookingTrick: "deaf hour" }, 8, "11:10");
     await refused({ bookingTrick: "late slot" }, 7, "Seleccionar"); // LMS asks whether so late a visit is all right. Only the person can say.
     await refused({ bookingTrick: "must write" }, 7, "reason Febre");
     await refused({ swapAtBooking: "chosen" }, 6, "Seleccionar");
-    await refused({ booked: [["2033-01-05", "11:10"]] }, 33, "Sortir").catch((e: Error) => assert.match(e.message, /undefined/)); // Nothing at all was pressed.
-    assert.deepEqual(w.portal.clicks, []);
-    await refused({ pager: true, unknownSection: true, action: true }, 8, "Sortir").catch((e: Error) => assert.match(e.message, /undefined/));
+    await refused({ booked: [["2033-01-05", "11:10"]] }, 33, undefined); // Nothing at all was pressed.
+    await refused({ action: true }, 8, undefined); // An agenda that is not understood could hide that visit.
     for (const proposal of ["none", "request"] as const) {
       const r = await go({ proposal }, "book", ...SLOT);
       assert.equal(r.code, 31);
@@ -190,7 +190,7 @@ describe("booking", { concurrency: 3 }, () => {
     const b = await handedOver(w);
     for (const args of [["meds"], ["slots"], ["inspect", "page"]]) assert.equal((await w.run(...args)).code, 11);
     await sleep(17_000);
-    assert.match((await w.run("status")).out, /session is open/);
+    assert.match((await w.run("status")).out, /^A session is open/);
     // The terminal goes away without a word: from now on the usual limit counts.
     b.child.kill("SIGKILL");
     await until(() => !existsSync(`${w.base}/session`), 25_000);

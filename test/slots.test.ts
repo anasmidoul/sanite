@@ -180,6 +180,10 @@ describe("free slots", { concurrency: 3 }, () => {
       failed(await go({ bookingTrick }, "slots", "2"), 7);
       assert.deepEqual(w.portal.clicks, ["request", "reason Febre"], bookingTrick);
     }
+    // What was read stays true if the page cannot be left. It is said.
+    const stays = await go({ bookingTrick: "no way out" }, "slots", "2");
+    assert.equal(stays.code, 0, stays.err);
+    assert.match(stays.out, /09:30 {2}10:15[^]*Note: The tool could not leave the booking page by itself\. Nothing was sent/);
     failed(await go({ bookingTrick: "calendar message" }, "slots", "2"), 7);
     failed(await go({ dialog: true }, "slots"), 7);
     failed(await go({ captcha: true }, "slots"), 7);

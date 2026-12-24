@@ -542,8 +542,8 @@ export class Lms {
         // The person, once more: this page goes to them now.
         await this.#check(expected);
         if (chosen) return result("ready", { reason, proposal: chosen.proposal, lmsNotices: [...list.notices, ...chosen.notices], left: false });
-        await this.#leave();
-        throw new SaludError("slot_gone");
+        // If it stays on that page, a slot that nobody asked for could be sent from there.
+        throw new SaludError((await this.#leave()) ? "slot_gone" : "blocked");
       }
       return result("slots", { reason, proposal, day: free, lmsNotices: [...list.notices, ...notices], left: await this.#leave() });
     } catch (error) {

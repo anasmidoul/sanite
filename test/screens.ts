@@ -143,7 +143,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     for (const b of buttons) b.addEventListener("click", () => dialog.remove());
     document.body.append(dialog);
   }
-  const exit = () => button(t("Sortir", "Salir"), () => ask(t("Segur que vols sortir?", "¿Seguro que quieres salir?"), button(t("Cancel·lar", "Cancelar")), button(t("Sortir", "Salir"), () => history.back())), { "aria-label": t("Botó, Sortir", "Botón, Salir") });
+  const exit = () => button(t("Sortir", "Salir"), () => s.bookingTrick !== "no way out" && ask(t("Segur que vols sortir?", "¿Seguro que quieres salir?"), button(t("Cancel·lar", "Cancelar")), button(t("Sortir", "Salir"), () => history.back())), { "aria-label": t("Botó, Sortir", "Botón, Salir") });
   const failure = () => t("S'ha produït un error en processar la teva sol·licitud. Si el problema continua, torna a intentar-ho més tard o posa't en contacte amb el centre d'atenció primària.", "Se ha producido un error al procesar tu solicitud. Si el problema continúa, vuelve a intentarlo más tarde o ponte en contacto con el centro de atención primaria.");
 
   /** Section, then [Catalan, Spanish, where it leads]. */

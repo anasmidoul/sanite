@@ -132,7 +132,7 @@ async function book(name: Command, options: Options): Promise<number> {
 NOTHING IS BOOKED YET. Check it in the Chrome window and press «Enviar sol·licitud» («Enviar solicitud» in Spanish) yourself.
 The session stays open while you read, but not longer than 60 minutes after login.
 `);
-  const { day, time } = { day: result.proposal!.date, time: result.proposal!.time };
+  const { date, time } = result.proposal!;
   const left = new AbortController();
   try {
     const lost = ask("book hold", options, left.signal).then(() => { throw new SaludError("session_closed"); });
@@ -142,7 +142,7 @@ The session stays open while you read, but not longer than 60 minutes after logi
     tell("Reading your agenda. This can take a minute or more. Please leave the Chrome window alone.");
     const visit = (await ask("book check", options)) as string[] | null;
     if (!visit) throw new SaludError("booking_unknown");
-    say(`\nBOOKED: your agenda in La Meva Salut now shows a visit on ${day} at ${time} that was not there before.\n   ${visit.map((l) => clean(l).replaceAll("\n", " ")).join("\n   ")}`);
+    say(`\nBOOKED: your agenda in La Meva Salut now shows a visit on ${date} at ${time} that was not there before.\n   ${visit.map((l) => clean(l).replaceAll("\n", " ")).join("\n   ")}`);
     return 0;
   } catch (error) {
     // From here on nothing that fails may read like "not booked".

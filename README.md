@@ -4,7 +4,8 @@ A command-line tool for macOS that shows you **your own** prescriptions, appoint
 reports, notifications and free appointment slots from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
 
 You log in yourself, in a normal Chrome window. The tool then reads what the site shows on screen and prints it
-in your terminal. It only reads. It never asks for your password, and it cannot book, change or cancel anything.
+in your terminal. It never asks for your password, and it cannot change or cancel anything. It can put a free slot on screen for you to book,
+but **only you can press the last button**.
 
 > **Unofficial.** This project is not made, approved or supported by the Generalitat de Catalunya, the
 > Departament de Salut or CatSalut. It gives no medical advice. If something here and La Meva Salut disagree,
@@ -49,6 +50,7 @@ salud notifications  # your notifications, with their whole text
 salud slots          # the reasons for a primary care visit, numbered
 salud slots 4        # the first free slot for reason number 4 of that list, and the free hours of that day
 salud slots 4 2027-01-14              # the same, with the free hours of that day
+salud book 4 2027-01-14 09:30         # puts that slot on screen. You check it and send it yourself
 salud logout         # logs out, closes Chrome, deletes its data
 ```
 
@@ -72,6 +74,7 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud notifications [--json]` | Date, title and text of every notification, whether La Meva Salut shows it as unread, and the text of its link if it shows one. It opens none of them |
 | `salud slots [--json]` | The reasons for a primary care visit that La Meva Salut lists, numbered by section, and whether each one leads to slots. It opens none of them |
 | `salud slots 4 [2027-01-14] [--json]` | The first free slot La Meva Salut proposes for reason number 4, and the hours it shows for that day or for the day you give. It reserves nothing. See [below](#free-slots) |
+| `salud book 4 2027-01-14 09:30` | Puts exactly that slot on screen in the Chrome window and waits. You send it or not. Then it looks at your agenda. See [below](#booking) |
 | `salud login --ai` | The same as `login`, and for this session an AI program may read your record. See [below](#use-with-an-ai-assistant) |
 | `salud status` | Whether a session is open. Shows no health data |
 | `salud logout` | Presses La Meva Salut's own "Tancar sessió" and accepts its question, closes Chrome and deletes the profile |
@@ -124,6 +127,25 @@ What to know before you ask for a reason:
 
 This is not for emergencies. Call 112, or 061 Salut Respon.
 
+### Booking
+
+`salud book 4 2027-01-14 09:30` uses the numbers of the last `salud slots`. It looks for that slot again, chooses exactly that day and hour, checks that La Meva Salut
+now proposes the same, and prints the person, professional, service, centre, place and kind of visit. **Nothing is booked at that moment.** Check it in the Chrome
+window and press "Enviar sol·licitud" ("Enviar solicitud") yourself, then press Enter in the terminal.
+
+- **The tool never presses that button.** The code that presses things refuses every control that could send, book, cancel, mark as read or upload, and a
+  test asks it to in every way it can. It writes no comment and answers no question. If La Meva Salut asks one, the tool stops.
+- Then it reads your agenda again. It says **BOOKED** only if a visit with that day and hour is there now and was not there before.
+- Otherwise it says **UNKNOWN** (exit code 34), never "not booked". La Meva Salut can keep an older copy of the agenda for about five minutes, so a new booking may
+  not show at once. Look again later, or call your centre. The tool never tries again by itself.
+- After UNKNOWN, or if you leave before the answer, the next `salud book` first shows your appointments. You must type that the earlier one is settled. To remember this, the tool
+  keeps one small file with only a time in it, `~/Library/Caches/salud-cli/booking`. It stays after logout, until the question is settled.
+- While it waits for you, the 15-minute limit does not count and other commands are refused. The 60-minute limit still counts. If the session ends meanwhile, the
+  result is UNKNOWN.
+- If there is already a visit on that day at that hour, or the slot is gone, it starts nothing (33, 31).
+
+To change or cancel a visit, use La Meva Salut or call your centre.
+
 ### When something goes wrong
 
 "No active prescriptions", "no past appointments" and the like are printed **only** when La Meva Salut itself says so.
@@ -149,6 +171,10 @@ Every failure has its own message on the error output and its own exit code, and
 | 27 / 28 | Only for AI programs: you have not allowed access in this session / the answer is too long |
 | 29 | `inspect page` only: the structure of this page could give away the reason for your visit |
 | 30 | No reason with that number |
+| 31 | The slot you asked for is not shown as free (any more), so nothing was prepared |
+| 32 | It is still open whether an earlier booking went through |
+| 33 | You already have a visit on that day at that hour |
+| 34 | UNKNOWN whether the visit is booked. It does not mean that it is not |
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
@@ -183,7 +209,7 @@ salud logout         # ends the session, and the AI's access with it
 - The session process checks this, not the AI program: without your yes it answers no question.
 - The lists leave out your name and the name of the person you represent. **The text of a report can hold your name and
   identity numbers**, and notes or comments can too.
-- The AI cannot use `salud slots`.
+- The AI cannot use `salud slots` or `salud book`.
 - Every answer carries today's date, the warnings, the period and whether anything is missing. An AI can still leave them
   out or get a value wrong. Compare anything important with La Meva Salut.
 - Text on the site could try to give the AI orders. The tool marks it as data and offers nothing that changes your record, but it
@@ -304,11 +330,12 @@ for `salud inspect` alone; the commands that read your record refuse to work.
 | Reports from an earlier day (`--from`) | yes | **not yet** |
 | The list of notifications | yes | **not yet** |
 | Free slots | yes | **not yet** |
+| Preparing a booking, and finding it in the agenda | yes, with an invented person who presses the last button | **not yet**. Never make a booking just to test it |
 | `salud mcp`, with a real MCP client | yes | **not yet**, and not tried inside Claude Code, Claude Desktop or Codex |
 | Logout, including the site's own question | yes | yes, same day |
 | Session expiry, waiting room, old screens, Spanish | yes | **not yet** |
 
-The parts that read a single prescription or appointment, the reports, the notifications and the free slots were written from La Meva Salut's public page
+The parts that read a single prescription or appointment, the reports, the notifications, the free slots and booking were written from La Meva Salut's public page
 code. Until somebody has compared them with a real record, check what the tool prints against the site.
 
 ## Development
