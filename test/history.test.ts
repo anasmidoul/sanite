@@ -152,7 +152,7 @@ describe("reports from an earlier day", { concurrency: 3 }, () => {
 
   test("the old list under the new period is not taken for the new one", () => session(async (go) => {
     for (const change of [{ reports: 1 }, { reports: 0 }, { reports: 12 }, { reports: 1, lag: 50, laterDelay: 2_500 }]) {
-      const r = await go({ lag: 1_400, ...change }, ...from("2020-01-31"), "--json");
+      const r = await go({ lag: 1_000, ...change }, ...from("2020-01-31"), "--json");
       assert.equal(r.code, 0, r.err);
       assert.equal(JSON.parse(r.out).items.length, change.reports + 2);
     }
