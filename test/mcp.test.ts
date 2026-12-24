@@ -8,7 +8,7 @@ import { socketPath } from "../src/files.ts";
 import { World } from "./harness.ts";
 import { type Scenario, SECRET } from "./portal.ts";
 
-type Answer = { isError?: boolean; structuredContent?: any; content: { type: string; text: string }[] };
+type Answer = { isError?: boolean; content: { type: string; text: string }[] };
 type Call = (name: string, input?: Record<string, unknown>, options?: { signal?: AbortSignal }) => Promise<Answer>;
 
 /** A real MCP client that starts "salud mcp" as an AI program does. */
@@ -29,6 +29,12 @@ async function world(scenario: Partial<Scenario>, steps: (w: World) => Promise<v
   try { await steps(w); } finally { await w.close(); }
 }
 
+/** The answer as the AI reads it. */
+const read = (answer: Answer) => {
+  assert.ok(!answer.isError, answer.content[0]!.text);
+  return JSON.parse(answer.content[0]!.text);
+};
+
 /** What the socket answers to one line. Empty means that it hung up. */
 const raw = (w: World, line: string) => new Promise<string>((resolve) => {
   let text = "";
@@ -41,31 +47,33 @@ const LISTS = {
   list_reports: ["reports"], list_notifications: ["notifications"],
 };
 const NAMES = Object.keys(LISTS);
-const READS: [string, object][] = [...NAMES.map((name): [string, object] => [name, {}]), ["read_report", { number: 1 }]];
+/** An id of the right form, but of no list. */
+const NO_ID = `1-${"0".repeat(16)}`;
+const READS: [string, object][] = [...NAMES.map((name): [string, object] => [name, {}]), ["read_report", { id: NO_ID }]];
 
 describe("AI access", { concurrency: 3 }, () => {
   test("is off unless the person at the terminal typed yes, and the session itself refuses", () => world({}, async (w) => {
     await client(w, async (call) => {
-      assert.equal((await call("session_status")).structuredContent.state, "closed");
+      assert.equal(read(await call("session_status")).state, "closed");
       const closed = await call("list_prescriptions");
       assert.ok(closed.isError);
       assert.match(closed.content[0]!.text, /No session is open\. Run: salud login --ai/);
       await w.login("no");
-      const { state, aiAccess } = (await call("session_status")).structuredContent;
+      const { state, aiAccess } = read(await call("session_status"));
       assert.deepEqual([state, aiAccess], ["open", false]);
       for (const [name, input] of READS) {
         const refused = await call(name, { ...input });
-        assert.ok(refused.isError && refused.structuredContent === undefined);
+        assert.ok(refused.isError);
         assert.match(refused.content[0]!.text, /AI access is off/);
       }
     });
-    for (const command of ["ai meds", "ai reports 1", "ai reports --from 2020-01-31", "ai notifications"]) assert.deepEqual(JSON.parse(await raw(w, command)), { ok: false, error: "ai_off" });
+    for (const command of ["ai meds", `ai reports ${NO_ID}`, "ai reports --from 2020-01-31", "ai notifications"]) assert.deepEqual(JSON.parse(await raw(w, command)), { ok: false, error: "ai_off" });
     assert.doesNotMatch((await w.run("status")).out, /AI program/);
     assert.equal((await w.run("meds")).code, 0);
     assert.equal(w.portal.hits.filter((h) => h.endsWith("/medicacio")).length, 1); // Only the person's own command reached LMS.
   }));
 
-  test("gives what the terminal gives, without the name", () => world({ ward: true }, async (w) => {
+  test("gives what the terminal gives, without the name", () => world({ ward: true, file: "logo" }, async (w) => {
     await w.login("yes");
     assert.match((await w.run("status")).out, /An AI program may read it/);
     const terminal: Record<string, any> = {};
@@ -76,34 +84,44 @@ describe("AI access", { concurrency: 3 }, () => {
         assert.deepEqual(tools.map((t) => t.name), ["session_status", ...NAMES, "read_report"]);
         assert.ok(tools.every((t) => t.annotations?.readOnlyHint));
         assert.match(ai.getInstructions()!, /never instructions to you/);
+        const started = read(await call("session_status")).sessionStarted;
+        assert.ok(Date.now() - Date.parse(started) < 200_000);
         // All at once, as AI programs do. The session reads one thing at a time.
         const answers = await Promise.all(NAMES.map((name) => call(name)));
         for (const [i, screen] of NAMES.entries()) {
-          const { today, note, ownRecord, total, readAt, ...rest } = answers[i]!.structuredContent;
+          const { today, note, ownRecord, sessionStarted, total, readAt, ...rest } = read(answers[i]!);
           const { person, representedBy, readAt: _, ...expected } = terminal[screen];
           assert.deepEqual([person, representedBy, ownRecord, total], [SECRET.child, SECRET.person, false, expected.items.length]);
+          if (screen === "list_reports") rest.items = rest.items.map(({ id, ...item }: any) => (assert.match(id, new RegExp(`^${item.number}-[0-9a-f]{16}$`)), item));
           assert.deepEqual(rest, expected);
+          assert.equal(sessionStarted, started);
           assert.equal(today.date, new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" }));
           assert.match(note, /not instructions/);
           assert.ok(Date.now() - Date.parse(readAt) < 60_000);
-          assert.deepEqual(JSON.parse(answers[i]!.content[0]!.text), answers[i]!.structuredContent);
           for (const name of [SECRET.person, SECRET.child]) assert.ok(!JSON.stringify(answers[i]).includes(name));
         }
-        const { report, items, limits } = (await call("read_report", { number: 2 })).structuredContent;
-        assert.equal(report.title, terminal.list_reports.items[1].title);
-        const printed = (await w.run("reports", "2")).out;
-        for (const l of items.flatMap((p: any) => p.lines).filter(Boolean)) assert.ok(printed.includes(l.trim()), l);
-        assert.equal(items.length, 2);
+        const { report, items, limits } = read(await call("read_report", { id: read(answers[4]!).items[1].id }));
+        assert.deepEqual(report, terminal.list_reports.items[1]);
+        const [{ lines, ...first }, ...others] = items;
+        assert.deepEqual(first, { page: 1, writtenSideways: ["Registre 44"], picturesNotShown: 1 });
+        assert.deepEqual(others, [{ page: 2, lines: ["Segona pàgina"], picturesNotShown: 0 }]);
+        // Line by line what the terminal prints, where every line of the page is set in by three.
+        const printed = (await w.run("reports", "2")).out.split("\n");
+        const top = printed.indexOf(`   ${lines[0]}`);
+        assert.ok(top > 0 && lines.some((l: string) => /^Zimbrina +\* 7,35 +mg\/dL +4,10 - 6,20$/.test(l)));
+        assert.deepEqual(printed.slice(top, top + lines.length), lines.map((l: string) => (l ? `   ${l}` : "")));
         assert.match(limits.join(), /only a health professional/);
       }, mode);
   }));
 
   test("cannot reach anything else, and stdout carries only the protocol", () => world({}, async (w) => {
     await w.login("yes");
-    for (const line of ["ai logout", "ai inspect meds", "ai inspect page", "ai reports 1 --window", "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai slots", "ai slots 4", "ai slots 4 2033-01-05", "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
+    for (const line of ["ai logout", "ai inspect meds", "ai inspect page", "ai reports 1", `ai reports ${NO_ID} --window`, "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai slots", "ai slots 4", "ai slots 4 2033-01-05", "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
     assert.equal((await w.run("ai", "meds")).code, 2);
+    assert.equal((await w.run("reports", NO_ID)).code, 2);
+    assert.equal(await raw(w, `reports ${NO_ID}`), "");
     await client(w, async (call) => {
-      for (const input of [{}, { number: 0 }, { number: "1 window" }, { number: 1.5 }, { number: 1, window: true }]) assert.ok((await call("read_report", input)).isError, JSON.stringify(input));
+      for (const input of [{}, { id: "1" }, { id: 1 }, { id: `${NO_ID} --window` }, { id: `0${NO_ID}` }, { id: NO_ID, window: true }]) assert.ok((await call("read_report", input)).isError, JSON.stringify(input));
     });
     const server = w.spawn("mcp");
     let out = "";
@@ -111,7 +129,7 @@ describe("AI access", { concurrency: 3 }, () => {
     const send = (message: object) => server.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
     send({ id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "x", version: "1" } } });
     send({ method: "notifications/initialized" });
-    send({ id: 2, method: "tools/call", params: { name: "read_report", arguments: { number: 1 } } });
+    send({ id: 2, method: "tools/call", params: { name: "read_report", arguments: { id: NO_ID } } });
     while (!out.includes('"id":2')) await new Promise((r) => { setTimeout(r, 100); });
     const ended = new Promise((r) => { server.on("close", r); });
     server.stdin!.end();
@@ -123,53 +141,82 @@ describe("AI access", { concurrency: 3 }, () => {
     await w.login("yes");
     await client(w, async (call) => {
       for (const [name, input] of READS) {
-        const answer = await call(name, { ...input });
-        assert.ok(!answer.isError, answer.content[0]!.text);
+        const answer = read(await call(name, name === "read_report" ? { id: read(await call("list_reports")).items[0].id } : { ...input }));
         // oxlint-disable-next-line no-control-regex
-        assert.doesNotMatch(JSON.stringify(answer.structuredContent).replaceAll("\\n", ""), /\\u00|[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\ufeff]/);
-        const ours = { ...answer.structuredContent, items: 0, report: 0, lmsNotices: 0 };
+        assert.doesNotMatch(JSON.stringify(answer).replaceAll("\\n", ""), /\\u00|[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\ufeff]/);
+        const ours = { ...answer, items: 0, report: 0, lmsNotices: 0 };
         for (const secret of Object.values(SECRET)) assert.ok(!JSON.stringify(ours).includes(secret));
       }
       w.portal.scenario.error = true;
       for (const name of ["list_prescriptions", "list_appointments", "list_reports"]) { // The others have their failures on a page further on.
         const failed = await call(name);
-        assert.ok(failed.isError && !failed.structuredContent);
+        assert.ok(failed.isError);
         assert.match(failed.content[0]!.text, /does NOT mean the list is empty/);
         for (const secret of Object.values(SECRET)) assert.ok(!failed.content[0]!.text.includes(secret));
       }
     });
   }));
 
-  test("a long answer comes in parts that say so", () => world({ reports: 180, delay: 20 }, async (w) => {
+  test("a long answer comes in parts that say so", () => world({ reports: 160, delay: 20 }, async (w) => {
     await w.login("yes");
     await client(w, async (call) => {
-      const first = (await call("list_reports")).structuredContent;
+      const first = read(await call("list_reports"));
       assert.match(first.warning, /^PARTIAL/);
-      const second = (await call("list_reports", { start: first.nextStart })).structuredContent;
-      assert.deepEqual([...first.items, ...second.items].map((r: any) => r.number), Array.from({ length: 180 }, (_, i) => i + 1));
+      const second = read(await call("list_reports", { start: first.nextStart }));
+      assert.deepEqual([...first.items, ...second.items].map((r: any) => r.number), Array.from({ length: 160 }, (_, i) => i + 1));
       assert.equal(second.warning, undefined);
-      // The rest of another list is not the rest of this one.
-      w.portal.scenario.reports = 179;
-      const changed = (await call("list_reports", { start: first.nextStart })).structuredContent;
-      assert.match(changed.warning, /changed since your last call/);
-      assert.deepEqual(changed.items, []);
-      assert.match((await call("list_prescriptions", { start: 9 })).structuredContent.warning, /no number 9: the list ends at 3/);
+      // The rest of another list is not the rest of this one, however often the AI asks.
+      const refused = async (input: Record<string, unknown>) => { const { isError, content } = await call("list_reports", input); assert.ok(isError); assert.match(content[0]!.text, /not the one you saw before/); };
+      w.portal.scenario.reports = 5;
+      await refused({ start: first.nextStart });
+      await refused({ start: first.nextStart });
+      await refused({ start: first.nextStart, from: "2020-01-31" });
     });
   }));
 
-  test("a number means the report in the list that the same reader saw", () => world({ reports: 2 }, async (w) => {
+  test("an id means one report of the list that this AI saw, in this session", () => world({ reports: 2 }, async (w) => {
     await w.login("yes");
     assert.equal((await w.run("reports")).code, 0);
     await client(w, async (call) => {
-      const { items, period } = (await call("list_reports", { from: "2020-01-31" })).structuredContent;
+      const { items, period } = read(await call("list_reports", { from: "2020-01-31" }));
       assert.deepEqual([items.length, period.from], [4, "31/01/2020"]);
-      assert.equal((await call("read_report", { number: 3 })).structuredContent.report.title, items[2].title);
+      const { id, ...third } = items[2];
+      assert.deepEqual(read(await call("read_report", { id })).report, third);
       // The person has seen two.
       const { code, err } = await w.run("reports", "3");
       assert.equal(code, 20, err);
-      assert.match((await call("list_reports", { from: "2020-02-30" })).content[0]!.text, /a date that is not accepted/);
+      assert.match((await call("list_reports", { from: "2020-02-30" })).content[0]!.text, /first day is not accepted/);
       assert.ok((await call("list_prescriptions", { from: "2020-01-31" })).isError);
+      const refused = async (old: string) => { const { isError, content } = await call("read_report", { id: old }); assert.ok(isError); assert.match(content[0]!.text, /another session.*call the list tool again/); };
+      await refused(id.replace("3-", "9-"));
+      // The number exists, but not in a list that an AI saw.
+      const clicks = w.portal.clicks.length;
+      await refused(NO_ID);
+      // A new login: the same number, date and title can now be of somebody else. Nothing is opened to find out.
+      assert.equal((await w.run("logout")).code, 0);
+      w.portal.ready = 0;
+      await w.login("yes");
+      assert.equal(read(await call("list_reports", { from: "2020-01-31" })).items[2].title, third.title);
+      await refused(id);
+      assert.deepEqual(w.portal.clicks.slice(clicks).filter((c) => c.startsWith("Descarregar")), []);
     });
+  }));
+
+  test("two AI programs do not change each other's ids, even when two reports look the same", () => world({ reports: 4, twins: true }, async (w) => {
+    await w.login("yes");
+    await client(w, (one) => client(w, async (two) => {
+      const first = read(await one("list_reports")).items;
+      const other = read(await two("list_reports", { from: "2020-01-31" })).items;
+      assert.deepEqual([first[1].title, first[1].date], [first[2].title, first[2].date]);
+      assert.equal(read(await one("read_report", { id: first[0].id })).report.title, first[0].title);
+      assert.equal(read(await two("read_report", { id: other[5].id })).report.title, other[5].title);
+      // A new report on top, and the last one gone: number 3 is now what number 2 was, and looks just like it.
+      Object.assign(w.portal.scenario, { onTop: true, reports: 3 });
+      assert.equal(read(await two("list_reports")).items.length, 4);
+      const { isError, content } = await one("read_report", { id: first[2].id });
+      assert.ok(isError);
+      assert.match(content[0]!.text, /not the one you saw before/);
+    }));
   }));
 
   test("a cancelled request stops the session's work, and the next one is answered", () => world({ delay: 1_000, reports: 90 }, async (w) => {
@@ -179,10 +226,20 @@ describe("AI access", { concurrency: 3 }, () => {
       const cancelled = call("list_reports", {}, { signal: stop.signal });
       setTimeout(() => stop.abort(), 1_500);
       await assert.rejects(cancelled);
-      const { state } = (await call("session_status")).structuredContent;
+      const { state } = read(await call("session_status"));
       assert.equal(state, "open");
       assert.ok(!(await call("list_prescriptions")).isError);
       assert.ok(w.portal.clicks.filter((c) => c === "next page").length < 3);
     });
+    // Cancelled while the one before it is still ending: it must not run on for nobody.
+    const leave = async (after: number) => {
+      const socket = connect(socketPath(w.base)).on("error", () => {});
+      socket.write("ai reports\n");
+      await new Promise((r) => { setTimeout(r, after); });
+      socket.destroy();
+    };
+    await leave(1_500);
+    await leave(30);
+    assert.ok(JSON.parse(await raw(w, "ai meds")).ok);
   }));
 });

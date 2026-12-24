@@ -205,10 +205,11 @@ salud logout         # ends the session, and the AI's access with it
 - **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms. The AI program
   may also keep the conversation on your disk. `salud` cannot take anything back.
 - The AI can ask for the session status, any list that `salud` can show you, and the text of a report.
-  It cannot log in, choose the person, turn its access on, open the window, log out, or change anything.
-- The session process checks this, not the AI program: without your yes it answers no question.
+  It cannot log in, choose the person, turn its access on, show a report in the window, log out, or change anything. If La Meva
+  Salut asks for you while the AI reads, the Chrome window comes to the front.
+- The session process checks this, not the AI program: without your yes it tells an AI only whether a session is open, since when and for how long.
 - The lists leave out your name and the name of the person you represent. **The text of a report can hold your name and
-  identity numbers**, and notes or comments can too.
+  identity numbers**, and notes, comments and notifications can too.
 - The AI cannot use `salud slots` or `salud book`.
 - Every answer carries today's date, the warnings, the period and whether anything is missing. An AI can still leave them
   out or get a value wrong. Compare anything important with La Meva Salut.
@@ -276,8 +277,9 @@ default_tools_approval_mode = "prompt"
   is marked only when it is pressed, or with the button that marks them all. The tool presses neither: in the content of that page its code can press only the button for
   the next page. What La Meva Salut's server notes of the visit, beyond its usual access log, is not known.
 - The list of notifications gives the day but not the hour. It shows a link only if it leads outside La Meva Salut, and
-  prints what La Meva Salut writes for it, which can be the address itself.
-  How far back it goes is not known. The tool gets there with the bell. An account without a bell has the old page, which is not read (exit code 26 or 9).
+  prints what La Meva Salut writes for it, not where it leads.
+  How far back it goes is not known. The tool opens your agenda first and goes on from there with the bell, so La Meva Salut may
+  record a visit to your agenda too. Without a bell (exit code 26), your account may have the old page, which is not read, or La Meva Salut did not load it: try again.
 - What you read is recorded by La Meva Salut as your own visit, like any other.
 
 ## Your privacy
@@ -352,8 +354,10 @@ The tests run the real commands and real Chrome against an invented portal with 
 - [src/lms.ts](src/lms.ts): steps through the site; [src/agent.ts](src/agent.ts): the only code that runs inside the page. Its `press` is the one place
   where something is pressed. It refuses every control that could send, book, cancel, mark as read or upload ([test/guard.test.ts](test/guard.test.ts))
 - [src/pdf.ts](src/pdf.ts): turns a PDF into lines of text, or refuses. It uses [pdf.js](https://github.com/mozilla/pdf.js) by
-  Mozilla, the only package the tool needs to run, at one exact version. The tool changes it in memory while loading it, so that it stops
-  where it would guess or skip something (`PATCHES`)
+  Mozilla, at one exact version. The tool changes it in memory while loading it, so that it stops where it would guess or skip
+  something (`PATCHES`)
+- [src/mcp.ts](src/mcp.ts): what an AI program can ask for. It uses the official
+  [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), at one exact version. These two are the only packages the tool needs to run
 - [src/labels.ts](src/labels.ts): every Catalan and Spanish text the tool looks for
 
 ## Licence

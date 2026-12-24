@@ -76,13 +76,17 @@ test("inspect accepts numbers only, and prints only its own words", () => {
 
 test("an answer for an AI is cut only between items, and says so", () => {
   const items = Array.from({ length: 5 }, (_, i) => ({ n: i, text: "x".repeat(10_000) }));
-  const { nextStart, warning, items: shown } = fit(items, 2);
-  assert.deepEqual([shown, nextStart], [items.slice(1, 3), 4]);
-  assert.match(warning!, /^PARTIAL: this answer holds 2 to 3 of 5\./);
-  assert.deepEqual(fit(items, 4), { total: 5, items: items.slice(3) });
-  assert.match(fit(items, 6).warning!, /no number 6/);
-  assert.deepEqual(fit([], 1), { total: 0, items: [] });
-  assert.throws(() => fit([{ text: "x".repeat(40_000) }], 1), fails("too_long"));
+  const first = fit(["a"], items);
+  assert.deepEqual([first.items, first.total], [items.slice(0, 2), 5]);
+  assert.match(first.warning!, /^PARTIAL: this answer holds 1 to 2 of 5\./);
+  const second = fit(["a"], items, first.nextStart);
+  assert.match(second.warning!, /^PARTIAL: this answer holds 3 to 4 of 5\./);
+  assert.deepEqual(fit(["a"], items, second.nextStart), { total: 5, items: items.slice(4) });
+  assert.deepEqual(fit(["a"], []), { total: 0, items: [] });
+  // The rest of another list, or of the same list from another session, is not the rest of this one.
+  for (const [list, now, start] of [["b", items, first.nextStart], ["a", items.slice(0, 4), first.nextStart], ["a", items, first.nextStart!.replace("3-", "4-")], ["a", items, "3"]] as const)
+    assert.throws(() => fit([list], now as object[], start), fails("list_changed"));
+  assert.throws(() => fit(["a"], [{ text: "x".repeat(40_000) }]), fails("too_long"));
 });
 
 test("every error has its own exit code, and none can be read as an empty list", () => {

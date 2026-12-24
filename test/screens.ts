@@ -44,8 +44,9 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
         if (i === 2) body = "";
         if (i === 3) body = "Ja ho saps. Leída. Fecha: 01/01/2030";
         if (i === 4) body = " Primera línia.\nSegona  línia. ";
-        if (i === 5) link = "Consulta la campanya";
+        if (i === 5) link = nasty("Consulta la campanya");
         if (i === 6) link = t("Obrir enllaç extern", "Abrir enlace externo");
+        if (i === 10) link = "";
         if (i === 7) title = t("No tens cap notificació.", "No tienes ninguna notificación.");
         if (i === 8) title = "S'han trobat un total de 99 resultats";
         if (i === 9) title = t("S’ha produït un error durant la càrrega de les notificacions. No s’ha pogut determinar si hi ha notificacions o no.", "Se ha producido un error durante la carga de las notificaciones. No se ha podido determinar si hay notificaciones o no.");
@@ -53,9 +54,9 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
       const word = trick === "strange state" && i === 1 ? "Pendiente" : isUnread(i) ? "No leída" : "Leída";
       const label = `Notificación: ${title}. ${trick === "other label" && i === 1 ? "Un altre text" : body}. ${word}. Fecha: ${day}`;
       const open = (how: string) => () => track(`${how} ${i + 1}`);
-      const spans = [el("span", {}, trick === "no date" && i === 1 ? "" : day), ...(trick === "missing part" && i === 1 ? [] : [el("span", {}, title)]), el("span", {}, body)];
+      const spans = [el("span", {}, trick === "no date" && i === 1 ? "" : day), ...(trick === "missing part" && i === 1 ? [] : [el("span", {}, title)]), el("span", { style: "white-space:pre-line" }, body)];
       const box = el("div", { role: "button", tabindex: "0", "aria-label": trick === "no date" && i === 1 ? label.replace(day, "") : label, onclick: open("MARK READ") },
-        el("span", { "aria-hidden": "true" }, isUnread(i) ? "•" : ""), el("div", { "aria-hidden": "true" }, el("img", { alt: "" })), el("div", {}, ...spans, link ? el("div", {}, el("span", {}, link)) : null), el("span", { "aria-hidden": "true" }));
+        el("span", { "aria-hidden": "true" }, isUnread(i) ? "•" : ""), el("div", { "aria-hidden": "true" }, el("img", { alt: "" })), el("div", {}, ...spans, link === null ? null : el("div", {}, el("span", {}, link))), trick === "extra part" && i === 1 ? el("p", {}, "Caduca demà") : null, el("span", { "aria-hidden": "true" }));
       box.addEventListener("keydown", open("KEY"));
       return el("li", {}, trick === "strange item" && i === 1 ? el("p", {}, title) : box);
     };
@@ -63,7 +64,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     const last = Math.ceil(total / 6);
     const draw = (at: number, items = at) => {
       const later = at > 1;
-      const all = total + Number(later && trick === "one more");
+      const all = total + Number(later && trick === "one more") + (trick === "wrong total" ? 5 : 0);
       const unread = Math.min(s.unread, s.notifications) + Number(trick === "wrong count" || (later && trick === "one more unread"));
       const markAll = el("button", { type: "button", onclick: () => track("MARK ALL READ") }, el("span", {}, `${t("Marcar totes com a llegides", "Marcar todas como leídas")}${unread ? ` (${unread} ${unread > 1 ? t("pendents de llegir", "pendientes de leer") : t("pendent de llegir", "pendiente de leer")})` : ""}`)) as HTMLButtonElement;
       markAll.disabled = !unread;
@@ -71,13 +72,13 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
       const content = failed ? [el("div", { role: "alert", "aria-live": "assertive" }, el("div", {}, el("p", {}, t("S’ha produït un error durant la càrrega de les notificacions. No s’ha pogut determinar si hi ha notificacions o no.", "Se ha producido un error durante la carga de las notificaciones. No se ha podido determinar si hay notificaciones o no."))))]
         : !total ? [el("div", {}, el("h3", {}, s.laterText ?? t("No tens cap notificació.", "No tienes ninguna notificación.")), el("p", {})), trick === "alert" ? el("div", { role: "alert" }, "Avís") : null]
         : [el("ul", {}, ...Array.from({ length: Math.min(6, total - (items - 1) * 6) }, (_, k) => item((items - 1) * 6 + k))),
-          total > 6 ? el("div", {}, el("div", {}, button("Primera pàgina", "first", at === 1, () => draw(1)), button("Pàgina anterior", "previous", at === 1, () => draw(at - 1)), el("p", {}, String(at)), button("Pàgina següent", "next page", at === last, next), button("Última pàgina", "last", at === last, () => draw(last))),
+          total > 6 ? el("div", {}, el("div", {}, button("Primera pàgina", "first", at === 1, () => draw(1)), button("Pàgina anterior", "previous", at === 1, () => draw(at - 1)), el("p", {}, String(at)), button(trick === "odd pager" ? "Endavant" : "Pàgina següent", "next page", at === last, next), button("Última pàgina", "last", at === last, () => draw(last))),
             s.uncounted ? null : el("p", {}, `(Mostrant ${Math.min(items * 6, total)} de ${all})`)) : null];
       const notice = (words: string) => el("div", { role: "status", "aria-live": "polite", "aria-atomic": "true" }, el("div", {}, el("p", {}, words)));
       root.replaceChildren(el("main", {}, el("div", {}, trick === "no h1" ? null : el("h1", {}, t("Notificacions", "Notificaciones"))),
         el("div", {}, notice(t("Aquest servei està en fase de prova i s'està implementant de manera progressiva a La Meva Salut.", "Este servicio está en fase de prueba y se está implementando de manera progresiva en La Meva Salut."))),
         el("section", { "aria-labelledby": "notifications-list-heading" }, trick === "no h2" ? null : el("h2", { id: "notifications-list-heading", tabindex: "-1" }, t("Llistat de notificacions", "Listado de notificaciones")),
-          trick === "no button" ? null : markAll, el("output", { "aria-live": "polite" }), ...content,
+          trick === "no button" ? null : markAll, trick === "stray button" ? el("div", { role: "button" }, "Nou") : null, el("output", { "aria-live": "polite" }), ...content,
           s.associated ? notice(t("Pots canviar de perfil per consultar les notificacions enviades a les persones a les quals tens accés autoritzat dins de La Meva Salut.", "Puedes cambiar de perfil para consultar las notificaciones enviadas a las personas a las cuales tienes acceso autorizado de La Meva Salut.")) : null),
         sessionStorage.ward ? null : related()));
       if (later) document.getElementById("notifications-list-heading")?.focus();

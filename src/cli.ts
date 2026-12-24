@@ -170,9 +170,10 @@ async function prompt(text: string, meanwhile?: Promise<never>): Promise<string>
 const AI_NOTICE = `
 AI ACCESS, FOR THIS SESSION ONLY
 Any AI program on this Mac that you have connected to "salud mcp" can then read what you can read here:
-prescriptions, appointments, the list of reports and the text of a report.
+prescriptions, appointments, the list of reports, the text of a report and notifications.
 - Everything it reads goes to the company that runs that AI, under that company's terms. This tool cannot take it back.
-- The lists leave out your name. The text of a report can still hold your name and identity numbers.
+- The tool leaves out your name, but the texts themselves can hold it: a report can show your name and
+  identity numbers, and a notification or a comment can name you too.
 - The AI cannot log in, choose the person, or turn this access on. salud logout ends it.
 `;
 
