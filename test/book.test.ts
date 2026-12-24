@@ -107,10 +107,11 @@ describe("booking", { concurrency: 3 }, () => {
       await w.login();
       await w.run("slots");
       const b = await handedOver(w);
-      for (const line of ["book settled", "ai book settled", "ai book hold", "ai book check", `ai book ${SLOT.join(" ")}`]) {
+      for (const line of ["book settled", "ai book settled", "ai book hold", `ai book ${SLOT.join(" ")}`]) {
         const answer = await raw(w, line);
         assert.equal(answer, line === "book settled" ? '{"ok":false,"error":"busy"}' : "", line);
       }
+      assert.equal(await raw(w, "ai book check"), '{"ok":false,"error":"ai_off"}');
       b.child.kill("SIGKILL");
       await b.done;
       await until(() => existsSync(mark(w)));
@@ -131,8 +132,13 @@ describe("booking", { concurrency: 3 }, () => {
       assert.equal(alone.code, 15);
       assert.ok(existsSync(mark(w)));
       assert.equal((await w.run("appointments")).code, 0);
-      assert.equal(await raw(w, "book settled"), '{"ok":true}');
+      // "salud book" alone settles it, without a new booking.
+      const settling = new Login(w, w.spawn("book"));
+      await settling.sees("Type settled to go on");
+      await settling.type("settled");
+      assert.equal((await settling.done).code, 0);
       assert.ok(!existsSync(mark(w)));
+      assert.match((await w.run("book")).out, /No prepared booking is open/);
       for (const args of [["settled"], ["hold"], ["check"], ["2"], ["2", "2033-01-05"], ["2", "2033-01-05", "24:00"], ["2", "2033-01-05", "9:30"], ["2", "2033-01-08", "09:30"], ["2", "2020-01-31", "09:30"], ["2", "2033-01-05", "09:30", "--json"]]) assert.equal((await w.run("book", ...args)).code, 2, args.join(" "));
     } finally { await w.close(); }
   });

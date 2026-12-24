@@ -33,6 +33,8 @@ export const ERRORS = {
   booking_open: [32, "It is still not known what became of an earlier booking, so no new one is started. Look at your appointments first."],
   visit_exists: [33, "Your agenda already has a visit on that day at that hour. No booking was started."],
   booking_unknown: [34, "UNKNOWN: the tool cannot tell whether the visit is booked. This does NOT mean that it is not. The agenda does not show it, or could not be read. La Meva Salut can go on showing an older copy of the agenda for about five minutes. Do not send it again before you know. Wait five minutes, look at the agenda in the Chrome window or with salud appointments, or call your centre."],
+  booking_waiting: [35, "A booking is on screen in the Chrome window. It waits for the patient, who sends it or not."],
+  no_booking: [36, "No prepared booking is open."],
   unsupported: [19, "This version only works on macOS."],
 } as const satisfies Record<string, readonly [number, string]>;
 

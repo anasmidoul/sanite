@@ -140,17 +140,21 @@ const DAY = {
   outside: "The tool did not look at this day. It looks from the first day that La Meva Salut proposes up to four weeks after that week. For other days, use the Chrome window.",
 };
 
-export function booking({ readAt, person, outcome, reasons, reason, proposal, day, lmsNotices, left }: Booking, asJson: boolean): string {
-  const listed = outcome === "reasons";
+const bookingLimits = ({ outcome, left }: Pick<Booking, "outcome" | "left">) => {
   const goesOn = ["callback_or_request_only", "document_request", "asks_questions_first", "other_list", "unknown_reason"].includes(outcome);
-  const limits = [EMERGENCY, ...(listed ? REASON_NOTES : []), ...(outcome === "slots" ? SLOT_NOTES : []), ...(left || goesOn || outcome === "ready" ? [] : ["The tool could not leave the booking page by itself. Nothing was sent. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
-  if (asJson) {
-    const { name, representedBy } = person;
-    return JSON.stringify(deepClean({
-      schemaVersion: 1, source: "La Meva Salut", kind: listed ? "bookingReasons" : "freeSlots", readAt, person: name, representedBy, outcome, meaning: OUTCOMES[outcome], lmsNotices, limits,
-      ...(listed ? { items: reasons } : { reason, proposal, day: day && { ...day, ...(DAY[day.shown] ? { meaning: DAY[day.shown] } : {}) } }),
-    }), null, 2);
-  }
+  return [EMERGENCY, ...(outcome === "reasons" ? REASON_NOTES : []), ...(outcome === "slots" ? SLOT_NOTES : []), ...(left || goesOn || outcome === "ready" ? [] : ["The tool could not leave the booking page by itself. Nothing was sent. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
+};
+
+/** Everything about free slots but the person. */
+export const bookingData = ({ readAt, outcome, reasons, reason, proposal, day, lmsNotices, left }: Omit<Booking, "person">) =>
+  deepClean({
+    schemaVersion: 1, source: "La Meva Salut", kind: outcome === "reasons" ? "bookingReasons" : "freeSlots", readAt, outcome, meaning: OUTCOMES[outcome], lmsNotices, limits: bookingLimits({ outcome, left }),
+    ...(outcome === "reasons" ? { items: reasons } : { reason, proposal, day: day && { ...day, ...(DAY[day.shown] ? { meaning: DAY[day.shown] } : {}) } }),
+  }) as { items?: Reason[] };
+
+export function booking(result: Booking, asJson: boolean): string {
+  const { readAt, person, outcome, reasons, reason, proposal, day, lmsNotices } = result;
+  if (asJson) return JSON.stringify({ ...bookingData(result), ...(deepClean({ person: person.name, representedBy: person.representedBy }) as object) }, null, 2);
   const out = [...heading(person, readAt), "", EMERGENCY, ""];
   if (reason) out.push(`Reason ${reason.number}: ${line(reason.title)}`, "");
   out.push(OUTCOMES[outcome], "");
@@ -159,7 +163,7 @@ export function booking({ readAt, person, outcome, reasons, reason, proposal, da
     if (r.section !== section) out.push(line(section = r.section));
     out.push(`   ${String(r.number).padStart(2)}. ${line(r.title)}  [${r.kind ? REASON_KINDS[r.kind] : "not known to this tool"}]`);
   }
-  if (listed) out.push("");
+  if (reasons.length) out.push("");
   if (proposal) {
     out.push(
       outcome === "ready" ? "Ready in the Chrome window" : "First slot proposed", field("Date", `${proposal.date} (${line(proposal.dateText)})`), field("Time", proposal.time), field("How", proposal.modality), field("Professional", proposal.professional),
@@ -168,7 +172,7 @@ export function booking({ readAt, person, outcome, reasons, reason, proposal, da
   }
   if (day) out.push(`Hours shown for ${day.date}`, `   ${day.hours.length ? day.hours.map(line).join("  ") : DAY[day.shown]}`, "");
   for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
-  for (const limit of limits.slice(1)) out.push(`Note: ${limit}`);
+  for (const limit of bookingLimits(result).slice(1)) out.push(`Note: ${limit}`);
   return out.join("\n");
 }
 

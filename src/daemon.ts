@@ -5,13 +5,14 @@ import type { Options } from "./config.ts";
 import { codeOf, type ErrorCode, SaludError } from "./errors.ts";
 import { claim, cleanLeftovers, closeQuestion, destroy, hasQuestion, openQuestion, socketPath } from "./files.ts";
 import { INSPECTIONS, LISTS } from "./labels.ts";
-import { Lms, type OpenedReport, type Person, type Reader, type ReadResult } from "./lms.ts";
+import { type Booking, Lms, type OpenedReport, type Person, type Reader, type ReadResult } from "./lms.ts";
 
 /** The only things the socket accepts, written as the user types them. */
 type ListCommand = keyof typeof LISTS | `reports --from ${string}`;
 export type Command = "status" | "logout" | ListCommand | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} --window` | "slots" | `slots ${number}` | `slots ${number} ${string}` | `book ${number} ${string}`;
 const REPORT = /^reports ([1-9]\d{0,3})( --window)?$/;
-const AI_REPORT = /^reports ([1-9]\d{0,3})-([0-9a-f]{16})$/;
+/** An AI names a report or a reason by its number and the name of the list it saw. */
+const AI_ID = /^(reports|slots|book) ([1-9]\d{0,3})-([0-9a-f]{16})(?= |$)/;
 const FROM = /^reports --from (\d{4}-\d{2}-\d{2})$/;
 const SLOTS = /^slots(?: ([1-9]\d?)(?: (\d{4}-\d{2}-\d{2}))?)?$/;
 const BOOK = /^book ([1-9]\d?) (\d{4}-\d{2}-\d{2}) ((?:[01]\d|2[0-3]):[0-5]\d)$/;
@@ -28,13 +29,17 @@ export const isBook = (text: string) => isAhead(BOOK.exec(text)?.[2] ?? "");
 export const isCommand = (text: string): text is Command => text === "status" || text === "logout" || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text) || isSlots(text) || isBook(text);
 /**
  * What "salud book" sends by itself after it handed over the window: it is still waiting for the person; look at the agenda; the person
- * settled an earlier booking. Nobody can type them as a command, and an AI cannot ask for them.
+ * settled an earlier booking. Nobody can type them as a command. Of these, an AI can only have the agenda looked at.
  */
 export type BookStep = "book hold" | "book check" | "book settled";
 const isBookStep = (text: string): text is BookStep => ["book hold", "book check", "book settled"].includes(text);
-/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report of a list it got, and the status. */
-export type AiCommand = `ai ${"status" | ListCommand | `reports ${number}-${string}`}`;
-const isAiCommand = (text: string): text is AiCommand => text === "ai status" || (text.startsWith("ai ") && (isList(text.slice(3)) || AI_REPORT.test(text.slice(3))));
+/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report or reason of a list it got, a booking for the person to send, and the status. */
+export type AiCommand = `ai ${"status" | ListCommand | "slots" | `${"reports" | "slots" | "book"} ${number}-${string}` | "book check"}`;
+const isAiCommand = (text: string): text is AiCommand => {
+  if (["ai status", "ai slots", "ai book check"].includes(text)) return true;
+  const asked = text.slice(3);
+  return text.startsWith("ai ") && (isList(asked) || (AI_ID.test(asked) && !asked.endsWith(" --window") && isCommand(asked.replace(AI_ID, "$1 $2"))));
+};
 
 /** What "salud login" sends over its private channel to the process it started. */
 export type LoginMessage = "attach" | "confirm" | "confirm ai" | "keep";
@@ -44,6 +49,9 @@ export interface Status { state: "waiting for login" | "not confirmed" | "open";
 
 /** What an AI gets: no name. Only whether the record is the account holder's own, and which login it comes from. */
 export type Unnamed<T extends { person: Person }> = Omit<T, "person"> & { ownRecord: boolean; sessionStarted: string };
+
+/** What the agenda shows at the day and hour of a prepared booking. */
+export interface CheckedBooking { visit: unknown; ownRecord: boolean; sessionStarted: string }
 
 /** The background process: owns Chrome, the profile and the socket, for one login. */
 export async function runDaemon(options: Options): Promise<void> {
@@ -60,7 +68,7 @@ export async function runDaemon(options: Options): Promise<void> {
   /** Only the person at the terminal can set this, while logging in. */
   let aiAllowed = false;
   /** The slot that the person has in the window to send, and the terminals that wait for them meanwhile. */
-  let handed: { day: string; time: string } | undefined;
+  let handed: { day: string; time: string; reader: Reader } | undefined;
   const waiting = new Set<Socket>();
   /** Whether the person has seen the agenda since the last booking was handed over. */
   let agendaSeen = false;
@@ -110,13 +118,15 @@ export async function runDaemon(options: Options): Promise<void> {
     }
   }
 
-  async function handle(command: Command | AiCommand | BookStep, reader: Reader = "person"): Promise<unknown> {
+  async function handle(command: Command | AiCommand | BookStep, reader: Reader = "person", list?: string): Promise<unknown> {
     if (isAiCommand(command)) {
-      const asked = command.slice(3) as Command;
+      const asked = command.slice(3) as Command | "book check";
       if (asked === "status") return handle(asked);
       if (!aiAllowed) throw new SaludError(person ? "ai_off" : "login_unfinished");
-      const { person: { representedBy }, ...rest } = (await handle(asked, "ai")) as ReadResult | OpenedReport;
-      return { ...rest, ownRecord: representedBy === null, sessionStarted } satisfies Unnamed<ReadResult | OpenedReport>;
+      if (asked === "book check") return { visit: await handle(asked, "ai"), ownRecord: person?.representedBy === null, sessionStarted } satisfies CheckedBooking;
+      if (handed?.reader === "ai") throw new SaludError("booking_waiting"); // The person is about to send it, or not.
+      const { person: { representedBy }, ...rest } = (await handle(asked.replace(AI_ID, "$1 $2") as Command, "ai", AI_ID.exec(asked)?.[3])) as ReadResult | OpenedReport | Booking;
+      return { ...rest, ownRecord: representedBy === null, sessionStarted } satisfies Unnamed<ReadResult | OpenedReport | Booking>;
     }
     if (command === "status") {
       const left = Math.min(options.idleMs - (running || waiting.size ? 0 : Date.now() - lastUse), options.totalMs - (Date.now() - started));
@@ -136,10 +146,9 @@ export async function runDaemon(options: Options): Promise<void> {
       return closeQuestion(options.base);
     }
     if (command === "book check") {
-      if (!handed) throw new SaludError("booking_unknown");
+      if (handed?.reader !== reader) throw new SaludError(hasQuestion(options.base) ? "booking_unknown" : "no_booking");
       const { day, time } = handed;
-      handed = undefined;
-      const visit = await exclusive((l) => l.visitAt(day, time, confirmed));
+      const visit = await exclusive((l) => { handed = undefined; return l.visitAt(day, time, confirmed); });
       if (visit) closeQuestion(options.base);
       return visit;
     }
@@ -147,21 +156,19 @@ export async function runDaemon(options: Options): Promise<void> {
     if (day && time) {
       if (hasQuestion(options.base)) throw new SaludError("booking_open");
       return exclusive(async (l) => {
-        const booking = await l.booking({ number: Number(number), day, time }, confirmed, reader);
+        const booking = await l.booking({ number: Number(number), day, time }, confirmed, reader, list);
         if (booking.outcome !== "ready") return booking;
         openQuestion(options.base); // Before the window is theirs: whatever happens next, it is remembered.
         agendaSeen = false;
-        handed = { day, time };
+        handed = { day, time, reader };
         await l.showWindow();
         return booking;
       });
     }
     const report = REPORT.exec(command);
-    if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed));
-    const listed = AI_REPORT.exec(command);
-    if (listed) return exclusive((l) => l.openReport(Number(listed[1]), false, confirmed, listed[2]));
+    if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed, list));
     const slots = SLOTS.exec(command);
-    if (slots) return exclusive((l) => l.booking({ number: Number(slots[1] ?? 0), day: slots[2] }, confirmed, reader));
+    if (slots) return exclusive((l) => l.booking({ number: Number(slots[1] ?? 0), day: slots[2] }, confirmed, reader, list));
     const from = FROM.exec(command)?.[1];
     const answer = await exclusive((l) => l.read(from ? "reports" : LISTS[command as keyof typeof LISTS], confirmed, reader, from));
     if (command === "appointments" && reader === "person") agendaSeen = true;

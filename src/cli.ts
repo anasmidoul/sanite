@@ -5,6 +5,7 @@ import { ask } from "./ask.ts";
 import type { Options } from "./config.ts";
 import { type Command, isBook, isCommand, isList, isSlots, type LoginMessage, type Reply, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
+import { hasQuestion } from "./files.ts";
 import type { Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
 import { booking, clean, human, inWindow, json, opened, outline } from "./render.ts";
@@ -30,6 +31,7 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
   salud book 4 2027-01-14 09:30
                                puts exactly that slot on screen in the Chrome window. Only you can
                                send it: the tool never presses the last button
+  salud book                   says what became of an earlier booking, if that is still open
   salud login --ai             as login, and an AI program may read this session through salud mcp
   salud mcp                    for AI programs: they start it themselves
   salud status                 whether a session is open
@@ -58,6 +60,11 @@ export async function main(args: string[], options: Options): Promise<number> {
     if (["", "help", "--help", "-h"].includes(command)) return say(named(HELP)), 0;
     if (command === "login" || command === "login --ai") return await login(options, command !== "login");
     if (command === "mcp") return (await import("./mcp.ts")).serve(options), 0;
+    if (command === "book") {
+      if (!hasQuestion(options.base)) return say(messageOf(new SaludError("no_booking"))), 0;
+      await settle(options);
+      return say(named("Settled. A new booking can be prepared.")), 0;
+    }
     const asJson = args.at(-1) === "--json";
     const name = (asJson ? args.slice(0, -1) : args).join(" ");
     if (!isCommand(name) || (asJson && !isList(name) && !isSlots(name))) throw new SaludError("usage");
@@ -106,6 +113,14 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
   return 0;
 }
 
+/** Shows the agenda and asks what became of an earlier booking. Only the person at the terminal can say so. */
+async function settle(options: Options): Promise<void> {
+  say(human((await ask("appointments", options)) as ReadResult));
+  const answer = await prompt('\nIs the earlier booking settled? It is if you see it in this list, or if you know that it was not booked.\nIf you are not sure, call your centre first. Type settled to go on, or press Enter to stop: ');
+  if (answer.trim().toLowerCase() !== "settled") throw new SaludError("booking_open");
+  await ask("book settled", options);
+}
+
 const SENDS = "La Meva Salut will receive the reason you chose. It may record that you looked at it.";
 
 /** Prepares one booking, hands the window to the person, and then looks at the agenda. Only the person can send it. */
@@ -120,10 +135,7 @@ async function book(name: Command, options: Options): Promise<number> {
   } catch (error) {
     if (codeOf(error) !== "booking_open") throw error;
     tell(`${named(messageOf(error))} Reading them now.`);
-    say(human((await ask("appointments", options)) as ReadResult));
-    const answer = await prompt('\nIs the earlier booking settled? It is if you see it in this list, or if you know that it was not booked.\nIf you are not sure, call your centre first. Type settled to go on, or press Enter to stop: ');
-    if (answer.trim().toLowerCase() !== "settled") throw error;
-    await ask("book settled", options);
+    await settle(options);
     result = await prepare();
   }
   say(booking(result, false));
@@ -171,9 +183,11 @@ const AI_NOTICE = `
 AI ACCESS, FOR THIS SESSION ONLY
 Any AI program on this Mac that you have connected to "salud mcp" can then read what you can read here:
 prescriptions, appointments, the list of reports, the text of a report and notifications.
+It can also look for free slots, which sends La Meva Salut the reason for the visit, and put a booking on screen.
 - Everything it reads goes to the company that runs that AI, under that company's terms. This tool cannot take it back.
 - The tool leaves out your name, but the texts themselves can hold it: a report can show your name and
   identity numbers, and a notification or a comment can name you too.
+- The AI cannot send a booking. Only you can, in the Chrome window.
 - The AI cannot log in, choose the person, or turn this access on. salud logout ends it.
 `;
 

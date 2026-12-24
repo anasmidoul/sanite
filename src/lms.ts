@@ -70,6 +70,8 @@ export interface Booking {
   readAt: string; person: Person; outcome: Outcome; reasons: Reason[]; reason: Reason | null; proposal: Proposal | null; day: FreeDay | null; lmsNotices: string[];
   /** Whether the tool left LMS's booking pages again. If not, the window still shows them. */
   left: boolean;
+  /** With the reasons only: names this list, in this session. */
+  list?: string;
 }
 
 /** An answer of LMS that ends the search for a slot. It is not a failure. */
@@ -126,8 +128,9 @@ export class Lms {
   /** The reports in the order shown, so that a number keeps meaning the same report: the last list of the person, and every list of an AI by its name. */
   #shown = new Map<string, { cards: Card[]; total: number | null; from: string | undefined }>();
   #salt = randomUUID();
+  #name(list: string) { return createHash("sha256").update(this.#salt + list).digest("hex").slice(0, 16); }
   /** The same for the reasons for a visit. */
-  #reasons: Partial<Record<Reader, string>> = {};
+  #reasons = new Map<string, string>();
   /** A report is open in a tab of its own. */
   #second = false;
   cancelled = false;
@@ -430,7 +433,7 @@ export class Lms {
     for await (const page of this.#pages("reports", first)) cards.push(...page);
     await this.#check(expected);
     const shown = { cards, total: first.page?.total ?? null, from };
-    const list = createHash("sha256").update(JSON.stringify([this.#salt, shown])).digest("hex").slice(0, 16);
+    const list = this.#name(JSON.stringify(shown));
     this.#shown.set(reader === "ai" ? list : reader, shown);
     return {
       screen: "reports", readAt: new Date().toISOString(), person: expected, items: cards.map((card, i) => toReport(card, i + 1)),
@@ -508,7 +511,8 @@ export class Lms {
    * With an hour too, it leaves exactly that slot on screen for the person to send.
    * One search and no second try. Nothing here reserves a slot: see "forbidden" and "bookingControls" in agent.ts for what can never be pressed.
    */
-  async booking({ number, day, time }: { number: number; day: string | undefined; time?: string | undefined }, expected: Person, reader: Reader): Promise<Booking> {
+  async booking({ number, day, time }: { number: number; day: string | undefined; time?: string | undefined }, expected: Person, reader: Reader, listed = "person"): Promise<Booking> {
+    if (number && !this.#reasons.has(listed)) throw new SaludError("list_changed");
     // Always through the agenda and the list of reasons: LMS's other booking pages could still hold the record of the person seen before.
     await this.#visit("appointments", expected);
     const agenda = await this.#list("appointments", { passing: !time });
@@ -529,10 +533,11 @@ export class Lms {
     const reasons = list.reasons.map((r, i): Reason => ({ number: i + 1, ...r, kind: (Object.keys(LABELS.booking.kinds) as NonNullable<ReasonKind>[]).find((k) => LABELS.booking.kinds[k].some((l) => sameLabel(l, r.title))) ?? null }));
     const signature = JSON.stringify(list.reasons);
     if (!number) {
-      this.#reasons[reader] = signature;
-      return result("reasons", { reasons });
+      const name = this.#name(signature);
+      this.#reasons.set(reader === "ai" ? name : reader, signature);
+      return result("reasons", { reasons, list: name });
     }
-    if (this.#reasons[reader] !== signature) throw new SaludError("list_changed");
+    if (this.#reasons.get(listed) !== signature) throw new SaludError("list_changed");
     const reason = reasons[number - 1];
     if (!reason) throw new SaludError("no_reason", reasons.length);
     if (reason.kind !== "slots") {
