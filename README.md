@@ -147,9 +147,9 @@ salud logout         # ends the session, and the AI's access with it
   may also keep the conversation on your disk. `salud` cannot take anything back.
 - The AI can ask for the session status, any list that `salud` can show you, and the text of a report.
   It cannot log in, choose the person, turn its access on, open the window, log out, or change anything.
-- The session process checks this, not the AI program: without your yes it answers no question.
+- The session process checks this, not the AI program: without your yes it tells an AI only whether a session is open, since when and for how long.
 - The lists leave out your name and the name of the person you represent. **The text of a report can hold your name and
-  identity numbers**, and notes or comments can too.
+  identity numbers**, and notes, comments and notifications can too.
 - Every answer carries today's date, the warnings, the period and whether anything is missing. An AI can still leave them
   out or get a value wrong. Compare anything important with La Meva Salut.
 - Text on the site could try to give the AI orders. The tool marks it as data and offers nothing that changes your record, but it
@@ -287,8 +287,10 @@ The tests run the real commands and real Chrome against an invented portal with 
 - [src/daemon.ts](src/daemon.ts): the background process that owns Chrome and the private socket
 - [src/lms.ts](src/lms.ts): steps through the site; [src/agent.ts](src/agent.ts): the only code that runs inside the page
 - [src/pdf.ts](src/pdf.ts): turns a PDF into lines of text, or refuses. It uses [pdf.js](https://github.com/mozilla/pdf.js) by
-  Mozilla, the only package the tool needs to run, at one exact version. The tool changes it in memory while loading it, so that it stops
-  where it would guess or skip something (`PATCHES`)
+  Mozilla, at one exact version. The tool changes it in memory while loading it, so that it stops where it would guess or skip
+  something (`PATCHES`)
+- [src/mcp.ts](src/mcp.ts): what an AI program can ask for. It uses the official
+  [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), at one exact version. These two are the only packages the tool needs to run
 - [src/labels.ts](src/labels.ts): every Catalan and Spanish text the tool looks for
 
 ## Licence
