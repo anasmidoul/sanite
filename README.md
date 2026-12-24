@@ -146,7 +146,8 @@ salud logout         # ends the session, and the AI's access with it
 - **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms. The AI program
   may also keep the conversation on your disk. `salud` cannot take anything back.
 - The AI can ask for the session status, any list that `salud` can show you, and the text of a report.
-  It cannot log in, choose the person, turn its access on, open the window, log out, or change anything.
+  It cannot log in, choose the person, turn its access on, show a report in the window, log out, or change anything. If La Meva
+  Salut asks for you while the AI reads, the Chrome window comes to the front.
 - The session process checks this, not the AI program: without your yes it tells an AI only whether a session is open, since when and for how long.
 - The lists leave out your name and the name of the person you represent. **The text of a report can hold your name and
   identity numbers**, and notes, comments and notifications can too.
@@ -214,8 +215,9 @@ default_tools_approval_mode = "prompt"
   is marked only when it is pressed, or with the button that marks them all. The tool presses neither: in the content of that page its code can press only the button for
   the next page. What La Meva Salut's server notes of the visit, beyond its usual access log, is not known.
 - The list of notifications gives the day but not the hour. It shows a link only if it leads outside La Meva Salut, and
-  prints what La Meva Salut writes for it, which can be the address itself.
-  How far back it goes is not known. The tool gets there with the bell. An account without a bell has the old page, which is not read (exit code 26 or 9).
+  prints what La Meva Salut writes for it, not where it leads.
+  How far back it goes is not known. The tool opens your agenda first and goes on from there with the bell, so La Meva Salut may
+  record a visit to your agenda too. Without a bell (exit code 26), your account may have the old page, which is not read, or La Meva Salut did not load it: try again.
 - What you read is recorded by La Meva Salut as your own visit, like any other.
 
 ## Your privacy

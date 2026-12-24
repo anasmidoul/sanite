@@ -55,7 +55,7 @@ export interface Scenario {
   notifications: number; /** How many of them, from the newest on, are unread. */ unread: number;
   /** Empty titles and texts, links, and texts that read like LMS's own; LMS's notice for who represents others; what is strange about that page. */
   variety: boolean; associated: boolean;
-  noticeTrick: "" | "old page" | "old page first" | "blank" | "alert" | "no h1" | "no h2" | "no button" | "no date" | "missing part" | "strange item" | "strange state" | "other label" | "wrong count" | "one more" | "one more unread" | "late items" | "false menu";
+  noticeTrick: "" | "old page" | "old page first" | "blank" | "alert" | "no h1" | "no h2" | "no button" | "no date" | "missing part" | "strange item" | "strange state" | "other label" | "wrong count" | "one more" | "one more unread" | "late items" | "false menu" | "lost" | "extra part" | "stray button" | "odd pager" | "wrong total";
   /** Another person's record opens on the second page. Where LMS sends the browser when that page opens. */
   swapAtPage: boolean; laterAway: "login" | "queue" | null;
   /** Finished prescriptions, past visits. */ finished: number; past: number;
@@ -186,7 +186,7 @@ function app(this: void) {
     document.body.replaceChildren(el("main", {}, el("div", {}, el("section", {},
       el("a", {}, t("Saltar al contingut principal", "Saltar al contenido principal")),
       el("section", {},
-        el("header", {}, el("div", {}, el("button", { "aria-label": "Idioma" }), s.bell ? el("button", { "aria-label": t("Tens notificacions pendents de llegir.", "Tienes notificaciones pendientes de leer."), onclick: () => go("/llistat-notificacions") }, el("span", {}, "•")) : null, el("span", {}, el("button", { "aria-label": t("Obrir el menú de perfil", "Abrir el menú de perfil"), onclick: menu })))),
+        el("header", {}, el("div", {}, el("button", { "aria-label": "Idioma" }), s.bell ? el("button", { "aria-label": s.noticeTrick === "lost" || (s.unread && s.notifications) ? t("Tens notificacions pendents de llegir.", "Tienes notificaciones pendientes de leer.") : t("No tens notificacions pendents de llegir.", "No tienes notificaciones pendientes de leer."), onclick: () => go("/llistat-notificacions") }, el("span", {}, "•")) : null, el("span", {}, el("button", { "aria-label": t("Obrir el menú de perfil", "Abrir el menú de perfil"), onclick: menu })))),
         el("nav", {}, link(t("Inici", "Inicio")), link(t("Medicació", "Medicación")), link(t("Cites i agenda", "Citas y agenda")))),
       el("section", {}, el("div", { id: "Layout", role: "region", "aria-label": t("Contingut principal", "Contenido principal") })),
       el("div", { role: "status" }), el("section", {}, el("p", {}, "Peu de pàgina"), el("a", { href: "#" }, "Contacte"))))));
