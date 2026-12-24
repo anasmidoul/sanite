@@ -341,7 +341,7 @@ code. Until somebody has compared them with a real record, check what the tool p
 ## Development
 
 ```sh
-npm run check   # types, lint and tests. Needs Chrome; takes four to six minutes
+npm run check   # types, lint and tests. Needs Chrome; takes about ten minutes
 ```
 
 The tests run the real commands and real Chrome against an invented portal with invented people
