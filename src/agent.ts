@@ -11,9 +11,9 @@ export type Query =
   | { op: "detail"; screen: ItemScreen }
   | { op: "expand" }
   | { op: "follow"; to: LinkedPage }
-  | { op: "still" }
+  | { op: "still"; from?: string }
   | { op: "inspect.open"; screen: ItemScreen }
-  | { op: "inspect"; menuOnly: boolean; labels: string[]; tags: string[]; roles: string[] };
+  | { op: "inspect"; menuOnly: boolean; labels: string[]; careLabels: string[]; tags: string[]; roles: string[] };
 
 export interface Card {
   section: string; name: string; before: string[]; after: string[];
@@ -38,8 +38,8 @@ export interface DetailState {
   ready: boolean; modality: string[]; rows: Row[]; contact: Row[];
 }
 
-/** Whether any page is ready. The size only serves to notice that it still changes. */
-export interface Stillness { header: boolean; busy: boolean; captcha: boolean; expired: boolean; size: number }
+/** Whether any page is ready. "left" is whether the page it came from is gone. The size only serves to notice that it still changes. */
+export interface Stillness { left: boolean; header: boolean; busy: boolean; captcha: boolean; expired: boolean; size: number }
 
 /** [tag, role, label, own text, frame, children]: numbers only, so no page text can cross. -1 is absent, -2 is "something else". */
 export type Shape = [number, number, number, number, number, Shape[]];
@@ -233,6 +233,17 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return state;
   }
 
+  /** Booking pages whose mere structure gives away the reason for the visit or its kind. Only the calendar looks the same for every reason. */
+  function telling() {
+    const step = /^\/v2\/(?:cites-agenda\/solicitud|gestions-tramits|pxm)\/(.+?)\/?$/.exec(location.pathname)?.[1];
+    return step !== undefined && step !== "proposta/modificar-data";
+  }
+  // Pages whose title names a medicine, a visit or the reason for one.
+  const personalTitle = [L.meds.detailPath, L.appointments.detailPath, "/cites-agenda/solicitud/proposta/modificar-data"].some(onPath);
+  // The older versions of these pages, in a frame, could show the same things that are kept back outside it.
+  const hiddenFrames = /^\/v2\/(cites-agenda\/solicitud|gestions-tramits|llistat-notificacions)\b/.test(location.pathname);
+
+  /** "labels" is what may be printed here; positions count in this list. */
   function shape(el: Element, labels: string[], tags: string[], roles: string[]): Shape {
     const find = (values: string[], value: string | null) => (value === null || !value.trim() ? -1 : ((i) => (i < 0 ? -2 : i))(values.findIndex((v) => norm(v) === norm(value))));
     const own = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.nodeValue!).join(" ");
@@ -241,11 +252,22 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     if (el instanceof HTMLIFrameElement) {
       // Pages from any other site stay unreadable here: the browser itself returns nothing for them.
       const body = el.contentDocument?.body;
-      frame = body ? 1 : 2;
-      kids = body ? [body] : [];
+      frame = !body ? 2 : el.contentDocument!.URL === "about:blank" ? 3 : hiddenFrames ? 4 : 1;
+      kids = body && frame !== 4 ? [body] : [];
     }
-    kids = kids.filter((k) => !/^(script|style|noscript|template|link|meta)$/i.test(k.tagName) && k.checkVisibility({ checkVisibilityCSS: true }));
-    return [find(tags, el.tagName), find(roles, el.getAttribute("role")), find(labels, el.getAttribute("aria-label")), find(labels, own), frame, kids.map((k) => shape(k, labels, tags, roles))];
+    // A name or title can happen to equal a label. Inside a card, or a page in a frame, nothing is printed.
+    const card = el.matches('button,a,[role="button"],[role="link"]') && (text(el).includes("\n") || (el.hasAttribute("aria-label") && !is(el.getAttribute("aria-label"), labels)));
+    const inside = card || frame || (personalTitle && el.tagName === "H1" && !el.closest("button")) ? [] : labels;
+    // A mark in the bell, or an icon in a card, can tell whether something is unread.
+    if (is(el.getAttribute("aria-label"), L.links.notifications.link)) kids = [];
+    kids = kids.filter((k) => !/^(script|style|noscript|template|link|meta)$/i.test(k.tagName) && k.checkVisibility({ checkVisibilityCSS: true }) && !(!inside.length && k.getAttribute("aria-hidden") === "true"));
+    // What follows a label is its value, also when it reads like another label.
+    let value = false;
+    return [find(tags, el.tagName), find(roles, el.getAttribute("role")), find(labels, el.getAttribute("aria-label")), find(inside, own), frame, kids.map((k) => {
+      const kid = shape(k, value ? [] : inside, tags, roles);
+      value = !value && /^(H3|P)$/.test(k.tagName) && is(text(k), labels);
+      return kid;
+    })];
   }
 
   switch (q.op) {
@@ -280,8 +302,8 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     }
     case "follow": {
       const { under, link } = L.links[q.to];
-      const place = under ? all(main, "h2").find((h) => is(text(h), under))?.parentElement : main;
-      return press(otherDialog() || !place ? undefined : all(place, "a,button").find((el) => is(text(el), link)));
+      const place = under === null ? main : under.length ? all(main, "h2").find((h) => is(text(h), under))?.parentElement : document;
+      return otherDialog() ? { pressed: false, dialog: true } : press(all(place ?? null, 'a,button,[role="button"],[role="link"]').find((el) => labelled(el, link)));
     }
     case "since": {
       // The field cannot be typed in. This takes one step towards the wanted day, from whatever is on screen now.
@@ -296,7 +318,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       return { ...press(all(calendar, "button").find((b) => month && is(b.getAttribute("aria-label"), month > q.day ? L.monthBefore : L.monthAfter))), month: true };
     }
     case "still":
-      return { header: header(), busy: all(document, '[role="progressbar"],[aria-busy="true"]').length > 0, captcha: captcha(), expired: expired(), size: document.body.innerText.length + document.querySelectorAll("*").length };
+      return { left: !q.from || !onPath(q.from), header: header(), busy: all(document, '[role="progressbar"],[aria-busy="true"]').length > 0, captcha: captcha(), expired: expired(), size: document.body.innerText.length + document.querySelectorAll("*").length };
     case "inspect.open":
       return press(otherDialog() ? undefined : cards(q.screen).found[0]?.el);
     case "detail":
@@ -309,7 +331,8 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       history.back();
       return { pressed: true };
     case "inspect":
-      return shape((q.menuOnly && menu) || document.body, q.labels, q.tags, q.roles);
+      if (telling()) return { telling: true };
+      return shape((q.menuOnly && menu) || document.body, /^\/v2\/(e-consulta|cites-agenda\/solicitud)\b/.test(location.pathname) ? [...q.labels, ...q.careLabels] : q.labels, q.tags, q.roles);
   }
 }
 

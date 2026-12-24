@@ -66,8 +66,8 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud reports 3 --window` | Opens the original of report number 3 in a new tab of the Chrome window |
 | `salud status` | Whether a session is open. Shows no health data |
 | `salud logout` | Presses La Meva Salut's own "Tancar sessió" and accepts its question, closes Chrome and deletes the profile |
-| `salud inspect meds` | The structure of a page without your data, to [report a problem](#reporting-a-problem). Also for `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications`, `messages` and `booking` |
-| `salud inspect page` | The same for the La Meva Salut page you have open. It presses nothing |
+| `salud inspect meds` | The structure of a page without your data, to [report a problem](#reporting-a-problem). Also for `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` and `booking` |
+| `salud inspect page` | The same for the La Meva Salut page you have open, such as eConsulta. It presses nothing |
 
 While a command runs, leave the Chrome window alone. The session closes by itself after 15 minutes without a
 command, or 60 minutes in total. Then you log in again. The tool never logs in for you or keeps a session alive.
@@ -114,6 +114,7 @@ Every failure has its own message on the error output and its own exit code, and
 | 20 / 21 / 22 | No report with that number / it has no document / the list changed, so the number may mean another report |
 | 23 / 24 / 25 | The report is a picture / cannot be read for certain / is damaged, locked or too large. No values are shown |
 | 26 | La Meva Salut shows no link to that page. It does not mean there is nothing to see |
+| 29 | `inspect page` only: the structure of this page could give away the reason for your visit |
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
@@ -181,10 +182,11 @@ other text becomes `(text hidden)`. Counts can still show how many prescriptions
 whether the first one has notes or a last dispensing, and which reports have an image. Read the report before you share it, and never share the output of
 `meds`, `appointments` or `reports`.
 
-For `previous-meds`, `past-appointments` and `booking` the tool presses La Meva Salut's own link to that page. On the new
-pages it opens nothing: pressing a notification, for example, would mark it as read. `salud inspect page` presses nothing
-at all: open the page yourself first. A page that belongs to another site, such as the eConsulta mailbox may, shows only
-as a frame that cannot be read.
+For `previous-meds`, `past-appointments`, `notifications` and `booking` the tool presses La Meva Salut's own link to that
+page, and opens nothing on it: pressing a notification, for example, would mark it as read. `salud inspect page` presses
+nothing at all: open the page yourself first. A page that belongs to another site shows only as a frame that cannot be read.
+After you choose a reason for a visit, every booking page except the calendar is refused, because its structure alone could
+tell the reason.
 
 If `login` cannot recognise the page at all, type `inspect` instead of only pressing Enter. The window then stays open
 for `salud inspect` alone; `meds`, `appointments` and `reports` refuse to work.

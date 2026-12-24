@@ -159,7 +159,7 @@ export function outline(shape: Shape): string {
     if (role !== -1) parts.push(`role=${word(INSPECT_ROLES, role, "other")}`);
     if (label !== -1) parts.push(label === -2 ? "label=(hidden)" : `label="${INSPECT_LABELS[label]}"`);
     if (text !== -1) parts.push(text === -2 ? "(text hidden)" : `"${INSPECT_LABELS[text]}"`);
-    if (frame) parts.push(frame === 1 ? "[frame, same site]" : "[frame, other site, not readable]");
+    if (frame) parts.push(["", "[frame, same site]", "[frame, other site, not readable]", "[frame, still empty]", "[frame, same site, not shown]"][frame]!);
     if (times > 1) parts.push(`x${times}`);
     out.push(`${"  ".repeat(depth)}${parts.join(" ")}`);
     for (let i = 0; i < kids.length; ) {

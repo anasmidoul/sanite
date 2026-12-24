@@ -28,7 +28,7 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
   salud logout                 log out of La Meva Salut, close Chrome, delete its data
   salud inspect meds           page structure only, without your data, to report a problem. Also for:
                                previous-meds, appointments, past-appointments, reports,
-                               notifications, messages, booking
+                               notifications, booking
   salud inspect page           the same for the page you have open; presses nothing
 
 The lists can also be printed as JSON: put --json at the end.

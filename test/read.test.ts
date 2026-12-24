@@ -191,7 +191,7 @@ describe("reading", { concurrency: 3 }, () => {
         structureOnly(r.out);
         assert.match(r.out, /== Profile menu\ndialog/);
         if ("screen" in change && change.screen === "framed") assert.match(r.out, /iframe .*\[frame, same site\]\n\s+body\n\s+h1 \(text hidden\)/);
-        if (!("screen" in change)) assert.match(r.out, screen === "reports" ? /a label=\(hidden\)\n\s+div\n\s+span "Descarregar"[^]*label="Pàgina següent"[^]*== No report was opened/ : /== First item, opened/);
+        if (!("screen" in change)) assert.match(r.out, screen === "reports" ? /a label=\(hidden\)\n\s+div\n\s+span \(text hidden\)[^]*label="Pàgina següent"[^]*== No report was opened/ : /== First item, opened/);
         if (screen === "reports") assert.deepEqual(w.portal.clicks, []);
       }
   }));
@@ -199,34 +199,59 @@ describe("reading", { concurrency: 3 }, () => {
   test("inspect shows the new pages, and opens nothing on them", () => session(async (go, w) => {
     for (const lang of ["ca", "es"] as const)
       for (const [page, seen] of [
-        ["notifications", /h2 "(Llistat de notificacions|Listado de notificaciones)"\n\s+button\n\s+span \(text hidden\)\n\s+ul\n\s+li x2\n\s+div role=button label=\(hidden\)/],
-        ["messages", /h1 "eConsulta"[^]*button[^]*h1 "eConsulta (d'atenció|de atención) prim[àa]ria"/],
+        ["notifications", /h2 "(Llistat de notificacions|Listado de notificaciones)"\n\s+button\n\s+span \(text hidden\)\n\s+ul\n\s+li x2\n\s+div role=button label=\(hidden\)\n\s+div\n/],
         ["previous-meds", /button "(Tornar|Volver)"[^]*h1 "Medicació[nó]? ?anterior"[^]*button label=\(hidden\)[^]*h3 \(text hidden\)/],
         ["past-appointments", /h1 "(Cites anteriors|Citas anteriores)"[^]*ul label="Lista de navegación"[^]*h3 \(text hidden\)/],
         ["booking", /h1 "(Sol·licitud de cites d'atenció|Solicitud de citas de atención) prim[àa]ria"[^]*role=link label=\(hidden\)/],
       ] as const) {
-        const r = await go({ lang, extraSecrets: true }, "inspect", page);
+        // Slower than the time a page must stay the same: only its loading sign tells that it is not ready.
+        const r = await go({ lang, extraSecrets: true, delay: 2_000, slowLink: 2_000 }, "inspect", page);
         assert.equal(r.code, 0, `${page}: ${r.err}`);
         structureOnly(r.out);
         assert.match(r.out, seen);
         assert.doesNotMatch(r.out, /== (List|Profile|First)/);
         assert.deepEqual(w.portal.clicks, page === "booking" ? ["request"] : []);
       }
+    // A title that is the same as a label is still a title. "Imatge" may be printed on any page, "eConsulta" on few.
+    for (const [title, pages] of [["eConsulta", ["appointments", "reports"]], ["Imatge", ["appointments", "past-appointments", "notifications"]]] as const)
+      for (const page of pages) {
+        const r = await go({ title }, "inspect", page);
+        assert.equal(r.code, 0, r.err);
+        assert.ok(!r.out.includes(title), `${title}: ${page}`);
+      }
+    const framed = await go({ title: "Imatge", screen: "framed" }, "inspect", "appointments");
+    assert.match(framed.out, /\[frame, same site\]\n\s+body\n\s+h1 \(text hidden\)/);
+    // Whether something is unread must not show in the header either.
+    assert.match(framed.out, /button label=\(hidden\) x2\n\s+span\n/);
+  }));
+
+  test("inspect says why it cannot get to a page", () => session(async (go) => {
     // A link that is missing says nothing about what the page would show.
-    for (const [change, page] of [[{ booking: false }, "booking"], [{ pastLink: false }, "past-appointments"], [{ screen: "framed" }, "previous-meds"]] as const) failed(await go(change, "inspect", page), 26);
+    for (const [change, page] of [[{ booking: false }, "booking"], [{ pastLink: false }, "past-appointments"], [{ bell: false }, "notifications"], [{ screen: "framed" }, "previous-meds"]] as const) failed(await go(change, "inspect", page), 26);
+    failed(await go({ dialog: true }, "inspect", "past-appointments"), 7);
+    failed(await go({ expiredBanner: true, byHand: "/medicacio/medicacio-detall" }, "inspect", "appointments"), 4);
   }));
 
   test("inspect page shows whatever the user has open, and presses nothing", () => session(async (go, w) => {
-    for (const [byHand, seen] of [
-      ["/cites-agenda/solicitud/proposta", /button label="Botó, Sortir" "Sortir"[^]*h1 \(text hidden\)[^]*h2 "Proposta de cita"[^]*button "Enviar sol·licitud"/],
-      ["/cites-agenda/solicitud/proposta/modificar-data", /table role=grid[^]*td role=gridcell label=\(hidden\) \(text hidden\) x7[^]*role=radiogroup label="Seleccionar Hora"/],
+    const booking = "/cites-agenda/solicitud";
+    for (const [byHand, seen, screen = "new"] of [
+      [`${booking}/proposta/modificar-data`, /h1 \(text hidden\)[^]*table role=grid[^]*td role=gridcell label=\(hidden\) \(text hidden\) x7[^]*role=radiogroup label="Seleccionar Hora"/],
+      ["/e-consulta", /h1 "eConsulta"[^]*button[^]*h1 "eConsulta d'atenció primària"/],
       ["/e-consulta/atencio-primaria", /iframe \[frame, other site, not readable\]/],
+      // The structure alone would tell the reason, or whether something is unread.
+      [`${booking}/proposta`, null],
+      [`${booking}/refinament-verola-mico`, null],
+      ["/pxm/cites/refinament-verola-mico", null],
+      ["/gestions-tramits/baixa-medica", null],
+      ["/llistat-notificacions", /iframe \[frame, same site, not shown\]\n(?!\s+body)/, "framed"],
     ] as const) {
-      await go({ byHand }, "inspect", "messages");
-      const r = await go({ extraSecrets: true }, "inspect", "page");
-      assert.equal(r.code, 0, `${byHand}: ${r.err}`);
-      structureOnly(r.out);
-      assert.match(r.out, seen);
+      await go({ byHand, screen }, "inspect", "reports");
+      const r = await go({ byHand, screen, extraSecrets: true, watchMenu: true, title: "Imatge" }, "inspect", "page");
+      if (seen) {
+        assert.equal(r.code, 0, `${byHand}: ${r.err}`);
+        structureOnly(r.out);
+        assert.match(r.out, seen);
+      } else failed(r, 29);
       assert.deepEqual(w.portal.clicks, []);
     }
   }));

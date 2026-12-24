@@ -20,9 +20,9 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     await wait(s.delay);
     if (!current()) return;
     const items = Array.from({ length: s.notifications }, (_, i) => {
-      const [date, title, body] = [`0${i + 1}/12/2031`, nasty(`${S.notice} ${i + 1}`), S.noticeBody!];
+      const [date, title, body] = [`0${i + 1}/12/2031`, !i && s.title ? s.title : nasty(`${S.notice} ${i + 1}`), S.noticeBody!];
       return el("li", {}, el("div", { role: "button", tabindex: "0", "aria-label": `Notificación: ${title}. ${body}. ${i ? "Leída" : "No leída"}. Fecha: ${date}`, onclick: () => track("MARK READ") },
-        el("span", { "aria-hidden": "true" }), el("div", {}, el("span", {}, date), el("span", {}, title), el("span", {}, body)), el("span", { "aria-hidden": "true" })));
+        el("span", { "aria-hidden": "true" }, i ? "" : "•"), el("div", {}, el("span", {}, date), el("span", {}, title), el("span", {}, body)), el("span", { "aria-hidden": "true" })));
     });
     root.replaceChildren(el("main", {}, el("h1", {}, t("Notificacions", "Notificaciones")),
       el("section", { "aria-labelledby": "notifications-list-heading" }, el("h2", { id: "notifications-list-heading", tabindex: "-1" }, t("Llistat de notificacions", "Listado de notificaciones")),
@@ -63,7 +63,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     const kinds = [["Presencial", S.visit!, "Servei de zimbre", S.centre!], [t("Telefònica", "Telefónica"), S.visit!, "Servei de zimbre", t("La visita es farà al telèfon que el centre té registrat.", "La visita se hará al teléfono que el centro tiene registrado.")],
       ["", S.visit!, "", S.centre!], ["videoConsulta", "", "Servei de zimbre", ""]];
     const cards = Array.from({ length: s.past }, (_, i) => {
-      const [kind, title, ...lines] = kinds[i]!.map((x) => x && nasty(x));
+      const [kind, title, ...lines] = kinds[i]!.map((x) => x && (x === S.visit && s.title ? s.title : nasty(x)));
       return el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => track(`past visit ${i}`) }, el("div", {}, el("div", {}, el("div", {},
         el("h3", {}, `Dilluns ${i + 3} de març, 2030 · 09:30h`), kind ? el("div", {}, el("div", {}, el("p", {}, kind))) : null, title ? el("h3", {}, title) : null, ...lines.filter(Boolean).map((x) => el("p", {}, x!))))), el("div", { "aria-hidden": "true" }, "›")))));
     });
@@ -92,9 +92,16 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
         ...line(t("Lloc", "Lugar"), "proposal-place-value", S.address!), ...line("Professional", "proposal-professional-value", S.professional!)),
       el("h2", {}, t("Comentaris addicionals", "Comentarios adicionales")), el("textarea", { id: "comments-textarea" }, S.comment!), el("button", { id: "submit-button", onclick: () => track("BOOK") }, t("Enviar sol·licitud", "Enviar solicitud")));
   }
+  /** No slot: only a request. LMS shows this for very few reasons, so its structure alone tells which. */
+  function requestOnly(root: HTMLElement) {
+    root.replaceChildren(el("h1", {}, S.reason!), el("section", {}, el("h2", {}, t("Destinatari de la sol·licitud", "Destinatario de la solicitud"))), el("button", { onclick: () => track("BOOK") }, t("Enviar sol·licitud", "Enviar solicitud")));
+  }
+  function steps(root: HTMLElement) {
+    root.replaceChildren(el("h1", {}, S.reason!), el("div", {}, ...["A", "B", "C"].map((c) => el("label", {}, c))), el("button", {}, "Continuar"));
+  }
   function calendar(root: HTMLElement) {
     const day = (n: number) => el("td", { role: "gridcell", "data-ymd": `2032-01-${n}`, "aria-label": `Dimarts, ${n} de gener de 2032` }, String(n));
-    root.replaceChildren(el("button", {}, t("Tornar", "Volver")), el("h1", {}, S.reason!),
+    root.replaceChildren(el("button", {}, t("Tornar", "Volver")), el("h1", {}, s.title ?? S.reason!),
       el("div", { role: "group", "aria-label": t("Navegació de la setmana", "Navegación de la semana") }, el("button", { "aria-label": t("Setmana anterior", "Semana anterior") }), el("div", { "aria-live": "polite" }, "Setmana del 12/01 al 18/01")),
       el("table", { role: "grid" }, el("tbody", {}, el("tr", { role: "row" }, ...[12, 13, 14, 15, 16, 17, 18].map(day)))),
       el("div", { role: "radiogroup", "aria-label": "Seleccionar Hora" }, ...["09:30", "10:15"].map((h) => el("button", { role: "radio", "aria-checked": "false" }, h))), el("button", { onclick: () => track("CHOOSE SLOT") }, "Seleccionar"));
@@ -102,6 +109,6 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
 
   return {
     "/llistat-notificacions": notifications, "/e-consulta": eConsulta, "/e-consulta/atencio-primaria": mailbox, "/medicacio/historial": previousMeds,
-    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": proposal, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
+    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": s.booking ? proposal : requestOnly, "/cites-agenda/solicitud/refinament-verola-mico": steps, "/pxm/cites/refinament-verola-mico": steps, "/gestions-tramits/baixa-medica": steps, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
   };
 }

@@ -55,6 +55,8 @@ export interface Scenario {
   notifications: number; /** Finished prescriptions, past visits. */ finished: number; past: number;
   /** Whether the agenda offers online booking. */ booking: boolean;
   /** Where the invented user goes by hand once a page is open. */ byHand: string | null;
+  /** The bell is there; a title for visits, reports and the first notification; milliseconds until a link reacts; opening the profile menu is recorded. */
+  bell: boolean; title: string | null; slowLink: number; watchMenu: boolean;
   /** Another person's record opens while the document is on its way. */
   swapAtFile: boolean;
   /** Reports of March 2020, which the filter hides at first, and the first day it starts with. How long the old list stays under a new period. */
@@ -68,7 +70,7 @@ export interface Scenario {
 export const NORMAL: Scenario = {
   loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
-  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, finished: 2, past: 2, booking: true, byHand: null, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
+  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, finished: 2, past: 2, booking: true, byHand: null, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
   older: 2, since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, pxm: false, pastLink: true,
 };
 
@@ -101,7 +103,7 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
     if (request.headers.host!.startsWith("localhost")) return send("text/html", login(portal.port));
     if (url.pathname === "/v2/logout") return send("text/html", "<h1>Has tancat la sessió correctament.</h1>");
     if (portal.scenario.stalled && /medicacio|agenda|informes/.test(url.pathname)) return;
-    if (url.pathname.startsWith("/group/cps/")) return send("text/html", `<h1>${SECRET.heading}</h1><table><tr><td>${SECRET.medA}</td></tr></table>`);
+    if (url.pathname.startsWith("/group/cps/")) return send("text/html", `<h1>${portal.scenario.title ?? SECRET.heading}</h1><table><tr><td>${SECRET.medA}</td></tr></table>`);
     if (portal.scenario.screen === "refused" && portal.scenario.loggedIn && /medicacio|agenda|informes/.test(url.pathname)) return send("text/html", "<h1>403 Forbidden</h1>", 403);
     send("text/html", `<!doctype html><meta charset="utf-8"><title>${SECRET.person}</title><body><script>var SECRET=${JSON.stringify(SECRET)},PORT=${portal.port};${screens.toString()};(${app.toString()})()</script>`);
   });
@@ -155,6 +157,7 @@ function app(this: void) {
     ask.showModal();
   }
   function menu() {
+    if (s.watchMenu) track("menu");
     if (document.querySelector("dialog.menu")) return document.querySelector("dialog.menu")!.remove();
     const ward = sessionStorage.ward;
     const dialog = el("dialog", { class: "menu", open: "", "aria-modal": "true" },
@@ -174,7 +177,7 @@ function app(this: void) {
     document.body.replaceChildren(el("main", {}, el("div", {}, el("section", {},
       el("a", {}, t("Saltar al contingut principal", "Saltar al contenido principal")),
       el("section", {},
-        el("header", {}, el("div", {}, el("button", { "aria-label": "Idioma" }), el("span", {}, el("button", { "aria-label": t("Obrir el menú de perfil", "Abrir el menú de perfil"), onclick: menu })))),
+        el("header", {}, el("div", {}, el("button", { "aria-label": "Idioma" }), s.bell ? el("button", { "aria-label": t("Tens notificacions pendents de llegir.", "Tienes notificaciones pendientes de leer."), onclick: () => go("/llistat-notificacions") }, el("span", {}, "•")) : null, el("span", {}, el("button", { "aria-label": t("Obrir el menú de perfil", "Abrir el menú de perfil"), onclick: menu })))),
         el("nav", {}, link(t("Inici", "Inicio")), link(t("Medicació", "Medicación")), link(t("Cites i agenda", "Citas y agenda")))),
       el("section", {}, el("div", { id: "Layout", role: "region", "aria-label": t("Contingut principal", "Contenido principal") })),
       el("div", { role: "status" }), el("section", {}, el("p", {}, "Peu de pàgina"), el("a", { href: "#" }, "Contacte"))))));
@@ -227,6 +230,7 @@ function app(this: void) {
       ...(s.unknownSection ? [el("div", {}, el("h2", {}, S.heading!), card("SORPRESINA", "?", el("span", {}, ""), () => {}))] : []),
       ...(s.counter ? [el("p", {}, t("S'han trobat un total de 12 resultats. Mostrant de l'1 al 1", "Se han encontrado un total de 12 resultados. Mostrando del 1 al 1"))] : []),
       ...(s.pager ? [el("nav", { "aria-label": t("Paginació", "Paginación") }, el("button", {}, "2"), el("button", { onclick: () => track("next") }, t("Següent", "Siguiente")))] : []),
+      el("div", {}, el("h2", {}, t("Pla de medicació", "Plan de medicación")), el("button", { onclick: () => track("PLAN") }, "Consultar")),
       el("div", {}, el("h2", {}, t("Medicació anterior", "Medicación anterior")), el("a", { "aria-label": "Consultar", tabindex: "0", onclick: () => go("/medicacio/historial") }, "Consultar")));
   }
 
@@ -271,9 +275,9 @@ function app(this: void) {
     if (s.error) return root.replaceChildren(...head, el("div", { role: "alert" }, el("p", {}, t("No s’han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.", ""))));
     root.replaceChildren(...head, ...(s.appointments ? [el("h2", {}, t("Properes cites", "Próximas citas")), ...(s.action ? [el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}, "Anul·lar la cita")), el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}), el("p", {}, "Anul·lar la cita"))] : []), el("div", {}, ...visits().map((v, i) =>
       el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => { track(`visit ${i}`); go("/cites-agenda/agenda/detall-cita", { i }); } },
-        el("div", {}, el("h3", {}, v.date ? `${v.date} · ${v.time}` : ""), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, nasty(S.visit!)), el("p", {}, "Servei de zimbre"), el("p", {}, S.centre!))))))))]
+        el("div", {}, el("h3", {}, v.date ? `${v.date} · ${v.time}` : ""), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, s.title ?? nasty(S.visit!)), el("p", {}, s.title ?? "Servei de zimbre"), el("p", {}, S.centre!))))))))]
       : [el("div", {}, el("p", {}, t("Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.")))]),
-      el("section", {}, el("h2", {}, t("Cites anteriors", "Citas anteriores")), ...(s.pastLink ? [el("a", { href: "/v2/cites-agenda/agenda/cites-anteriors", onclick: (e: Event) => { e.preventDefault(); go("/cites-agenda/agenda/cites-anteriors"); } }, t("Veure cites anteriors", "Ver citas anteriores"))] : [])));
+      el("section", {}, el("h2", {}, t("Cites anteriors", "Citas anteriores")), ...(s.pastLink ? [el("a", { href: "/v2/cites-agenda/agenda/cites-anteriors", onclick: (e: Event) => { e.preventDefault(); setTimeout(() => go("/cites-agenda/agenda/cites-anteriors"), s.slowLink); } }, t("Veure cites anteriors", "Ver citas anteriores"))] : [])));
   }
 
   async function visit(root: HTMLElement, me: number) {
@@ -283,9 +287,9 @@ function app(this: void) {
     if (me !== run) return;
     const v = visits()[i]!;
     const f = (label: string, value: string) => el("div", {}, el("h3", {}, label), el("p", {}, value));
-    root.replaceChildren(el("p", {}, t("Detall de la cita", "Detalle de la cita")), el("h1", {}, s.untitled ? t("Detall de la cita", "Detalle de la cita") : nasty(S.visit!)), el("h2", { class: "sr" }, t("Informació principal de la cita", "Información principal de la cita")),
+    root.replaceChildren(el("p", {}, t("Detall de la cita", "Detalle de la cita")), el("h1", {}, s.untitled ? t("Detall de la cita", "Detalle de la cita") : s.title ?? nasty(S.visit!)), el("h2", { class: "sr" }, t("Informació principal de la cita", "Información principal de la cita")),
       el("div", {}, el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), f(t("Data", "Fecha"), s.wrongDetail ? "Diumenge 1 de juny, 2031" : v.date), f("Hora", v.phone ? `${v.time} (Hora orientativa)` : v.time), v.phone ? f(t("Telèfon de contacte", "Teléfono de contacto"), "+00 000 111") : f(t("Lloc", "Lugar"), S.address!)),
-      el("div", {}, f(t("Servei", "Servicio"), "Servei de zimbre"), ...(s.missingRow ? [] : [f(t("Professional", "Profesional"), S.professional!)]), ...(i === 0 ? [f(t("Observacions", "Observaciones"), S.notes!)] : [])),
+      el("div", {}, f(t("Servei", "Servicio"), s.title ?? "Servei de zimbre"), ...(s.missingRow ? [] : [f(t("Professional", "Profesional"), S.professional!)]), ...(i === 0 ? [f(t("Observacions", "Observaciones"), S.notes!)] : [])),
       el("section", {}, el("h2", {}, t("Accions relacionades amb aquesta cita", "Acciones relacionadas con esta cita")), el("button", { onclick: () => track("CANCEL VISIT") }, t("Anul·lar la cita", "Anular la cita"))),
       el("div", {}, el("p", {}, t("Per modificar la cita, contacta amb el centre.", "")), el("div", {}, el("p", {}, t("Telèfon de contacte", "Teléfono de contacto")), el("p", {}, "+00 000 222")), el("div", {}, el("p", {}, t("Centre que ha programat la cita", "Centro que te ha programado la cita")), el("p", {}, S.centre!))));
   }
@@ -374,7 +378,7 @@ function app(this: void) {
     const cards = Array.from({ length: Math.min(10, total - (at - 1) * 10) }, (_, k) => {
       const n = (at - 1) * 10 + k + 1;
       const was = s.onTop ? n - 1 : n;
-      const title = nasty(`${S.report} ${s.twins && was === 3 ? 2 : was}`);
+      const title = s.title ?? nasty(`${S.report} ${s.twins && was === 3 ? 2 : was}`);
       const bare = s.bareReport && n === 2;
       if (s.oddReport && n === 2) return el("div", {}, el("strong", {}, title));
       return el("div", {}, el("div", {}, el("span", {}, bare ? "" : n > recent ? "02/03/2020" : `0${1 + ((s.twins ? 2 : n) % 9)}/11/2031`), el("p", {}, title), el("p", {}, bare ? "" : `${S.centre} - ${S.laboratory}`)),
