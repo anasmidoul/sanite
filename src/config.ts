@@ -19,6 +19,8 @@ export interface Options {
   totalMs: number;
   /** Longest wait for a page to become readable. */
   loadMs: number;
+  /** The same for LMS's agenda, which can ask its server again up to 29 times, a second apart, before it shows anything. */
+  agendaMs: number;
   /** How long the tab may pass through a login or unknown page before the tool gives up on it. */
   detourMs: number;
   /** How long a page must stay unchanged when nothing else shows that it has loaded. */
@@ -43,8 +45,9 @@ export const PRODUCTION: Options = {
   idleMs: 15 * 60_000,
   totalMs: 60 * 60_000,
   loadMs: 45_000,
+  agendaMs: 90_000,
   detourMs: 8_000,
   settleMs: 6_000,
   // LMS's medication page can show its "nothing prescribed" text while the list is still loading. The others do not.
-  emptyMs: { meds: 30_000, appointments: 3_000, reports: 3_000 },
+  emptyMs: { meds: 30_000, "previous-meds": 3_000, appointments: 3_000, "past-appointments": 3_000, reports: 3_000, notifications: 3_000 },
 };

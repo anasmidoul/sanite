@@ -1,6 +1,6 @@
 import type { Shape } from "./agent.ts";
 import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Screen } from "./labels.ts";
-import type { Appointment, Medication, OpenedReport, Person, ReadResult, Report } from "./lms.ts";
+import type { Appointment, Finished, Medication, Notification, OpenedReport, PastVisit, Person, ReadResult, Report } from "./lms.ts";
 import type { PdfPage } from "./pdf.ts";
 
 /** Page text is untrusted: drops terminal control characters, and characters that reorder or hide text. Keeps line breaks. */
@@ -11,19 +11,30 @@ export const clean = (s: string) =>
 export const deepClean = (value: unknown): unknown =>
   typeof value === "string" ? clean(value) : Array.isArray(value) ? value.map(deepClean) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, deepClean(v)])) : value;
 
+const HOSPITAL = "Medicines dispensed by a hospital are not shown in La Meva Salut.";
+const SOURCE = "Some appointments may be missing without any warning: La Meva Salut hides a source that fails to load.";
 // Facts about LMS itself, from its public pages and code, that a list on its own would not reveal.
 const LIMITS: Record<Screen, string[]> = {
-  meds: ["Medicines dispensed by a hospital are not shown in La Meva Salut."],
-  appointments: ["La Meva Salut may leave out visits: some centres are not connected yet, and it hides a source that fails to load."],
-  reports: ["OLDER REPORTS MAY BE MISSING. La Meva Salut lists only the period above, and always starts with the last two years. For older ones, change the first date (\"Des de\" / \"Desde\") in the Chrome window."],
+  meds: [HOSPITAL],
+  "previous-meds": [
+    "These prescriptions are finished. Only their name and end date are shown here.",
+    "Older ones may be missing. When La Meva Salut has none to show, it speaks of the last 3 years only. With a list, it names no period.",
+    HOSPITAL,
+  ],
+  appointments: [SOURCE],
+  "past-appointments": [SOURCE, "Not in this list: a visit from earlier today, which is still among the upcoming ones, an eConsulta, and a video visit of more than a year ago."],
+  reports: ["OLDER REPORTS MAY BE MISSING. La Meva Salut lists only the period above. For older ones, ask for an earlier first day, for example: reports --from 2020-01-31"],
+  notifications: ["Listing marks nothing as read, because no notification is opened. Some may have a link that the list does not show."],
 };
 const KINDS: Record<Screen, [json: string, words: string]> = {
-  meds: ["activePrescriptions", "active prescriptions"], appointments: ["upcomingAppointments", "upcoming appointments"], reports: ["reports", "reports"],
+  meds: ["activePrescriptions", "active prescriptions"], "previous-meds": ["previousPrescriptions", "finished prescriptions"],
+  appointments: ["upcomingAppointments", "upcoming appointments"], "past-appointments": ["pastAppointments", "past appointments"], reports: ["reports", "reports"],
+  notifications: ["notifications", "notifications"],
 };
 const EMPTY = "If you expected something here, look at the Chrome window before you rely on this.";
 const PARTIAL = "This list has more pages than the tool can read. It is PARTIAL. See the rest in the Chrome window.";
-const MISCOUNT = "The number of reports read does not match La Meva Salut's own count, or it gave none. This list may be PARTIAL. Check it in the Chrome window.";
-const partial = (screen: Screen) => (screen === "reports" ? MISCOUNT : PARTIAL);
+const MISCOUNT = "The number of items read does not match La Meva Salut's own count, or it gave none. This list may be PARTIAL. Check it in the Chrome window.";
+const partial = (screen: Screen) => (screen === "reports" || screen === "notifications" ? MISCOUNT : PARTIAL);
 
 /** Everything but the person's name. */
 export const envelope = ({ screen, readAt, items, allPagesRead, lmsNotices, period }: Omit<ReadResult, "person">) =>
@@ -53,8 +64,8 @@ export function human(result: ReadResult): string {
   out.push("");
   const what = KINDS[screen][1];
   if (!allPagesRead) out.push(`WARNING: ${partial(screen)}`, "");
-  out.push(items.length ? `${items.length} ${items.length === 1 ? what.slice(0, -1) : what}` : `La Meva Salut shows no ${what}${screen === "reports" ? " for this period" : ""}.`, "");
-  for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : "number" in item ? report(item) : appointment(item, i + 1)), "");
+  out.push(items.length ? `${items.length} ${items.length === 1 ? what.slice(0, -1) : what}` : `La Meva Salut shows no ${what}${period ? ` between ${period.from} and ${period.to}` : ""}.`, "");
+  for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : "number" in item ? report(item) : "endDate" in item ? finished(item, i + 1) : "lines" in item ? pastVisit(item, i + 1) : "unread" in item ? notification(item, i + 1) : appointment(item, i + 1)), "");
   for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
   for (const limit of [...(items.length ? [] : [EMPTY]), ...LIMITS[screen]]) out.push(`Note: ${limit}`);
   return out.join("\n");
@@ -120,9 +131,22 @@ function medication(m: Medication, n: number): string[] {
   ];
 }
 
+const finished = (m: Finished, n: number) => [`${n}. ${line(m.name ?? "(name not found on the page)")}`, field("Finished on", m.endDate)];
+
+const when = (a: { date: string | null; time: string | null }, n: number) => `${n}. ${line(a.date ?? "(date not found on the page)")}, ${line(a.time ?? "(time not found on the page)")}`;
+
+const pastVisit = (a: PastVisit, n: number) => [when(a, n), field("Type", a.type), field("How", a.modality), ...(a.lines.length ? a.lines : [null]).map((l, i) => field(i ? "" : "Also shown", l))];
+
+const notification = (m: Notification, n: number) => [
+  `${n}. ${line(m.date)}  ${line(m.title ?? "(title not found on the page)")}`,
+  field("Unread", m.unread ? "yes" : "no"),
+  field("Text", m.body),
+  ...(m.linkText === null ? [] : [field("Link shown as", m.linkText)]),
+];
+
 function appointment(a: Appointment, n: number): string[] {
   return [
-    `${n}. ${line(a.date ?? "(date not found on the page)")}, ${line(a.time ?? "(time not found on the page)")}`,
+    when(a, n),
     field("Type", a.type),
     field("How", a.modality),
     field("Centre", a.centre),
@@ -151,7 +175,7 @@ export function outline(shape: Shape): string {
     if (role !== -1) parts.push(`role=${word(INSPECT_ROLES, role, "other")}`);
     if (label !== -1) parts.push(label === -2 ? "label=(hidden)" : `label="${INSPECT_LABELS[label]}"`);
     if (text !== -1) parts.push(text === -2 ? "(text hidden)" : `"${INSPECT_LABELS[text]}"`);
-    if (frame) parts.push(frame === 1 ? "[frame, same site]" : "[frame, other site, not readable]");
+    if (frame) parts.push(["", "[frame, same site]", "[frame, other site, not readable]", "[frame, still empty]", "[frame, same site, not shown]"][frame]!);
     if (times > 1) parts.push(`x${times}`);
     out.push(`${"  ".repeat(depth)}${parts.join(" ")}`);
     for (let i = 0; i < kids.length; ) {

@@ -7,20 +7,27 @@ export type Query =
   | { op: "open"; screen: ItemScreen; index: number; signature: string }
   | { op: "next"; page: number }
   | { op: "file"; index: number; signature: string }
+  | { op: "since"; day: string }
   | { op: "detail"; screen: ItemScreen }
   | { op: "expand" }
   | { op: "follow"; to: LinkedPage }
-  | { op: "still" }
+  | { op: "still"; from?: string }
   | { op: "inspect.open"; screen: ItemScreen }
-  | { op: "inspect"; menuOnly: boolean; labels: string[]; tags: string[]; roles: string[] };
+  | { op: "inspect"; menuOnly: boolean; labels: string[]; careLabels: string[]; tags: string[]; roles: string[] };
 
-export interface Card { section: string; name: string; before: string[]; after: string[] }
+export interface Card {
+  section: string; name: string; before: string[]; after: string[];
+  /** Past visits only: the second heading. "before" then holds the kind of visit, and "after" the lines without a label. */
+  titles?: string[];
+}
 
 export interface ListState {
   onPath: boolean; header: boolean; busy: boolean; titled: boolean; framed: boolean; captcha: boolean; expired: boolean; dialog: boolean;
   error: boolean; empty: boolean; odd: boolean; pager: boolean; notices: string[]; cards: Card[];
-  /** LMS's page control under the reports: the page shown, whether another follows, and how many reports there are. */
+  /** LMS's page control under reports and notifications: the page shown, whether another follows, and how many there are. */
   page: { number: number; next: boolean; total: number | null } | null;
+  /** Notifications only: how many LMS counts as unread, over all pages. */
+  unread?: number | null;
 }
 
 export type Row = [label: string, value: string];
@@ -33,8 +40,8 @@ export interface DetailState {
   ready: boolean; modality: string[]; rows: Row[]; contact: Row[];
 }
 
-/** Whether any page is ready. The size only serves to notice that it still changes. */
-export interface Stillness { header: boolean; busy: boolean; captcha: boolean; expired: boolean; size: number }
+/** Whether any page is ready. "left" is whether the page it came from is gone. The size only serves to notice that it still changes. */
+export interface Stillness { left: boolean; header: boolean; busy: boolean; captcha: boolean; expired: boolean; size: number }
 
 /** [tag, role, label, own text, frame, children]: numbers only, so no page text can cross. -1 is absent, -2 is "something else". */
 export type Shape = [number, number, number, number, number, Shape[]];
@@ -60,6 +67,8 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
 
   const press = (el: Element | undefined) => {
     if (!(el instanceof HTMLElement)) return { pressed: false };
+    // Pressing a notification, or "mark all as read", cannot be undone. In that page only the next button may ever be pressed.
+    if (onPath(L.notifications.path) && main?.contains(el) && el !== nextPage()) return { pressed: false };
     el.click();
     return { pressed: true };
   };
@@ -104,6 +113,26 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return { found, odd: false };
   }
 
+  /** A date, a title and a text, in that order and each in its place even if empty. Then LMS's words for a link, if it leads outside. */
+  function notifications() {
+    const section = all(main, "h2").find((h) => is(text(h), L.notifications.heading))?.closest("section") ?? null;
+    const flat = (s: string | null) => (s ?? "").replace(/\s+/g, "").toLowerCase();
+    const items = all(section, "li");
+    const found = items.flatMap((li) => {
+      const el = li.firstElementChild!;
+      const [box, ...others] = [...(el?.children ?? [])].filter(seen);
+      const parts = [...(box?.children ?? [])];
+      if (li.children.length !== 1 || !el.matches('[role="button"]') || others.length || !/^SPAN SPAN SPAN( DIV)?$/.test(parts.map((p) => p.tagName).join(" "))) return [];
+      const [date, title, body, ...link] = parts.map(text) as [string, string, string, ...string[]];
+      // Only this label says whether it is read. LMS writes it in Spanish in every language. A text could say "Leída" too, so all of it must match.
+      const state = ["Leída", "No leída"].find((word) => flat(el.getAttribute("aria-label")) === flat(`Notificación: ${title}. ${body}. ${word}. Fecha: ${date}`));
+      return state ? [{ el, card: { section: state === "Leída" ? "read" : "unread", name: title, before: [date], after: [body, ...link] } }] : [];
+    });
+    const { markAll, pending } = L.notifications;
+    const count = all(section, "button").map((b) => /^(.+?)(?: \((\d+) (.+)\))?$/.exec(text(b))).find((m) => m && is(m[1]!, markAll) && (!m[3] || is(m[3], pending)));
+    return { found, odd: found.length !== items.length || all(section, '[role="button"]').length !== items.length, unread: count ? Number(count[2] ?? 0) : null };
+  }
+
   const nextPage = () => all(main, "button").find((b) => labelled(b, L.nextPage)) as HTMLButtonElement | undefined;
 
   function page(): ListState["page"] {
@@ -114,7 +143,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return { number: Number(number), next: !next.disabled, total: total ? Number(total) : null };
   }
 
-  function cards(screen: ItemScreen) {
+  function cards(screen: Exclude<Screen, "reports" | "notifications">) {
     const S = L[screen];
     let section: string | null = null;
     const found: { el: Element; card: Card }[] = [];
@@ -139,10 +168,13 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
         const after = lines.slice(at + 1).map(text);
         // Only what carries the mark of a real card may ever be pressed: "Vigència: ..." or "date · time".
         // LMS leaves that line empty for a visit without a date.
-        const marked = screen === "meds" ? after.some((t) => L.meds.validity.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name) || (!name && heading.length > 1);
+        const mark = screen === "meds" ? L.meds.validity : screen === "previous-meds" ? L["previous-meds"].ended : null;
+        const marked = mark ? after.some((t) => mark.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name) || (!name && heading.length > 1);
         if (section === null || !marked) { odd = true; continue; }
         filled.add(section);
-        found.push({ el, card: { section, name, before, after } });
+        // The kind and the title of a visit can each be missing. Only their place in the card tells which is which.
+        const [beside, inside] = [true, false].map((b) => all(el, "p").filter((p) => (p.parentElement === heading[0]!.parentElement) === b).map(text));
+        found.push({ el, card: screen === "past-appointments" ? { section, name, before: inside!, after: beside!, titles: heading.slice(1).map(text) } : { section, name, before, after } });
       } else if (section && (el.tagName === "H3" || (button && !isPager(el)) || (/^(LI|ARTICLE|TR)$/.test(el.tagName) && !all(el, "button h3,a h3,[role=button] h3").length))) {
         odd = true; // Something is listed that is not a card we understand.
       }
@@ -154,11 +186,13 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
 
   function list(screen: Screen): ListState {
     const S = L[screen];
-    const { found, odd } = screen === "reports" ? reports() : cards(screen);
-    const blocks = all(main, "h1,h2,h3,p,span,div").filter((el) => !el.closest("button,a"));
+    const { found, odd, unread } = screen === "reports" ? { ...reports(), unread: undefined } : screen === "notifications" ? notifications() : { ...cards(screen), unread: undefined };
+    // The text of an item is never LMS's word about the list.
+    const outside = (el: Element) => !el.closest('button,a,[role="button"]');
+    const blocks = all(main, "h1,h2,h3,p,span,div").filter(outside);
     const said = (labels: string[]) => blocks.filter((el) => is(text(el), labels));
     const shown = alerts();
-    const starting = (labels: string[]) => leaves(main ?? document.createElement("div")).map(text).filter((t) => labels.some((l) => norm(t).startsWith(norm(l))));
+    const starting = (labels: string[]) => leaves(main ?? document.createElement("div")).filter(outside).map(text).filter((t) => labels.some((l) => norm(t).startsWith(norm(l))));
     const counters = starting(L.counter);
     const error = said(S.errors).length > 0;
     return {
@@ -180,6 +214,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       notices: [...new Set([...said(S.notices).map(text), ...counters, ...starting(L.filter), ...shown])],
       cards: found.map((f) => f.card),
       page: page(),
+      unread,
     };
   }
 
@@ -225,6 +260,17 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return state;
   }
 
+  /** Booking pages whose mere structure gives away the reason for the visit or its kind. Only the calendar looks the same for every reason. */
+  function telling() {
+    const step = /^\/v2\/(?:cites-agenda\/solicitud|gestions-tramits|pxm)\/(.+?)\/?$/.exec(location.pathname)?.[1];
+    return step !== undefined && step !== "proposta/modificar-data";
+  }
+  // Pages whose title names a medicine, a visit or the reason for one.
+  const personalTitle = [L.meds.detailPath, L.appointments.detailPath, "/cites-agenda/solicitud/proposta/modificar-data"].some(onPath);
+  // The older versions of these pages, in a frame, could show the same things that are kept back outside it.
+  const hiddenFrames = /^\/v2\/(cites-agenda\/solicitud|gestions-tramits|llistat-notificacions)\b/.test(location.pathname);
+
+  /** "labels" is what may be printed here; positions count in this list. */
   function shape(el: Element, labels: string[], tags: string[], roles: string[]): Shape {
     const find = (values: string[], value: string | null) => (value === null || !value.trim() ? -1 : ((i) => (i < 0 ? -2 : i))(values.findIndex((v) => norm(v) === norm(value))));
     const own = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.nodeValue!).join(" ");
@@ -233,11 +279,22 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     if (el instanceof HTMLIFrameElement) {
       // Pages from any other site stay unreadable here: the browser itself returns nothing for them.
       const body = el.contentDocument?.body;
-      frame = body ? 1 : 2;
-      kids = body ? [body] : [];
+      frame = !body ? 2 : el.contentDocument!.URL === "about:blank" ? 3 : hiddenFrames ? 4 : 1;
+      kids = body && frame !== 4 ? [body] : [];
     }
-    kids = kids.filter((k) => !/^(script|style|noscript|template|link|meta)$/i.test(k.tagName) && k.checkVisibility({ checkVisibilityCSS: true }));
-    return [find(tags, el.tagName), find(roles, el.getAttribute("role")), find(labels, el.getAttribute("aria-label")), find(labels, own), frame, kids.map((k) => shape(k, labels, tags, roles))];
+    // A name or title can happen to equal a label. Inside a card, or a page in a frame, nothing is printed.
+    const card = el.matches('button,a,[role="button"],[role="link"]') && (text(el).includes("\n") || (el.hasAttribute("aria-label") && !is(el.getAttribute("aria-label"), labels)));
+    const inside = card || frame || (personalTitle && el.tagName === "H1" && !el.closest("button")) ? [] : labels;
+    // A mark in the bell, or an icon in a card, can tell whether something is unread.
+    if (is(el.getAttribute("aria-label"), L.links.notifications.link)) kids = [];
+    kids = kids.filter((k) => !/^(script|style|noscript|template|link|meta)$/i.test(k.tagName) && k.checkVisibility({ checkVisibilityCSS: true }) && !(!inside.length && k.getAttribute("aria-hidden") === "true"));
+    // What follows a label is its value, also when it reads like another label.
+    let value = false;
+    return [find(tags, el.tagName), find(roles, el.getAttribute("role")), find(labels, el.getAttribute("aria-label")), find(inside, own), frame, kids.map((k) => {
+      const kid = shape(k, value ? [] : inside, tags, roles);
+      value = !value && /^(H3|P)$/.test(k.tagName) && is(text(k), labels);
+      return kid;
+    })];
   }
 
   switch (q.op) {
@@ -272,11 +329,23 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     }
     case "follow": {
       const { under, link } = L.links[q.to];
-      const place = under ? all(main, "h2").find((h) => is(text(h), under))?.parentElement : main;
-      return press(otherDialog() || !place ? undefined : all(place, "a,button").find((el) => is(text(el), link)));
+      const place = under === null ? main : under.length ? all(main, "h2").find((h) => is(text(h), under))?.parentElement : document;
+      return otherDialog() ? { pressed: false, dialog: true } : press(all(place ?? null, 'a,button,[role="button"],[role="link"]').find((el) => labelled(el, link)));
+    }
+    case "since": {
+      // The field cannot be typed in. This takes one step towards the wanted day, from whatever is on screen now.
+      const field = (all(main, "input") as HTMLInputElement[]).find((i) => i.readOnly && i.getAttribute("aria-haspopup") === "dialog" && [...(i.labels ?? [])].some((l) => is(text(l), L.reportSince)));
+      const calendar = dialogs.find((d) => is(d.getAttribute("aria-label"), L.reportSince));
+      if (dialogs.some((d) => d !== menu && d !== calendar)) return { pressed: false, dialog: true };
+      if (!calendar) return field?.value === q.day.split("-").reverse().join("/") ? { pressed: false, set: true } : press(field);
+      const days = (all(calendar, "td[data-ymd]") as HTMLElement[]).filter((d) => !d.hasAttribute("data-outside-month"));
+      const month = days[0]?.dataset.ymd!.slice(0, 7);
+      // LMS also accepts a press on a day of the month before or after, so only the month on show counts.
+      if (month === q.day.slice(0, 7)) return press(days.find((d) => d.dataset.ymd === q.day && d.getAttribute("aria-disabled") === "false"));
+      return { ...press(all(calendar, "button").find((b) => month && is(b.getAttribute("aria-label"), month > q.day ? L.monthBefore : L.monthAfter))), month: true };
     }
     case "still":
-      return { header: header(), busy: all(document, '[role="progressbar"],[aria-busy="true"]').length > 0, captcha: captcha(), expired: expired(), size: document.body.innerText.length + document.querySelectorAll("*").length };
+      return { left: !q.from || !onPath(q.from), header: header(), busy: all(document, '[role="progressbar"],[aria-busy="true"]').length > 0, captcha: captcha(), expired: expired(), size: document.body.innerText.length + document.querySelectorAll("*").length };
     case "inspect.open":
       return press(otherDialog() ? undefined : cards(q.screen).found[0]?.el);
     case "detail":
@@ -289,7 +358,8 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       history.back();
       return { pressed: true };
     case "inspect":
-      return shape((q.menuOnly && menu) || document.body, q.labels, q.tags, q.roles);
+      if (telling()) return { telling: true };
+      return shape((q.menuOnly && menu) || document.body, /^\/v2\/(e-consulta|cites-agenda\/solicitud)\b/.test(location.pathname) ? [...q.labels, ...q.careLabels] : q.labels, q.tags, q.roles);
   }
 }
 

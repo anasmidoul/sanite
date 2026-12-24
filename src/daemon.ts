@@ -4,17 +4,24 @@ import { Chrome } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { codeOf, type ErrorCode, SaludError } from "./errors.ts";
 import { claim, cleanLeftovers, destroy, socketPath } from "./files.ts";
-import { INSPECTIONS, type Screen, SCREENS } from "./labels.ts";
-import { Lms, type OpenedReport, type Person, type ReadResult } from "./lms.ts";
+import { INSPECTIONS, LISTS } from "./labels.ts";
+import { Lms, type OpenedReport, type Person, type Reader, type ReadResult } from "./lms.ts";
 
-/** With INSPECTIONS and one report by its number, the only things the socket accepts. */
-export const COMMANDS = ["status", ...SCREENS, "logout"] as const;
-export type Command = (typeof COMMANDS)[number] | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} window`;
-const REPORT = /^reports ([1-9]\d{0,3})( window)?$/;
-export const isCommand = (text: string): text is Command => (COMMANDS as readonly string[]).includes(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text);
+/** The only things the socket accepts, written as the user types them. */
+type ListCommand = keyof typeof LISTS | `reports --from ${string}`;
+export type Command = "status" | "logout" | ListCommand | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} --window`;
+const REPORT = /^reports ([1-9]\d{0,3})( --window)?$/;
+const FROM = /^reports --from (\d{4}-\d{2}-\d{2})$/;
+/** A day that exists, from 1990 up to today where LMS is. */
+function isDay(text: string): boolean {
+  const day = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === text && text >= "1990-01-01" && text <= new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+}
+export const isList = (text: string): text is ListCommand => Object.hasOwn(LISTS, text) || isDay(FROM.exec(text)?.[1] ?? "");
+export const isCommand = (text: string): text is Command => text === "status" || text === "logout" || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text);
 /** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report and the status. */
-export type AiCommand = `ai ${"status" | Screen | `reports ${number}`}`;
-const isAiCommand = (text: string): text is AiCommand => /^ai (status|reports [1-9]\d{0,3})$/.test(text) || SCREENS.some((s) => text === `ai ${s}`);
+export type AiCommand = `ai ${"status" | ListCommand | `reports ${number}`}`;
+const isAiCommand = (text: string): text is AiCommand => /^ai (status|reports [1-9]\d{0,3})$/.test(text) || (text.startsWith("ai ") && isList(text.slice(3)));
 
 /** What "salud login" sends over its private channel to the process it started. */
 export type LoginMessage = "attach" | "confirm" | "confirm ai" | "keep";
@@ -86,12 +93,12 @@ export async function runDaemon(options: Options): Promise<void> {
     }
   }
 
-  async function handle(command: Command | AiCommand): Promise<unknown> {
+  async function handle(command: Command | AiCommand, reader: Reader = "person"): Promise<unknown> {
     if (isAiCommand(command)) {
       const asked = command.slice(3) as Command;
       if (asked === "status") return handle(asked);
       if (!aiAllowed) throw new SaludError(person ? "ai_off" : "login_unfinished");
-      return unnamed((await handle(asked)) as ReadResult | OpenedReport);
+      return unnamed((await handle(asked, "ai")) as ReadResult | OpenedReport);
     }
     if (command === "status") {
       const left = Math.min(options.idleMs - (running ? 0 : Date.now() - lastUse), options.totalMs - (Date.now() - started));
@@ -105,8 +112,9 @@ export async function runDaemon(options: Options): Promise<void> {
     const confirmed = person;
     if (!confirmed) throw new SaludError("person_unclear");
     const report = REPORT.exec(command);
-    if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed));
-    return exclusive((l) => l.read(command as Screen, confirmed));
+    if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed, reader));
+    const from = FROM.exec(command)?.[1];
+    return exclusive((l) => l.read(from ? "reports" : LISTS[command as keyof typeof LISTS], confirmed, reader, from));
   }
 
   async function logOut(): Promise<{ lmsLogout: boolean | null }> {

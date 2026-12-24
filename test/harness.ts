@@ -1,9 +1,10 @@
+import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { type Options, PRODUCTION } from "../src/config.ts";
-import { type Portal, type Scenario, startPortal } from "./portal.ts";
+import { NORMAL, type Portal, type Scenario, SECRET, startPortal } from "./portal.ts";
 
 const here = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 /** Options for tests that need no real page. */
@@ -26,7 +27,7 @@ export class World {
     const { port, origin } = world.portal;
     world.options = {
       ...PRODUCTION, origin, startUrl: `http://localhost:${port}/login`, loginHosts: [`localhost:${port}`], queueHosts: [`queue.localhost:${port}`],
-      base: world.base, daemon: [here("daemon-entry.ts"), world.config], loadMs: 6_000, detourMs: 1_500, settleMs: 1_500, emptyMs: { meds: 2_500, appointments: 800, reports: 800 },
+      base: world.base, daemon: [here("daemon-entry.ts"), world.config], loadMs: 6_000, agendaMs: 6_000, detourMs: 1_500, settleMs: 1_500, emptyMs: { meds: 2_500, "previous-meds": 800, appointments: 800, "past-appointments": 800, reports: 800, notifications: 800 },
       chromeArgs: [...(process.env.SALUD_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"], ...options,
     };
     writeFileSync(world.config, JSON.stringify(world.options));
@@ -76,7 +77,7 @@ export class World {
     this.portal.scenario.loggedIn = true;
     const { loginTab, secondTab } = this.portal.scenario;
     const tabs = 1 + Number(loginTab) + Number(secondTab);
-    await until(() => this.portal.ready >= tabs, 30_000);
+    await until(() => this.portal.ready >= tabs, 90_000, () => `the portal did not open; it was asked for: ${this.portal.hits.join(" ") || "nothing"}`);
     await sleep(300);
   }
 
@@ -105,7 +106,7 @@ export class Login {
     this.done = world.finish(child);
   }
   async sees(words: string): Promise<void> {
-    await until(() => this.text.includes(words, this.#from), 30_000, () => `did not see "${words}" in:\n${this.text}`);
+    await until(() => this.text.includes(words, this.#from), 90_000, () => `did not see "${words}" in:\n${this.text}`);
     this.#from = this.text.length;
   }
   async type(line: string): Promise<void> { this.child.stdin!.write(`${line}\n`); }
@@ -120,4 +121,26 @@ export async function until(test: () => boolean, limit = 15_000, why = () => `ti
 export function processes(words: string): number[] {
   return execFileSync("/bin/ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 64 << 20 })
     .split("\n").filter((l) => l.includes(words) && !l.includes("/bin/ps")).map((l) => Number.parseInt(l, 10)).filter((p) => p !== process.pid);
+}
+
+/** Runs several situations inside one login. Each starts from the normal portal. */
+export async function session(steps: (go: (change: Partial<Scenario>, ...args: string[]) => ReturnType<World["run"]>, w: World) => Promise<void>, first: Partial<Scenario> = {}) {
+  const w = await World.create(first);
+  try {
+    await w.login();
+    await steps((change, ...args) => {
+      w.portal.scenario = { ...NORMAL, ...first, loggedIn: true, ...change };
+      w.portal.clicks.length = 0;
+      return w.run(...args);
+    }, w);
+  } finally { await w.close(); }
+}
+
+/** A failed read: its own exit code, a clear message, and nothing that looks like a list. */
+export function failed(r: { code: number | null; out: string; err: string }, code: number) {
+  assert.equal(r.code, code, r.err + r.out);
+  assert.equal(r.out, "");
+  assert.match(r.err, /^salud: /m);
+  assert.doesNotMatch(r.err, /shows no /);
+  for (const secret of Object.values(SECRET)) assert.ok(!r.err.includes(secret));
 }
