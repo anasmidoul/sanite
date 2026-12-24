@@ -67,8 +67,8 @@ export const inWindow = ({ person, readAt, report: r }: OpenedReport) => [
   "It also closes when the session does: after 15 minutes without a command.",
 ].join("\n");
 
-/** Breaks a line that has no columns to keep, so that the terminal does not break it at its own first column. */
-const fold = (text: string, columns: number) => (/\S {2}/.test(text) ? [text] : text.match(new RegExp(`.{1,${Math.max(20, columns - 3)}}(?= |$)|.{${Math.max(20, columns - 3)}}`, "gu")) ?? [text]).map((l) => `   ${l.trimEnd()}`.trimEnd());
+/** Breaks a line that starts at the margin and has no columns to keep, so that the terminal does not break it at its own first column. */
+const fold = (text: string, columns: number) => (/^ |\S {2}/.test(text) ? [text] : text.match(new RegExp(`.{1,${Math.max(20, columns - 3)}}(?= |$)|.{${Math.max(20, columns - 3)}}`, "gu")) ?? [text]).map((l) => `   ${l.trimEnd()}`.trimEnd());
 
 /** The text of one report. Every line of the page is set in, so it can never look like a line of this tool. */
 export function opened({ person, readAt, report: r }: OpenedReport, pages: PdfPage[], columns: number): string {

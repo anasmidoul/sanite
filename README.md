@@ -77,7 +77,7 @@ The text is printed as it is written. Nothing is converted, corrected or explain
 and range, and in its column. A missing unit stays missing. The tool shows **no values at all** when
 
 - the report is a scan or mostly a picture (exit code 23),
-- a value cannot be tied to one row for certain, texts overlap, or the file does not say which characters its shapes stand for (24),
+- a value cannot be tied to one row for certain, texts overlap, two numbers touch and may belong to two cells, or the file does not say which characters its shapes stand for (24),
 - something lies over the text or is kept out of sight: a stamp, a note, a crossing-out, a filled-in form field, a hidden layer or
   invisible text (24),
 - the file is damaged, cut short, locked with a password or larger than 20 MB (25).

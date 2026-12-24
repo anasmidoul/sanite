@@ -58,6 +58,7 @@ test("a report cannot imitate the tool, and too narrow a window is said", () => 
   for (const l of text.split("\n").filter((l) => /^ {3}|A{9}|B{9}|well|fine|word/.test(l))) assert.ok(l.startsWith("   ") && l.length <= 80, l);
   assert.doesNotMatch(text, /WARNING|^Person: y/m);
   assert.match(show(["a  b"], 98, 100), /at least 101 characters wide/);
+  assert.ok(show([`${" ".repeat(60)}Dones 3,90 - 5,80 (no embarassades)`], 95, 80).includes("Dones 3,90 - 5,80 (no embarassades)")); // Never cut under another column.
 });
 
 test("inspect accepts numbers only, and prints only its own words", () => {
