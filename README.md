@@ -146,7 +146,8 @@ for `salud inspect` alone; `meds`, `appointments` and `reports` refuse to work.
 | Login by hand, then finding the tab and the person | yes | yes, 24 December 2026, one account, in Catalan |
 | Opening both screens and `inspect` | yes | yes, same day. That account has the new version of both |
 | Reading a prescription or an appointment, field by field | yes | **not yet** |
-| The list of reports, and `inspect reports` | yes | **not yet** |
+| `inspect reports` | yes | yes, same day |
+| The list of reports | yes | **not yet** |
 | Logout, including the site's own question | yes | yes, same day |
 | Session expiry, waiting room, old screens, Spanish | yes | **not yet** |
 

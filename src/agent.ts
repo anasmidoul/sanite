@@ -87,7 +87,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       const box = date.parentElement!;
       const [first, title, place, ...rest] = [...box.children];
       if (first !== date || title?.tagName !== "P" || place?.tagName !== "P" || rest.length) return [];
-      const files = all(box.parentElement, "button").map((b) => b.getAttribute("aria-label") ?? "");
+      const files = all(box.parentElement, "a,button").map((b) => b.getAttribute("aria-label") ?? "");
       const offers = (labels: string[]) => files.some((f) => labels.some((l) => norm(f).startsWith(`${norm(l)} - `)));
       const after = [text(place), ...(offers(L.reportDocument) ? ["pdf"] : []), ...(offers(L.reportImage) ? ["image"] : [])];
       return [{ el: date, card: { section: "", name: text(title), before: [text(date)], after } }];

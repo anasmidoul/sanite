@@ -264,7 +264,7 @@ function app(this: void) {
   async function reportList(root: HTMLElement, me: number, at = 1) {
     const button = (label: string, name: string, to: number, off: boolean) => { const b = el("button", { type: "button", "aria-label": label, onclick: () => { track(name); void reportList(root, me, to); } }, "»") as HTMLButtonElement; b.disabled = off; return b; };
     const file = (kind: string, title: string, action: string) => el("div", {}, el("label", { "aria-label": `${kind} - ${title}` }, `${kind} - ${title}`),
-      el("div", { tabindex: "-1" }, el("div", {}, el("p", {}, kind), el("div", {}, el("div", { onclick: () => track(action) }, el("button", { type: "button", "aria-label": `${kind} - ${title}`, onclick: (e: Event) => { e.stopPropagation(); track(action); } }, action))))));
+      el("div", { tabindex: "-1" }, el("div", {}, el("p", {}, kind), el("div", {}, el("div", { onclick: () => track(action) }, el("a", { "aria-label": `${kind} - ${title}`, onclick: (e: Event) => { e.stopPropagation(); track(action); } }, el("div", {}, el("span", {}, action))))))));
     const page = (...kids: Node[]) => root.replaceChildren(el("main", {}, el("h1", {}, s.brokenTitle ? "Una altra cosa" : t("Informes i resultats", "Informes y resultados")),
       el("div", {}, el("p", {}, t("Consulta i descarrega els teus informes clínics.", "Consulta y descarga tus informes clínicos.")), el("div", { role: "status" }, el("p", {}, t("Recorda que la interpretació.", "Recuerda que la interpretación.")))),
       el("section", { "aria-label": "Filtres d'informes" }, el("div", {}, el("label", {}, t("Des de", "Desde")), el("input", { value: "24/12/2029" }), el("button", { role: "combobox" }, t("Tipus d'informe", "Tipo de informe")))),

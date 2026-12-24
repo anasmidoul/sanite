@@ -208,7 +208,7 @@ describe("reading", { concurrency: 3 }, () => {
         assert.doesNotMatch(r.out, /https?:|127\.0|Presencial|Telef[òo]nica\b|dispon|"Lloc"|\d{2}\/\d{2}|Agenda.*\d{4}/i);
         assert.match(r.out, /== Profile menu\ndialog/);
         if ("screen" in change && change.screen === "framed") assert.match(r.out, /iframe .*\[frame, same site\]\n\s+body\n\s+h1 \(text hidden\)/);
-        if (!("screen" in change)) assert.match(r.out, screen === "reports" ? /button label=\(hidden\) "Descarregar"[^]*label="Pàgina següent"[^]*== No report was opened/ : /== First item, opened/);
+        if (!("screen" in change)) assert.match(r.out, screen === "reports" ? /a label=\(hidden\)\n\s+div\n\s+span "Descarregar"[^]*label="Pàgina següent"[^]*== No report was opened/ : /== First item, opened/);
         if (screen === "reports") assert.deepEqual(w.portal.clicks, []);
       }
   }));
