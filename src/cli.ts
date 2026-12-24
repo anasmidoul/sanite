@@ -11,7 +11,7 @@ import type { OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
 import { clean, human, inWindow, json, opened, outline } from "./render.ts";
 
-const HELP = `salud - see your own prescriptions, appointments and reports from La Meva Salut
+const HELP = `salud - see your own prescriptions, appointments, reports and notifications from La Meva Salut
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
 
   salud login                  open a Chrome window; you log in, then press Enter here
@@ -24,6 +24,7 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
                                the same, from that day on
   salud reports 3              the text of report number 3 of the list you last saw, as it is written
   salud reports 3 --window     the original of report number 3, in the Chrome window
+  salud notifications          your notifications, with their whole text (opens none, marks none as read)
   salud status                 whether a session is open
   salud logout                 log out of La Meva Salut, close Chrome, delete its data
   salud inspect meds           page structure only, without your data, to report a problem. Also for:
@@ -38,7 +39,7 @@ inside an AI assistant, that assistant's provider receives everything printed.`;
 
 /** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|status|logout|inspect|help)\b)/g, `${typed} `);
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|status|logout|inspect|help)\b)/g, `${typed} `);
 
 const say = (text: string) => process.stdout.write(`${text}\n`);
 const tell = (text: string) => process.stderr.write(`${text}\n`);

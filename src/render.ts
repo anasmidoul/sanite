@@ -1,6 +1,6 @@
 import type { Shape } from "./agent.ts";
 import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Screen } from "./labels.ts";
-import type { Appointment, Finished, Medication, OpenedReport, PastVisit, Person, ReadResult, Report } from "./lms.ts";
+import type { Appointment, Finished, Medication, Notification, OpenedReport, PastVisit, Person, ReadResult, Report } from "./lms.ts";
 import type { PdfPage } from "./pdf.ts";
 
 /** Page text is untrusted: drops terminal control characters and characters that reorder text. Keeps line breaks. */
@@ -24,15 +24,17 @@ const LIMITS: Record<Screen, string[]> = {
   appointments: [SOURCE],
   "past-appointments": [SOURCE],
   reports: ["OLDER REPORTS MAY BE MISSING. La Meva Salut lists only the period above. For older ones, ask for an earlier first day, for example: reports --from 2020-01-31"],
+  notifications: ["Listing marks nothing as read, because no notification is opened. Some may have a link that the list does not show."],
 };
 const KINDS: Record<Screen, [json: string, words: string]> = {
   meds: ["activePrescriptions", "active prescriptions"], "previous-meds": ["previousPrescriptions", "finished prescriptions"],
   appointments: ["upcomingAppointments", "upcoming appointments"], "past-appointments": ["pastAppointments", "past appointments"], reports: ["reports", "reports"],
+  notifications: ["notifications", "notifications"],
 };
 const EMPTY = "If you expected something here, look at the Chrome window before you rely on this.";
 const PARTIAL = "This list has more pages than the tool can read. It is PARTIAL. See the rest in the Chrome window.";
-const MISCOUNT = "The number of reports read does not match La Meva Salut's own count, or it gave none. This list may be PARTIAL. Check it in the Chrome window.";
-const partial = (screen: Screen) => (screen === "reports" ? MISCOUNT : PARTIAL);
+const MISCOUNT = "The number of items read does not match La Meva Salut's own count, or it gave none. This list may be PARTIAL. Check it in the Chrome window.";
+const partial = (screen: Screen) => (screen === "reports" || screen === "notifications" ? MISCOUNT : PARTIAL);
 
 export function json(result: ReadResult): string {
   const { screen, readAt, person, items, allPagesRead, lmsNotices, period } = result;
@@ -60,7 +62,7 @@ export function human(result: ReadResult): string {
   const what = KINDS[screen][1];
   if (!allPagesRead) out.push(`WARNING: ${partial(screen)}`, "");
   out.push(items.length ? `${items.length} ${items.length === 1 ? what.slice(0, -1) : what}` : `La Meva Salut shows no ${what}${period ? ` between ${period.from} and ${period.to}` : ""}.`, "");
-  for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : "number" in item ? report(item) : "endDate" in item ? finished(item, i + 1) : "lines" in item ? pastVisit(item, i + 1) : appointment(item, i + 1)), "");
+  for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : "number" in item ? report(item) : "endDate" in item ? finished(item, i + 1) : "lines" in item ? pastVisit(item, i + 1) : "unread" in item ? notification(item, i + 1) : appointment(item, i + 1)), "");
   for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
   for (const limit of [...(items.length ? [] : [EMPTY]), ...LIMITS[screen]]) out.push(`Note: ${limit}`);
   return out.join("\n");
@@ -127,6 +129,13 @@ const finished = (m: Finished, n: number) => [`${n}. ${line(m.name ?? "(name not
 const when = (a: { date: string | null; time: string | null }, n: number) => `${n}. ${line(a.date ?? "(date not found on the page)")}, ${line(a.time ?? "(time not found on the page)")}`;
 
 const pastVisit = (a: PastVisit, n: number) => [when(a, n), field("Type", a.type), field("How", a.modality), ...(a.lines.length ? a.lines : [null]).map((l, i) => field(i ? "" : "Service or place", l))];
+
+const notification = (m: Notification, n: number) => [
+  `${n}. ${line(m.date)}  ${line(m.title ?? "(title not found on the page)")}`,
+  field("Unread", m.unread ? "yes" : "no"),
+  field("Text", m.body),
+  ...(m.linkText === null ? [] : [field("Link shown as", m.linkText)]),
+];
 
 function appointment(a: Appointment, n: number): string[] {
   return [

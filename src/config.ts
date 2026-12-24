@@ -49,5 +49,5 @@ export const PRODUCTION: Options = {
   detourMs: 8_000,
   settleMs: 6_000,
   // LMS's medication page can show its "nothing prescribed" text while the list is still loading. The others do not.
-  emptyMs: { meds: 30_000, "previous-meds": 3_000, appointments: 3_000, "past-appointments": 3_000, reports: 3_000 },
+  emptyMs: { meds: 30_000, "previous-meds": 3_000, appointments: 3_000, "past-appointments": 3_000, reports: 3_000, notifications: 3_000 },
 };

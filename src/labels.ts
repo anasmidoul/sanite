@@ -132,6 +132,25 @@ export const LABELS = {
       "Si no encuentras algún informe o archivo de imagen, ponte en contacto con el centro donde te atendieron.",
     ],
   },
+  notifications: {
+    path: "/llistat-notificacions",
+    title: ["Notificacions", "Notificaciones"],
+    heading: ["Llistat de notificacions", "Listado de notificaciones"],
+    empty: ["No tens cap notificació.", "No tienes ninguna notificación."],
+    errors: [
+      "S'ha produït un error durant la càrrega de les notificacions. No s'ha pogut determinar si hi ha notificacions o no.",
+      "Se ha producido un error durante la carga de las notificaciones. No se ha podido determinar si hay notificaciones o no.",
+    ],
+    notices: [
+      "Aquest servei està en fase de prova i s'està implementant de manera progressiva a La Meva Salut.",
+      "Este servicio está en fase de prueba y se está implementando de manera progresiva en La Meva Salut.",
+      "Pots canviar de perfil per consultar les notificacions enviades a les persones a les quals tens accés autoritzat dins de La Meva Salut.",
+      "Puedes cambiar de perfil para consultar las notificaciones enviadas a las personas a las cuales tienes acceso autorizado de La Meva Salut.",
+    ],
+    // This button is only read, for the number of unread ones: "Marcar totes com a llegides (2 pendents de llegir)".
+    markAll: ["Marcar totes com a llegides", "Marcar todas como leídas"],
+    pending: ["pendent de llegir", "pendents de llegir", "pendiente de leer", "pendientes de leer"],
+  },
   reportDocument: ["Document", "Documento"],
   reportImage: ["Imatge", "Imagen"],
   /** The first date of the reports filter, and the name of its calendar. The rest of the calendar is always in Catalan. */
@@ -172,7 +191,7 @@ export const LABELS = {
 export type Labels = typeof LABELS;
 /** Every list the tool can read, by the command that asks for it. */
 export const LISTS = {
-  meds: "meds", "meds --previous": "previous-meds", appointments: "appointments", "appointments --past": "past-appointments", reports: "reports",
+  meds: "meds", "meds --previous": "previous-meds", appointments: "appointments", "appointments --past": "past-appointments", reports: "reports", notifications: "notifications",
 } as const;
 export type Screen = (typeof LISTS)[keyof typeof LISTS];
 /** Screens whose items the tool opens, each on a page of its own. */

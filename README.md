@@ -1,7 +1,7 @@
 # salud
 
-A command-line tool for macOS that shows you **your own** prescriptions, appointments and
-reports from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
+A command-line tool for macOS that shows you **your own** prescriptions, appointments,
+reports and notifications from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
 
 You log in yourself, in a normal Chrome window. The tool then reads what the site shows on screen and prints it
 in your terminal. It only reads. It never asks for your password, and it cannot book, change or cancel anything.
@@ -44,6 +44,7 @@ salud appointments --past             # past appointments
 salud reports        # numbered list of reports and lab results of the last two years
 salud reports --from 2020-01-31       # the same, from that day on
 salud reports 3      # the text of report number 3 of the list you last saw
+salud notifications  # your notifications, with their whole text
 salud logout         # logs out, closes Chrome, deletes its data
 ```
 
@@ -64,6 +65,7 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud reports --from 2020-01-31 [--json]` | The same, from that day on. The day must be written like this, from 1990-01-01 up to today |
 | `salud reports 3` | The text of report number 3, laid out as on its pages. If it cannot be read for certain, it shows no values and says why |
 | `salud reports 3 --window` | Opens the original of report number 3 in a new tab of the Chrome window |
+| `salud notifications [--json]` | Date, title and text of every notification, whether La Meva Salut shows it as unread, and the text of its link if it shows one. It opens none of them |
 | `salud status` | Whether a session is open. Shows no health data |
 | `salud logout` | Presses La Meva Salut's own "Tancar sessió" and accepts its question, closes Chrome and deletes the profile |
 | `salud inspect meds` | The structure of a page without your data, to [report a problem](#reporting-a-problem). Also for `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` and `booking` |
@@ -118,13 +120,14 @@ Every failure has its own message on the error output and its own exit code, and
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
-recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool read or, for reports, that the count did not match.
+recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool read or, for reports and notifications, that the count did not match.
 
 ### JSON
 
 `--json` prints one object: `schemaVersion`, `source`, `kind`, `readAt`, `person`, `representedBy`
 (the account holder, when the record is somebody else's), `status` (`ok` or `empty`), `allPagesRead`, `lmsNotices`,
-`limits` and `items`. For reports there is also `period`, with `from` and `to` as La Meva Salut writes them. `kind` is `activePrescriptions`, `previousPrescriptions`, `upcomingAppointments`, `pastAppointments` or `reports`. A field that was not found is `null`, and its name is listed in
+`limits` and `items`. For reports there is also `period`, with `from` and `to` as La Meva Salut writes them. `kind` is `activePrescriptions`, `previousPrescriptions`, `upcomingAppointments`, `pastAppointments`, `reports` or `notifications`. A notification has
+`date`, `title`, `body`, `unread` (true or false), `linkText` (`null` if La Meva Salut shows no link) and `notFound`. A field that was not found is `null`, and its name is listed in
 that item's `notFound`. If the command fails, nothing is printed on the standard output, so check the exit code.
 
 ## Known limits
@@ -146,13 +149,18 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
 - La Meva Salut writes the centre and the service of a report as one text, and calls the report by its description or, if
   it has none, by its type. The tool prints both as they are and does not split or sort them.
 - Old screens shown inside a frame and the Aranese version of the site are not read. If prescriptions
-  or appointments come on several pages, only the first is read, with a warning. All pages of reports are read, and counted
+  or appointments come on several pages, only the first is read, with a warning. All pages of reports and of notifications are read, and counted
   against La Meva Salut's own total.
 - A number means the report at that place in the list you last saw, with or without `--from`. The tool sets the same first day again before it opens one. If the list has changed, the tool opens nothing. Two
   reports with the same date, title and centre can only be told apart by their place.
 - `salud reports 3` has no `--json`. A name that covers several lines, with its value at half height between two of them, is
   refused, even if a person would understand it.
 - La Meva Salut's page has nothing that marks a report as read. Whether its server notes that you opened one is not known; assume it does.
+- **Notifications**: listing them marks nothing as read, as far as La Meva Salut's public page code shows. There, a notification
+  is marked only when it is pressed, or with the button that marks them all. The tool presses neither: in the content of that page its code can press only the button for
+  the next page. What La Meva Salut's server notes of the visit, beyond its usual access log, is not known.
+- The list of notifications gives the day but not the hour. It shows a link only if it leads outside La Meva Salut, and never its address.
+  How far back it goes is not known. The tool gets there with the bell. An account without a bell has the old page, which is not read (exit code 26 or 9).
 - What you read is recorded by La Meva Salut as your own visit, like any other.
 
 ## Your privacy
@@ -180,7 +188,7 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
 `salud inspect meds` prints only tag names, roles, counts and labels from a fixed list in the tool's own code. All
 other text becomes `(text hidden)`. Counts can still show how many prescriptions, appointments or reports you have,
 whether the first one has notes or a last dispensing, and which reports have an image. Read the report before you share it, and never share the output of
-`meds`, `appointments` or `reports`.
+`meds`, `appointments`, `reports` or `notifications`.
 
 For `previous-meds`, `past-appointments`, `notifications` and `booking` the tool presses La Meva Salut's own link to that
 page, and opens nothing on it: pressing a notification, for example, would mark it as read. `salud inspect page` presses
@@ -189,7 +197,7 @@ After you choose a reason for a visit, every booking page except the calendar is
 tell the reason.
 
 If `login` cannot recognise the page at all, type `inspect` instead of only pressing Enter. The window then stays open
-for `salud inspect` alone; `meds`, `appointments` and `reports` refuse to work.
+for `salud inspect` alone; `meds`, `appointments`, `reports` and `notifications` refuse to work.
 
 ## What was tested
 
@@ -203,10 +211,11 @@ for `salud inspect` alone; `meds`, `appointments` and `reports` refuse to work.
 | `inspect` for the other pages, and `inspect page` | yes | **not yet** |
 | The list of reports, and reading one | yes, with invented PDFs | **not yet** |
 | Reports from an earlier day (`--from`) | yes | **not yet** |
+| The list of notifications | yes | **not yet** |
 | Logout, including the site's own question | yes | yes, same day |
 | Session expiry, waiting room, old screens, Spanish | yes | **not yet** |
 
-The parts that read a single prescription or appointment, and the reports, were written from La Meva Salut's public page
+The parts that read a single prescription or appointment, the reports and the notifications were written from La Meva Salut's public page
 code. Until somebody has compared them with a real record, check what the tool prints against the site.
 
 ## Development

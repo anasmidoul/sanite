@@ -52,7 +52,13 @@ export interface Scenario {
   file: keyof typeof FILES | "none"; fileDelay: number;
   /** Reports 2 and 3 look the same; a new report arrived on top; LMS shows its login page while the document is on its way. */
   twins: boolean; onTop: boolean; signsOut: boolean;
-  notifications: number; /** Finished prescriptions, past visits. */ finished: number; past: number;
+  notifications: number; /** How many of them, from the newest on, are unread. */ unread: number;
+  /** Empty titles and texts, links, and texts that read like LMS's own; LMS's notice for who represents others; what is strange about that page. */
+  variety: boolean; associated: boolean;
+  noticeTrick: "" | "old page" | "old page first" | "blank" | "alert" | "no h1" | "no h2" | "no button" | "no date" | "missing part" | "strange item" | "strange state" | "other label" | "wrong count" | "one more" | "one more unread" | "late items";
+  /** Another person's record opens on the second page. Where LMS sends the browser when that page opens. */
+  swapAtPage: boolean; laterAway: "login" | "queue" | null;
+  /** Finished prescriptions, past visits. */ finished: number; past: number;
   /** Whether the agenda offers online booking. */ booking: boolean;
   /** Where the invented user goes by hand once a page is open. */ byHand: string | null;
   /** The bell is there; a title for visits, reports and the first notification; milliseconds until a link reacts; opening the profile menu is recorded. */
@@ -70,7 +76,7 @@ export interface Scenario {
 export const NORMAL: Scenario = {
   loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
-  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, finished: 2, past: 2, booking: true, byHand: null, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
+  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, unread: 1, variety: false, associated: false, noticeTrick: "", swapAtPage: false, laterAway: null, finished: 2, past: 2, booking: true, byHand: null, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
   older: 2, since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, pxm: false, pastLink: true,
 };
 
@@ -409,6 +415,10 @@ function app(this: void) {
       // Straight to the address, LMS may not know the page yet and shows its login help.
       if (me === 1) return history.replaceState(null, "", "/v2/ajuda/entrar");
       if (s.laterSwap) sessionStorage.ward = "1";
+    }
+    if (path() === "/llistat-notificacions") {
+      if (s.laterSwap) sessionStorage.ward = "1";
+      if (s.laterAway) return void (location.href = `http://${s.laterAway === "login" ? "" : "queue."}localhost:${PORT}/login?stay&code=${S.code}`);
     }
     if (path() === "/home") return void fetch("/ready"), root.replaceChildren(el("h1", {}, `Hola ${person()}`));
     if (/detall/.test(path())) {
