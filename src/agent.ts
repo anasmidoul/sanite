@@ -2,7 +2,7 @@ import type { Labels, Screen } from "./labels.ts";
 
 export type Query =
   | { op: "person.open"; despiteDialog?: boolean }
-  | { op: "person.read" | "person.close" | "logout" | "back" }
+  | { op: "person.read" | "person.close" | "logout" | "logout.confirm" | "back" }
   | { op: "list"; screen: Screen }
   | { op: "open"; screen: Screen; index: number; signature: string }
   | { op: "detail"; screen: Screen }
@@ -102,7 +102,8 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
         const before = lines.slice(0, at).map(text);
         const after = lines.slice(at + 1).map(text);
         // Only what carries the mark of a real card may ever be pressed: "Vigència: ..." or "date · time".
-        const marked = screen === "meds" ? after.some((t) => L.meds.validity.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name);
+        // LMS leaves that line empty for a visit without a date.
+        const marked = screen === "meds" ? after.some((t) => L.meds.validity.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name) || (!name && lines.length > 1);
         if (section === null || !marked) { odd = true; continue; }
         filled.add(section);
         found.push({ el, card: { section, name, before, after } });
@@ -214,6 +215,11 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       return menu ? press(all(menu, "button,a,[role=button]").find((el) => labelled(el, L.profileMenuClose))) : { pressed: true };
     case "logout":
       return press(menu && all(menu, "button,a,[role=button]").find((el) => labelled(el, L.logout)));
+    case "logout.confirm": {
+      // Only the button in the window that asks exactly this question.
+      const question = dialogs.find((d) => leaves(d).some((el) => is(text(el), L.logoutQuestion)));
+      return press(question && all(question, "button").find((el) => is(text(el), L.logoutAccept)));
+    }
     case "list":
       return list(q.screen);
     case "open": {

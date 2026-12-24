@@ -43,7 +43,7 @@ test("logging out or giving up before Enter also sends nothing", async () => {
 });
 
 test("an unfinished login, extra tabs and the person chooser are refused until fixed", async () => {
-  const w = await World.create({ loginTab: true });
+  const w = await World.create({ loginTab: true }, { loadMs: 25_000 }); // Chrome can be slow to answer right after it starts.
   try {
     const login = await w.openLogin();
     await login.type("");

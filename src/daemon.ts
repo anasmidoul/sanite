@@ -29,17 +29,21 @@ export async function runDaemon(options: Options): Promise<void> {
   let state: Status["state"] = "waiting for login";
   let running: Promise<unknown> | undefined;
   let ending: Promise<void> | undefined;
+  let leaving: Promise<{ lmsLogout: boolean | null }> | undefined;
+  const farewells: ((clean: boolean) => Promise<void>)[] = [];
 
-  /** Chrome exits, the folder is deleted, and only then the last answer is sent. */
-  const end = (last?: (clean: boolean) => Promise<void>) =>
-    (ending ??= (async () => {
+  /** Chrome exits, the folder is deleted, and only then the last answers are sent. */
+  const end = (last?: (clean: boolean) => Promise<void>) => {
+    if (last) farewells.push(last);
+    return (ending ??= (async () => {
       server?.close();
       lms?.cancel();
       await chrome?.close().catch(() => {});
       const clean = !dir || (await destroy(dir).then(() => true, () => false));
-      await last?.(clean);
+      await Promise.all(farewells.map((f) => f(clean)));
       process.exit(0);
     })());
+  };
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(signal, () => void end());
   // Nothing is logged: an unexpected message could quote the page.
   process.on("uncaughtException", () => void end());
@@ -74,21 +78,24 @@ export async function runDaemon(options: Options): Promise<void> {
       const left = Math.min(options.idleMs - (running ? 0 : Date.now() - lastUse), options.totalMs - (Date.now() - started));
       return { state, minutesLeft: Math.max(0, Math.ceil(left / 60_000)) } satisfies Status;
     }
-    if (command === "logout") {
-      while (running) {
-        lms?.cancel();
-        await new Promise((r) => { setTimeout(r, 50); });
-      }
-      if (state === "waiting for login") return { lmsLogout: null };
-      // Whatever state the page is in, logout must reach the end, where Chrome is closed.
-      const tooLong = new Promise<false>((r) => { setTimeout(r, Math.min(options.loadMs, 20_000), false); });
-      return { lmsLogout: await Promise.race([exclusive((l) => l.logOut()), tooLong]) };
-    }
+    if (command === "logout") return (leaving ??= logOut()); // A second logout waits for the first.
+    if (leaving) throw new SaludError("session_closed");
     if (state === "waiting for login") throw new SaludError("login_unfinished");
     if (command === "inspect meds" || command === "inspect appointments") return exclusive((l) => l.inspect(command === "inspect meds" ? "meds" : "appointments"));
     const confirmed = person;
     if (!confirmed) throw new SaludError("person_unclear");
     return exclusive((l) => l.read(command, confirmed));
+  }
+
+  async function logOut(): Promise<{ lmsLogout: boolean | null }> {
+    while (running) {
+      lms?.cancel();
+      await new Promise((r) => { setTimeout(r, 50); });
+    }
+    if (state === "waiting for login") return { lmsLogout: null };
+    // Whatever state the page is in, logout must reach the end, where Chrome is closed.
+    const tooLong = new Promise<false>((r) => { setTimeout(r, Math.min(options.loadMs, 30_000), false); });
+    return { lmsLogout: await Promise.race([exclusive((l) => l.logOut()), tooLong]) };
   }
 
   function serve(socket: Socket) {
@@ -110,11 +117,11 @@ export async function runDaemon(options: Options): Promise<void> {
         if (overLimit()) throw new SaludError("session_closed"); // After a sleep, this can come before the timer.
         result = { ok: true, data: await handle(command) };
       } catch (error) {
-        result = { ok: false, error: codeOf(error) };
+        result = { ok: false, error: ending || leaving ? "session_closed" : codeOf(error) };
       }
       owns = false;
       const send = () => new Promise<void>((resolve) => { socket.once("close", () => resolve()).end(JSON.stringify(result)); setTimeout(resolve, 1000); });
-      const over = command === "logout" || (!result.ok && (result.error === "session_expired" || result.error === "session_closed"));
+      const over = command === "logout" || (!leaving && !result.ok && (result.error === "session_expired" || result.error === "session_closed"));
       if (!over) return void send();
       await end((clean) => {
         if (!clean) result = { ok: false, error: "internal" };
@@ -150,7 +157,7 @@ export async function runDaemon(options: Options): Promise<void> {
   // Until the login is settled, this process lives only as long as the terminal command that started it.
   let settled = false;
   let candidate: Person | undefined;
-  process.on("disconnect", () => { if (!settled) void end(); });
+  process.on("disconnect", () => { if (!settled && !leaving) void end(); });
   process.on("message", async (message: LoginMessage) => {
     if (message === "attach") {
       try {

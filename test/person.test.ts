@@ -39,14 +39,14 @@ describe("the wrong person and a lost session", { concurrency: 3 }, () => {
   during("LMS refuses the page", { screen: "refused" }, 7);
 
   test("logout presses LMS's own button and says so when it cannot confirm it", async () => {
-    for (const logoutBroken of [false, true]) {
-      const w = await World.create({ logoutBroken });
+    for (const how of [{}, { lang: "es" as const }, { logoutBroken: true }, { logoutFails: true }]) {
+      const w = await World.create(how);
       try {
         await w.login();
         const r = await w.run("logout");
         assert.equal(r.code, 0);
-        assert.equal(/could not be confirmed/.test(r.out), logoutBroken);
-        assert.deepEqual(w.portal.clicks, ["logout"]);
+        assert.equal(/could not be confirmed/.test(r.out), "logoutBroken" in how || "logoutFails" in how);
+        assert.deepEqual(w.portal.clicks, ["logout", "logout yes"]);
         await until(() => !w.chromes().length);
       } finally { await w.close(); }
     }

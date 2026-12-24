@@ -54,7 +54,7 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud meds [--json]` | Name, active ingredient, dose, route, duration, validity, comments, prescriber, last dispensing, availability |
 | `salud appointments [--json]` | Date, time, type, centre, place, service, professional, notes |
 | `salud status` | Whether a session is open. Shows no health data |
-| `salud logout` | Presses La Meva Salut's own "Tancar sessió", closes Chrome and deletes the profile |
+| `salud logout` | Presses La Meva Salut's own "Tancar sessió" and accepts its question, closes Chrome and deletes the profile |
 | `salud inspect meds`<br>`salud inspect appointments` | The structure of the page without your data, to [report a problem](#reporting-a-problem) |
 
 While a command runs, leave the Chrome window alone. The session closes by itself after 15 minutes without a
@@ -116,8 +116,8 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
   keeps a cache inside the temporary profile, in `~/Library/Caches/salud-cli`, which is deleted when the session
   ends. After a crash or power cut, the next `salud` command deletes it.
 - Your terminal may keep what was printed in its scrollback.
-- If the session ends by timeout or by closing Chrome, the tool does not press "Tancar sessió". La Meva Salut ends
-  the login on its side after its own 15 minutes. Use `salud logout` to end it at once.
+- If the session ends by timeout or by closing Chrome, the tool does not press "Tancar sessió". The login data is deleted
+  with the profile, but it is not known when La Meva Salut ends the login on its side. Use `salud logout` when you can.
 - **Other programs running as your macOS user can use an open session.** They could ask the tool for the same
   lists you can, or read the temporary profile. macOS does not separate programs of the same user. Log out when
   you finish, and don't use the tool on a computer you don't trust.

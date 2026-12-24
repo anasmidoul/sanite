@@ -163,7 +163,10 @@ describe("lifecycle", { concurrency: 3 }, () => {
   inWorld("logout never says there is no session while one is closing", async (w) => {
     await w.login();
     const results = await Promise.all([w.run("logout"), w.run("logout"), sleep(300).then(() => w.run("status"))].map((p) => p.then((r) => ({ ...r, left: left(w).includes("session") }))));
-    for (const r of results) assert.ok(!r.left, r.out + r.err);
+    for (const r of results) assert.ok(!r.left || r.out.startsWith("A session is open"), r.out + r.err);
+    // The second logout waited for the first, and both saw LMS close the session.
+    for (const r of results.slice(0, 2)) assert.deepEqual([r.code, r.out], [0, "Chrome is closed and its temporary data is deleted.\n"]);
+    assert.deepEqual(w.portal.clicks, ["logout", "logout yes"]);
     await gone(w);
   });
 
@@ -178,9 +181,11 @@ describe("lifecycle", { concurrency: 3 }, () => {
   inWorld("an unused session closes by itself", async (w) => { await w.login(); await gone(w); }, { idleMs: 5_000 });
   inWorld("a session closes at its total limit even if used", async (w) => {
     await w.login();
+    w.portal.scenario.delay = 20_000;
+    assert.equal((await w.run("meds")).code, 18); // Cut off by the limit, and told so.
     for (const end = Date.now() + 9_000; Date.now() < end && left(w).length; await sleep(300)) await w.run("status");
     await gone(w);
-  }, { totalMs: 7_000, idleMs: 60_000 });
+  }, { totalMs: 8_000, idleMs: 60_000, loadMs: 30_000 });
 
   inWorld("without Chrome, login says so and leaves nothing", async (w) => {
     assert.equal((await w.finish(w.spawn("login"))).code, 14);

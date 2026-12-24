@@ -27,7 +27,7 @@ export interface ReadResult {
 
 export interface Outline { menu: Shape | null; list: Shape; detail: Shape | null }
 
-type Place = "moving" | "lms" | "chooser" | "login" | "queue" | "other" | "closed";
+type Place = "moving" | "lms" | "chooser" | "login" | "signed out" | "queue" | "other" | "closed";
 
 export const LOGIN_PATHS = /^\/v2(\/(ajuda\/entrar|logout|password-help|autoregistre|registra-t|acces-homologada|login)(\/.*)?)?\/?$/;
 const REFUSED_PATHS = /^\/v2\/(unauthorized|invalid)(\/|$)/;
@@ -40,7 +40,7 @@ export function placeOf(address: string, options: Pick<Options, "origin" | "logi
   if (options.queueHosts.some((h) => url.host === h || url.host.endsWith(`.${h}`))) return "queue";
   if (options.loginHosts.includes(url.host)) return "login";
   if (url.origin !== options.origin) return "other";
-  if (LOGIN_PATHS.test(url.pathname) || url.pathname === "/") return "login";
+  if (LOGIN_PATHS.test(url.pathname) || url.pathname === "/") return "signed out";
   if (/^\/v2\/triar-perfil\/?$/.test(url.pathname)) return "chooser";
   return url.pathname.startsWith("/v2/") && !REFUSED_PATHS.test(url.pathname) ? "lms" : "other";
 }
@@ -156,7 +156,7 @@ export class Lms {
         away ??= Date.now();
         if (place === "queue") throw new SaludError("blocked");
         // LMS may pass through its login host for a moment while it renews the session by itself.
-        if (Date.now() - away > this.#options.detourMs) throw new SaludError(place === "login" ? "session_expired" : place === "chooser" ? "person_unclear" : "blocked");
+        if (Date.now() - away > this.#options.detourMs) throw new SaludError(place === "login" || place === "signed out" ? "session_expired" : place === "chooser" ? "person_unclear" : "blocked");
       }
       if (Date.now() > end) throw onTimeout(last);
       await sleep(250);
@@ -217,7 +217,7 @@ export class Lms {
   async #list(screen: Screen): Promise<ListState> {
     let held = "";
     let since = 0;
-    // LMS shows the title once its requests are on their way. No request running after that means they all ended.
+    // LMS shows the medication title once its requests are on their way. No request running after that means they all ended.
     const loaded = () => (this.#chrome.idle.get(this.#document) ?? 0) > (this.#opened ?? Infinity);
     const needed = (s: ListState) => (s.cards.length ? (loaded() ? 600 : this.#options.settleMs) : s.empty ? this.#options.emptyMs[screen] : 3_000);
     const state = await this.#until<ListState>({ op: "list", screen }, (s) => {
@@ -227,8 +227,9 @@ export class Lms {
       if (now !== held) { held = now; since = Date.now(); }
       this.#appeared(s);
       // LMS's medication page says "nothing prescribed" while the list is still on its way. Believe it only
-      // once the page is loaded. Time alone would turn a slow list into an empty one.
-      if (s.empty && !loaded()) return false;
+      // once the page is loaded. Time alone would turn a slow list into an empty one. Its agenda shows a loading
+      // sign and no title until every answer is in, so there the signal can come too early and is not needed.
+      if (s.empty && screen === "meds" && !loaded()) return false;
       if (!s.onPath || s.busy || !(s.error || s.odd || s.empty || s.cards.length || s.framed)) return false;
       return Date.now() - since >= needed(s);
     }, (last) => {
@@ -375,15 +376,18 @@ export class Lms {
     }, (last) => new SaludError(last && !last.header ? "blocked" : "temporary"));
   }
 
-  /** Presses LMS's own logout. Returns whether LMS then left the logged-in pages. */
+  /** Presses LMS's own logout and accepts its question. Returns whether LMS then said the session is closed. */
   async logOut(): Promise<boolean> {
     try {
       await this.#press({ op: "person.open", despiteDialog: true }, "person_unclear");
       await this.#press({ op: "logout" }, "page_changed");
-      await this.release();
-      for (const end = Date.now() + this.#options.detourMs; Date.now() < end; ) {
-        if (["login", "other"].includes(await this.#place())) return true;
-        await sleep(250);
+      let accepted = false;
+      for (const end = Date.now() + 2 * this.#options.detourMs; Date.now() < end && !this.cancelled; await sleep(250)) {
+        // LMS's login host ends the session and only then sends the browser back to LMS.
+        if ((await this.#place()) === "signed out") return true;
+        if (accepted) continue;
+        accepted = (await this.#once<{ pressed: boolean }>({ op: "logout.confirm" }))?.pressed ?? false;
+        if (accepted) await this.release();
       }
     } catch { /* Chrome is closed next in any case. */ }
     return false;

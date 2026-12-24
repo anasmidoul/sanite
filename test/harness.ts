@@ -104,7 +104,7 @@ export class Login {
     this.done = world.finish(child);
   }
   async sees(words: string): Promise<void> {
-    await until(() => this.text.includes(words, this.#from), 12_000, () => `did not see "${words}" in:\n${this.text}`);
+    await until(() => this.text.includes(words, this.#from), 30_000, () => `did not see "${words}" in:\n${this.text}`);
     this.#from = this.text.length;
   }
   async type(line: string): Promise<void> { this.child.stdin!.write(`${line}\n`); }

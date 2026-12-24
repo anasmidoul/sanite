@@ -23,7 +23,7 @@ const fails = (code: string) => (e: unknown) => e instanceof SaludError && e.cod
 test("only logged-in LMS pages count as LMS", () => {
   const at = (url: string) => placeOf(url, PRODUCTION);
   for (const path of ["home", "medicacio", "cites-agenda/agenda", "ajuda/faqs"]) assert.equal(at(`https://lamevasalut.gencat.cat/v2/${path}?x=1#y`), "lms");
-  for (const path of ["", "v2", "v2/", "v2#code=abc", "v2/ajuda/entrar", "v2/acces-homologada/123", "v2/logout"]) assert.equal(at(`https://lamevasalut.gencat.cat/${path}`), "login", path);
+  for (const path of ["", "v2", "v2/", "v2#code=abc", "v2/ajuda/entrar", "v2/acces-homologada/123", "v2/logout"]) assert.equal(at(`https://lamevasalut.gencat.cat/${path}`), "signed out", path);
   assert.equal(at("https://acces.lamevasalut.gencat.cat/v2/home"), "login");
   assert.equal(at("https://lamevasalut.gencat.cat/v2/triar-perfil"), "chooser");
   assert.equal(at("https://salut.queue-it.net/?c=salut"), "queue");
@@ -121,7 +121,7 @@ test("cleanup removes only folders this tool marked, whose process is gone", asy
 });
 
 test("the session limits are 15 and 60 minutes", () => {
-  assert.deepEqual([PRODUCTION.idleMs, PRODUCTION.totalMs, PRODUCTION.chromeArgs], [900_000, 3_600_000, []]);
+  assert.deepEqual([PRODUCTION.idleMs, PRODUCTION.totalMs, PRODUCTION.chromeArgs, PRODUCTION.emptyMs], [900_000, 3_600_000, [], { meds: 30_000, appointments: 3_000 }]);
 });
 
 test("when the tab leaves LMS the tool lets go of it, and runs nothing in a login page", async () => {

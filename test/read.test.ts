@@ -80,6 +80,10 @@ describe("reading", { concurrency: 3 }, () => {
       assert.ok(r.out.includes(words));
     }
     assert.equal(JSON.parse((await go({ ...nothing, lang: "es" }, "meds", "--json")).out).status, "empty");
+    // LMS's agenda can pause between two requests, and its medication page can say "nothing" before it asks.
+    assert.equal((await go({ ...nothing, quiet: 1000 }, "appointments")).code, 0);
+    const paused = await go({ staleEmpty: true, quiet: 900, meds: 1, asNeeded: 0 }, "meds", "--json");
+    assert.equal(JSON.parse(paused.out).items.length, 1);
     const parts = await go({ inParts: true, meds: 2, asNeeded: 0 }, "meds", "--json");
     assert.equal(JSON.parse(parts.out).items.length, 2);
     // LMS shows its empty text first and the list 1.5 seconds later.
@@ -139,6 +143,8 @@ describe("reading", { concurrency: 3 }, () => {
     assert.match(counted.out, /WARNING: .*PARTIAL[^]*La Meva Salut says: S'han trobat un total de 12 resultats/);
     const strange = JSON.parse((await go({ repeatedRow: true, oddBadge: true, meds: 1, asNeeded: 0 }, "meds", "--json")).out).items[0];
     assert.deepEqual([strange.activeIngredient, strange.availability, strange.notFound], [null, "Novetat", ["activeIngredient"]]);
+    const undated = JSON.parse((await go({ undated: true }, "appointments", "--json")).out).items;
+    assert.deepEqual([undated.length, undated[0].date, undated[0].notFound.includes("date"), undated[1].date], [2, null, true, "Dilluns 6 de maig, 2031"]);
     const untitled = JSON.parse((await go({ untitled: true, appointments: 1 }, "appointments", "--json")).out).items[0];
     assert.deepEqual([untitled.type, untitled.notFound], [null, ["type"]]);
     assert.match((await go({ missingRow: true, meds: 1, asNeeded: 0 }, "meds")).out, /Active ingredient +\(not found on the page\)/);

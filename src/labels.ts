@@ -9,6 +9,8 @@ export const LABELS = {
   consulting: ["Consultant", "Consultando a"],
   changeProfile: ["(Canviar de perfil)", "(Canvia)", "(Cambiar de perfil)", "(Cambia)"],
   logout: ["Tancar sessió", "Cerrar sesión"],
+  logoutQuestion: ["Vols sortir de La Meva Salut?", "¿Quiere salir de La Meva Salut?"],
+  logoutAccept: ["Acceptar", "Aceptar"],
   expired: [
     "Avís: la sessió ha caducat per inactivitat. Torna a identificar-te per continuar.",
     "Aviso: la sesión ha caducado por inactividad. Vuelve a identificarte para continuar.",
