@@ -1,7 +1,7 @@
 // Every failure the user can see. Messages are fixed text: they never carry page text, names or addresses.
 export const ERRORS = {
   internal: [1, "Something went wrong inside the tool. Nothing was read."],
-  usage: [2, "Unknown command. Run: salud help"],
+  usage: [2, "Unknown command, or a date that is not accepted. Run: salud help"],
   not_logged_in: [3, "No session is open. Run: salud login"],
   session_expired: [4, "La Meva Salut ended the session. The window was closed. Run: salud login"],
   person_unclear: [5, "Could not tell whose record is open. Choose a person in the La Meva Salut window, then try again."],

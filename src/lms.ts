@@ -26,7 +26,7 @@ export interface Finished { name: string | null; endDate: string | null; notFoun
 
 export interface PastVisit {
   date: string | null; time: string | null; type: string | null; modality: string | null;
-  /** Service and place, either of which can be missing. LMS puts no label on them here. */
+  /** Service and place, either of which can be missing. For a video visit, the professional instead of the service. LMS puts no label on them here. */
   lines: string[]; notFound: string[];
 }
 
@@ -189,7 +189,7 @@ export class Lms {
         // LMS may pass through its login host for a moment while it renews the session by itself.
         if (Date.now() - away > this.#options.detourMs) throw new SaludError(["login", "signed out", "logged out"].includes(place) ? "session_expired" : place === "chooser" ? "person_unclear" : "blocked");
       }
-      if (Date.now() > end) throw onTimeout(last);
+      if (Date.now() > end && away === undefined) throw onTimeout(last); // Away from LMS, the limit above decides what happened.
       await sleep(250);
     }
   }
@@ -243,6 +243,12 @@ export class Lms {
   async #check(expected: Person): Promise<void> {
     const now = await this.person();
     if (now.name !== expected.name || now.representedBy !== expected.representedBy) throw new SaludError("person_changed");
+  }
+
+  /** For an error that says something about the record: only if it is still the right one. */
+  async #refuse(expected: Person, error: SaludError): Promise<never> {
+    await this.#check(expected);
+    throw error;
   }
 
   /**
@@ -404,7 +410,7 @@ export class Lms {
       if (shown && (shown.total !== (first.page?.total ?? null) || JSON.stringify(shown.cards.slice(0, read.length)) !== JSON.stringify(read))) throw new SaludError("list_changed");
       if (!card) continue;
       const report = toReport(card, number);
-      if (!report.pdf) throw new SaludError("no_pdf");
+      if (!report.pdf) return this.#refuse(expected, new SaludError("no_pdf"));
       const file = await this.#file(index, JSON.stringify(cards));
       await this.#check(expected);
       const on = (body: string, more: object) => this.#chrome.send("Runtime.callFunctionOn", { objectId: file, functionDeclaration: `function(){${body}}`, returnByValue: true, ...more }, this.#session);
@@ -422,7 +428,7 @@ export class Lms {
       }
       return { readAt: new Date().toISOString(), person: expected, report, pdf };
     }
-    throw new SaludError("no_report", read.length);
+    return this.#refuse(expected, new SaludError("no_report", read.length));
   }
 
   /** Presses LMS's "Descarregar" and catches the file before it is saved. Returns Chrome's handle for it. */

@@ -36,18 +36,18 @@ describe("finished prescriptions and past appointments", { concurrency: 3 }, () 
       const { items, kind, limits, lmsNotices } = JSON.parse(r.out);
       assert.equal(kind, "pastAppointments");
       assert.match(lmsNotices.join(), /^Consulta la informació.*Pot ser que no es mostrin totes|^Consulta la información.*Es posible que no se muestren todas/);
-      assert.match(limits.join(), /^Some appointments may be missing without any warning/);
+      assert.match(limits.join(), /^Some appointments may be missing without any warning[^]*earlier today[^]*eConsulta[^]*video visit/);
       const visit = (i: number, more: object) => ({ date: `Dilluns ${i + 3} de març, 2030`, time: "09:30h", type: SECRET.visit, modality: "Presencial", lines: ["Servei de zimbre", SECRET.centre], notFound: [], ...more });
       assert.deepEqual(items, [
         visit(0, {}),
         visit(1, lang === "ca" ? { modality: "Telefònica", lines: ["Servei de zimbre", "La visita es farà al telèfon que el centre té registrat."] } : { modality: "Telefónica", lines: ["Servei de zimbre", "La visita se hará al teléfono que el centro tiene registrado."] }),
         visit(2, { modality: null, lines: [SECRET.centre], notFound: ["modality"] }),
-        visit(3, { type: null, modality: "videoConsulta", lines: ["Servei de zimbre"], notFound: ["type"] }),
+        visit(3, { type: null, modality: "videoConsulta", lines: [SECRET.doctor], notFound: ["type"] }),
       ]);
       assert.deepEqual(w.portal.clicks, []);
     }
     const { out } = await go({ past: 1 }, ...PAST);
-    assert.match(out, new RegExp(`\\n1 past appointment\\n\\n1\\. Dilluns 3 de març, 2030, 09:30h\\n {3}Type +${SECRET.visit}\\n {3}How +Presencial\\n {3}Service or place +Servei de zimbre\\n {24}${SECRET.centre}\\n`));
+    assert.match(out, new RegExp(`\\n1 past appointment\\n\\n1\\. Dilluns 3 de març, 2030, 09:30h\\n {3}Type +${SECRET.visit}\\n {3}How +Presencial\\n {3}Also shown +Servei de zimbre\\n {24}${SECRET.centre}\\n`));
     // The upcoming ones carry the same limit.
     assert.match((await go({ appointments: 1 }, "appointments")).out, /Note: Some appointments may be missing without any warning/);
     assert.match(JSON.parse((await go({ appointments: 0 }, "appointments", "--json")).out).limits.join(), /Some appointments may be missing/);
@@ -73,12 +73,23 @@ describe("finished prescriptions and past appointments", { concurrency: 3 }, () 
       failed(await go({ laterError: true }, ...args), 10);
       failed(await go({ error: true }, ...args), 10);
       failed(await go({ laterOdd: true }, ...args), 8);
+      failed(await go({ laterExtra: true }, ...args), 8);
+      failed(await go({ captcha: true }, ...args), 7);
       failed(await go({ laterDelay: 60_000 }, ...args), 10);
       failed(await go({ screen: "framed" }, ...args), 9);
       failed(await go({ dialog: true }, ...args), 7);
     }
     assert.deepEqual(w.portal.clicks, []);
   }));
+
+  test("an ended login is said, also while the link is looked for", async () => {
+    // Each needs a session of its own, because it ends it.
+    for (const [change, args] of [[{ laterHelp: true }, PREVIOUS], [{ laterHelp: true }, PAST], [{ pastLink: false, leaveAfter: 1_700 }, PAST]] as const)
+      await session(async (go) => {
+        failed(await go(change, ...args), 4);
+        failed(await go({}, "meds"), 3);
+      });
+  });
 
   test("a slow page is waited for, and the list before it does not matter", () => session(async (go) => {
     for (const args of [PREVIOUS, PAST]) assert.equal((await go({ laterDelay: 2_500, delay: 1_000 }, ...args)).code, 0);
@@ -147,7 +158,13 @@ describe("reports from an earlier day", { concurrency: 3 }, () => {
     }
   }));
 
-  test("failures after the change never look like a list", () => session(async (go) => {
+  test("failures after the change never look like a list", () => session(async (go, w) => {
+    // Even the number of reports belongs to one person. No list was shown before, so nothing else would notice.
+    failed(await go({ lateSwap: true, delay: 2_000 }, "reports", "99"), 6);
+    failed(await go({ lateSwap: true, delay: 2_000, bareReport: true }, "reports", "2"), 6);
+    failed(await go({ captcha: true }, ...from("2020-01-31")), 7);
+    failed(await go({ laterNotice: true }, ...from("2020-01-31")), 7);
+    assert.deepEqual(w.portal.clicks, []);
     failed(await go({ laterError: true }, ...from("2020-01-31")), 10);
     failed(await go({ laterDelay: 60_000 }, ...from("2020-01-31")), 10);
     failed(await go({ filter: true }, ...from("2020-01-31")), 8); // LMS states no period.

@@ -96,7 +96,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     // The third has no end date, the fourth no name.
     const cards = Array.from({ length: s.finished }, (_, i) => {
       const [name, end] = [i === 3 ? t("Prescripció sense nom", "Prescripción sin nombre") : nasty(i ? S.medB! : S.medA!), `${t("Finalitzat el", "Finalizado el")} ${i === 2 ? "" : `0${i + 1}/02/2030`}`];
-      return el("button", { type: "button", "aria-label": `${name}. ${end}`, onclick: () => track(`finished ${i}`) }, el("div", {}, el("div", {}, el("h3", {}, name), el("p", {}, end)), el("div", { "aria-hidden": "true" }, "›")));
+      return el("button", { type: "button", "aria-label": `${name}. ${end}`, onclick: () => track(`finished ${i}`) }, el("div", {}, el("div", {}, el("h3", {}, name), el("p", {}, end), s.laterExtra ? el("p", {}, "Suspès") : null), el("div", { "aria-hidden": "true" }, "›")));
     });
     if (s.laterOdd) cards.push(el("button", {}, el("h3", {}, "SORPRESINA"), el("p", {}, "Vigència: sempre")));
     const link = (label: string) => el("li", {}, el("a", { onclick: () => track("START REQUEST") }, label));
@@ -111,13 +111,13 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     root.replaceChildren(el("output", { "aria-live": "polite", "aria-busy": "true" }, el("span", {}, t("Carregant les dades de la cita", "Cargando los datos de la cita"))));
     await wait(s.laterDelay ?? s.delay);
     if (!current()) return;
-    // [kind, title, service, place]. LMS leaves out what it does not have, and names none of them.
+    // [kind, title, service, place]. LMS leaves out what it does not have, and names none of them. A video visit has the professional instead of the service.
     const kinds = [["Presencial", S.visit!, "Servei de zimbre", S.centre!], [t("Telefònica", "Telefónica"), S.visit!, "Servei de zimbre", t("La visita es farà al telèfon que el centre té registrat.", "La visita se hará al teléfono que el centro tiene registrado.")],
-      ["", S.visit!, "", S.centre!], ["videoConsulta", "", "Servei de zimbre", ""]];
+      ["", S.visit!, "", S.centre!], ["videoConsulta", "", S.doctor!, ""]];
     const cards = Array.from({ length: s.past }, (_, i) => {
       const [kind, title, ...lines] = kinds[i]!.map((x) => x && (x === S.visit && s.title ? s.title : nasty(x)));
       return el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => track(`past visit ${i}`) }, el("div", {}, el("div", {}, el("div", {},
-        el("h3", {}, `Dilluns ${i + 3} de març, 2030 · 09:30h`), kind ? el("div", {}, el("div", {}, el("p", {}, kind))) : null, title ? el("h3", {}, title) : null, ...lines.filter(Boolean).map((x) => el("p", {}, x!))))), el("div", { "aria-hidden": "true" }, "›")))));
+        el("h3", {}, `Dilluns ${i + 3} de març, 2030 · 09:30h`), kind ? el("div", {}, el("div", {}, el("p", {}, kind)), s.laterExtra ? el("p", {}, "Anul·lada") : null) : null, title ? el("h3", {}, title) : null, ...lines.filter(Boolean).map((x) => el("p", {}, x!))))), el("div", { "aria-hidden": "true" }, "›")))));
     });
     if (s.laterOdd) cards.push(el("button", {}, el("h3", {}, "SORPRESINA")));
     root.replaceChildren(back("/cites-agenda/agenda"), el("div", {}, el("div", {}, el("h1", {}, t("Cites anteriors", "Citas anteriores")), el("p", {}, t("Consulta la informació i els documents adjunts de les cites anteriors. Pot ser que no es mostrin totes les cites perquè alguns centres sanitaris encara s’estan incorporant a l’agenda.", "Consulta la información y los documentos adjuntos de las citas anteriores. Es posible que no se muestren todas las citas porque algunos centros sanitarios todavía se están incorporando a la agenda."))),

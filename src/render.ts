@@ -22,7 +22,7 @@ const LIMITS: Record<Screen, string[]> = {
     HOSPITAL,
   ],
   appointments: [SOURCE],
-  "past-appointments": [SOURCE],
+  "past-appointments": [SOURCE, "Not in this list: a visit from earlier today, which is still among the upcoming ones, an eConsulta, and a video visit of more than a year ago."],
   reports: ["OLDER REPORTS MAY BE MISSING. La Meva Salut lists only the period above. For older ones, ask for an earlier first day, for example: reports --from 2020-01-31"],
   notifications: ["Listing marks nothing as read, because no notification is opened. Some may have a link that the list does not show."],
 };
@@ -128,7 +128,7 @@ const finished = (m: Finished, n: number) => [`${n}. ${line(m.name ?? "(name not
 
 const when = (a: { date: string | null; time: string | null }, n: number) => `${n}. ${line(a.date ?? "(date not found on the page)")}, ${line(a.time ?? "(time not found on the page)")}`;
 
-const pastVisit = (a: PastVisit, n: number) => [when(a, n), field("Type", a.type), field("How", a.modality), ...(a.lines.length ? a.lines : [null]).map((l, i) => field(i ? "" : "Service or place", l))];
+const pastVisit = (a: PastVisit, n: number) => [when(a, n), field("Type", a.type), field("How", a.modality), ...(a.lines.length ? a.lines : [null]).map((l, i) => field(i ? "" : "Also shown", l))];
 
 const notification = (m: Notification, n: number) => [
   `${n}. ${line(m.date)}  ${line(m.title ?? "(title not found on the page)")}`,
