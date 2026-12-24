@@ -27,7 +27,9 @@ describe("opening a report", { concurrency: 3 }, () => {
       assert.deepEqual(saved(w), []);
       // The page is as it was: the list still works, and so does logout.
       assert.equal((await w.run("reports")).code, 0);
-      assert.equal((await w.run("reports", "24")).code, 20);
+      const none = await w.run("reports", "24");
+      assert.deepEqual([none.code, none.out], [20, ""]);
+      assert.match(none.err, /no report with that number\. La Meva Salut lists 23, /);
       w.portal.scenario.bareReport = true;
       assert.equal((await w.run("reports", "2")).code, 22);
       assert.equal((await w.run("reports")).code, 0);

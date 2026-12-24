@@ -343,7 +343,7 @@ export class Lms {
       }
       return { readAt: new Date().toISOString(), person: expected, report, pdf };
     }
-    throw new SaludError("no_report");
+    throw new SaludError("no_report", read.length);
   }
 
   /** Presses LMS's "Descarregar" and catches the file before it is saved. Returns Chrome's handle for it. */

@@ -18,7 +18,7 @@ export const ERRORS = {
   login_unfinished: [16, "The login does not look finished. Go to the La Meva Salut home page in the Chrome window, then try again."],
   several_tabs: [17, "More than one tab is open in the login window. Keep only the La Meva Salut tab, then try again."],
   session_closed: [18, "The Chrome window was closed or the time limit passed, so the session ended. Run: salud login"],
-  no_report: [20, "There is no report with that number. Run: salud reports"],
+  no_report: [20, "There is no report with that number. La Meva Salut lists {count}, numbered from 1. Run: salud reports"],
   no_pdf: [21, "La Meva Salut offers no document for that report, only what the list shows. An image can only be opened in the Chrome window."],
   list_changed: [22, "The list of reports is not the one you saw before, so this number may now be another report. Nothing is shown. Run: salud reports"],
   pdf_picture: [23, "This report is a picture, not text, so no values are shown. To see the original in the Chrome window, repeat the command with --window at the end."],
@@ -31,11 +31,16 @@ export type ErrorCode = keyof typeof ERRORS;
 
 export class SaludError extends Error {
   readonly code: ErrorCode;
-  constructor(code: ErrorCode) {
+  /** Takes the place of {count} in the message. */
+  readonly count: number | undefined;
+  constructor(code: ErrorCode, count?: number) {
     super(code);
     this.code = code;
+    this.count = count;
   }
 }
 
 /** Unknown failures become "internal": their own message could hold page text. */
 export const codeOf = (error: unknown): ErrorCode => (error instanceof SaludError ? error.code : "internal");
+
+export const messageOf = (error: unknown): string => ERRORS[codeOf(error)][1].replace("{count}", String(error instanceof SaludError ? error.count : ""));

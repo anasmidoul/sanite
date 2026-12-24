@@ -5,7 +5,7 @@ import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Options } from "./config.ts";
 import { type Command, isCommand, type LoginMessage, type Reply, type Status } from "./daemon.ts";
-import { codeOf, ERRORS, SaludError } from "./errors.ts";
+import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts";
 import { SCREENS } from "./labels.ts";
 import type { OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
@@ -49,9 +49,8 @@ export async function main(args: string[], options: Options): Promise<number> {
     if (!isCommand(name) || (args.at(-1) === "window") || (asJson && !isScreen(name))) throw new SaludError("usage");
     return await run(name, asJson, options);
   } catch (error) {
-    const [exit, message] = ERRORS[codeOf(error)];
-    tell(`salud: ${named(message)}`);
-    return exit;
+    tell(`salud: ${named(messageOf(error))}`);
+    return ERRORS[codeOf(error)][0];
   }
 }
 
@@ -101,7 +100,7 @@ async function ask(name: Command, options: Options): Promise<unknown> {
   }
   if (!answer) throw new SaludError("session_closed");
   const reply = JSON.parse(answer) as Reply;
-  if (!reply.ok) throw new SaludError(reply.error);
+  if (!reply.ok) throw new SaludError(reply.error, reply.count);
   return reply.data;
 }
 

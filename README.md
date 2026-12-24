@@ -197,9 +197,10 @@ The tests run the real commands and real Chrome against an invented portal with 
 - [src/daemon.ts](src/daemon.ts): the background process that owns Chrome and the private socket
 - [src/lms.ts](src/lms.ts): steps through the site; [src/agent.ts](src/agent.ts): the only code that runs inside the page
 - [src/pdf.ts](src/pdf.ts): turns a PDF into lines of text, or refuses. It uses [pdf.js](https://github.com/mozilla/pdf.js) by
-  Mozilla, the only package the tool needs to run, at one exact version, with two small changes that stop it from guessing characters
+  Mozilla, the only package the tool needs to run, at one exact version. The tool changes it in memory while loading it, so that it stops
+  where it would guess or skip something (`PATCHES`)
 - [src/labels.ts](src/labels.ts): every Catalan and Spanish text the tool looks for
 
 ## Licence
 
-[MIT](LICENSE). La Meva Salut and its texts belong to the Generalitat de Catalunya and CatSalut, which have nothing to do with this tool.
+[MIT](LICENSE). Other people's work is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). La Meva Salut and its texts belong to the Generalitat de Catalunya and CatSalut, which have nothing to do with this tool.

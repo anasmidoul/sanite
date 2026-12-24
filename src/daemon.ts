@@ -15,7 +15,7 @@ export const isCommand = (text: string): text is Command => (COMMANDS as readonl
 
 /** What "salud login" sends over its private channel to the process it started. */
 export type LoginMessage = "attach" | "confirm" | "keep";
-export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode };
+export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode; count?: number };
 
 export interface Status { state: "waiting for login" | "not confirmed" | "open"; minutesLeft: number }
 
@@ -123,7 +123,7 @@ export async function runDaemon(options: Options): Promise<void> {
         if (overLimit()) throw new SaludError("session_closed"); // After a sleep, this can come before the timer.
         result = { ok: true, data: await handle(command) };
       } catch (error) {
-        result = { ok: false, error: ending || leaving ? "session_closed" : codeOf(error) };
+        result = ending || leaving ? { ok: false, error: "session_closed" } : { ok: false, error: codeOf(error), count: error instanceof SaludError ? error.count : undefined };
       }
       owns = false;
       const send = () => new Promise<void>((resolve) => { socket.once("close", () => resolve()).end(JSON.stringify(result)); setTimeout(resolve, 1000); });
