@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import type { Options } from "./config.ts";
-import { SaludError } from "./errors.ts";
+import { type ErrorCode, SaludError } from "./errors.ts";
 
 /** A minimal Chrome DevTools Protocol client over --remote-debugging-pipe: NUL-separated JSON. */
 export class Chrome {
@@ -11,14 +11,15 @@ export class Chrome {
   #next = 1;
   #waiting = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   #buffer: Buffer[] = [];
+  #limit: number;
+  /** When each document last had no network request running. */
+  readonly idle = new Map<string, number>();
 
-  private constructor(process: ChildProcess) {
+  private constructor(process: ChildProcess, limit: number) {
     this.process = process;
+    this.#limit = limit;
     this.exited = new Promise((resolve) => process.once("exit", () => resolve()));
-    const gone = () => {
-      for (const { reject } of this.#waiting.values()) reject(new SaludError("session_closed"));
-      this.#waiting.clear();
-    };
+    const gone = () => this.#drop("session_closed");
     process.once("exit", gone);
     process.on("error", gone);
     this.#out.on("error", gone);
@@ -52,17 +53,27 @@ export class Chrome {
       ...options.chromeArgs,
       options.startUrl,
     ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
-    const chrome = new Chrome(child);
+    const chrome = new Chrome(child, options.loadMs);
     const early = await Promise.race([chrome.exited.then(() => true), new Promise<false>((r) => { setTimeout(r, 1000, false); }), new Promise<true>((r) => { child.once("error", () => r(true)); })]);
     if (early) throw new SaludError("chrome_missing");
     return chrome;
   }
 
+  #drop(code: ErrorCode) {
+    for (const { reject } of this.#waiting.values()) reject(new SaludError(code));
+    this.#waiting.clear();
+  }
+
+  /** Stops waiting for every answer still due. */
+  abort() { this.#drop("cancelled"); }
+
+  /** Chrome may never answer: a stalled server holds up "navigate", a dead page holds up "evaluate". */
   send(method: string, params: object = {}, sessionId?: string): Promise<any> {
     if (this.process.exitCode !== null || this.process.signalCode !== null) return Promise.reject(new SaludError("session_closed"));
     const id = this.#next++;
     return new Promise((resolve, reject) => {
-      this.#waiting.set(id, { resolve, reject });
+      const timer = setTimeout(() => { if (this.#waiting.delete(id)) reject(new SaludError("temporary")); }, this.#limit);
+      this.#waiting.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
       this.#out.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
     });
   }
@@ -73,7 +84,8 @@ export class Chrome {
       const message = JSON.parse(Buffer.concat([...this.#buffer, chunk.subarray(from, end)]).toString());
       this.#buffer = [];
       from = end + 1;
-      // Events are dropped unread: the tool enables none, and their addresses could hold login codes.
+      // Every other event is dropped unread: their addresses could hold login codes. This one carries no address.
+      if (message.method === "Page.lifecycleEvent" && message.params.name === "networkIdle") this.idle.set(message.params.loaderId, Date.now());
       const waiter = this.#waiting.get(message.id);
       if (!waiter) continue;
       this.#waiting.delete(message.id);

@@ -4,10 +4,13 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, sy
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { after, test } from "node:test";
+import { agent } from "../src/agent.ts";
 import { PRODUCTION } from "../src/config.ts";
 import { ERRORS, SaludError } from "../src/errors.ts";
 import { checkSocket, claim, cleanLeftovers, sessionDir, socketPath } from "../src/files.ts";
-import { isShape, placeOf } from "../src/lms.ts";
+import type { Chrome } from "../src/chrome.ts";
+import { LABELS } from "../src/labels.ts";
+import { isShape, Lms, LOGIN_PATHS, placeOf } from "../src/lms.ts";
 import { clean, human, json, outline } from "../src/render.ts";
 import { processes, until } from "./harness.ts";
 
@@ -26,8 +29,9 @@ test("only logged-in LMS pages count as LMS", () => {
   assert.equal(at("https://salut.queue-it.net/?c=salut"), "queue");
   for (const url of [
     "http://lamevasalut.gencat.cat/v2/home", "https://lamevasalut.gencat.cat.evil.example/v2/home", "https://evil.example/v2/home", "https://lamevasalut.gencat.cat:444/v2/home",
-    "https://xlamevasalut.gencat.cat/v2/home", "https://notqueue-it.net/", "https://lamevasalut.gencat.cat/v2/unauthorized", "https://lamevasalut.gencat.cat/group/cps/x", "about:blank", "chrome-error://chromewebdata/", "",
+    "https://xlamevasalut.gencat.cat/v2/home", "https://notqueue-it.net/", "https://lamevasalut.gencat.cat/v2/unauthorized", "https://lamevasalut.gencat.cat/group/cps/x", "about:blank", "chrome-error://chromewebdata/",
   ]) assert.equal(at(url), "other", url);
+  assert.equal(at(""), "moving");
 });
 
 test("terminal control characters never reach the terminal", () => {
@@ -37,7 +41,7 @@ test("terminal control characters never reach the terminal", () => {
     name: nasty, asNeeded: false, activeIngredient: nasty, doseAndFrequency: nasty, mealDoses: [{ meal: nasty, dose: nasty }], route: null, duration: null, validity: null, comments: null,
     prescriber: { name: null, specialty: null, centre: null }, lastDispensing: { product: null, date: null, place: null }, availability: null, notices: [nasty], notFound: [],
   };
-  const result = { screen: "meds" as const, readAt: new Date(0).toISOString(), person: { account: "a", name: nasty }, items: [med], allPagesRead: false, lmsNotices: [nasty] };
+  const result = { screen: "meds" as const, readAt: new Date(0).toISOString(), person: { name: nasty, representedBy: nasty }, items: [med], allPagesRead: false, lmsNotices: [nasty] };
   for (const text of [human(result), json(result)]) {
     // oxlint-disable-next-line no-control-regex
     assert.doesNotMatch(text, /[\x00-\x09\x0b-\x1f\x7f-\x9f]/);
@@ -102,7 +106,7 @@ test("cleanup removes only folders this tool marked, whose process is gone", asy
   make("new-00000000-0000-0000-0000-000000000003");
   make("photos", dead);
   make("session", { ...dead, pid: process.pid }); // The number was reused by another process.
-  spawn("/bin/sh", ["-c", "sleep 60; exit", `--user-data-dir=${base}/session/profile`]);
+  spawn("/bin/sh", ["-c", "sleep 60; exit", `--user-data-dir=${base}/session/profile`], { stdio: "ignore" });
   await until(() => processes(`--user-data-dir=${base}/session/profile`).length > 0);
   await cleanLeftovers(base);
   assert.equal(processes(`--user-data-dir=${base}/session/profile`).length, 0);
@@ -114,4 +118,36 @@ test("cleanup removes only folders this tool marked, whose process is gone", asy
   await cleanLeftovers(base);
   assert.throws(() => claim(base), fails("unsafe_session"));
   assert.ok(existsSync(`${base}/session/profile`));
+});
+
+test("the session limits are 15 and 60 minutes", () => {
+  assert.deepEqual([PRODUCTION.idleMs, PRODUCTION.totalMs, PRODUCTION.chromeArgs], [900_000, 3_600_000, []]);
+});
+
+test("when the tab leaves LMS the tool lets go of it, and runs nothing in a login page", async () => {
+  const sent: string[] = [];
+  const addresses = ["https://lamevasalut.gencat.cat/v2/home", "https://acces.lamevasalut.gencat.cat/login?code=SECRET"];
+  const tab = (url: string) => ({ targetId: "T", type: "page", url });
+  const answers: Record<string, () => unknown> = {
+    "Target.getTargets": () => ({ targetInfos: [tab(addresses[0]!)] }),
+    "Target.getTargetInfo": () => ({ targetInfo: tab(addresses.length > 1 ? addresses.shift()! : addresses[0]!) }),
+    "Target.attachToTarget": () => ({ sessionId: "S" }),
+    "Page.createIsolatedWorld": () => ({ executionContextId: 1 }),
+    "Runtime.evaluate": () => ({ result: { value: { pressed: false, loaded: true } } }),
+  };
+  const chrome = { idle: new Map(), abort() {}, send: async (method: string) => { sent.push(method); return answers[method]?.() ?? {}; } };
+  const lms = new Lms(chrome as unknown as Chrome, { ...PRODUCTION, detourMs: 600 });
+  await lms.findTab();
+  await assert.rejects(lms.person(), fails("session_expired"));
+  assert.equal(sent.filter((m) => m === "Runtime.evaluate").length, 1);
+  assert.ok(sent.indexOf("Target.detachFromTarget") > sent.indexOf("Runtime.evaluate"));
+});
+
+test("the code that runs in the page refuses every other site and every login page", () => {
+  const at = (origin: string, pathname: string) => {
+    Object.assign(globalThis, { location: { origin, pathname } });
+    return agent({ op: "person.read" }, LABELS, PRODUCTION.origin, LOGIN_PATHS.source);
+  };
+  for (const [origin, path] of [["https://acces.lamevasalut.gencat.cat", "/v2/home"], ["null", "/v2/home"], [PRODUCTION.origin, "/v2/ajuda/entrar"], [PRODUCTION.origin, "/v2/logout"], [PRODUCTION.origin, "/v2"]] as const) assert.deepEqual(at(origin, path), { gone: true });
+  assert.throws(() => at(PRODUCTION.origin, "/v2/home")); // It goes on to read the page, and there is none here.
 });

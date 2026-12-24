@@ -41,6 +41,9 @@ salud appointments   # upcoming appointments
 salud logout         # logs out, closes Chrome, deletes its data
 ```
 
+La Meva Salut must be in **Catalan or Spanish**. If it shows its cookie notice, answer it before you press Enter: Chrome
+starts empty, so the notice comes back at every login.
+
 After you press Enter, `login` shows the name of the person whose record is open and asks if it is the right one.
 If you can open several people's records, choose the person in the Chrome window first.
 
@@ -70,7 +73,7 @@ Every failure has its own message on the error output and its own exit code, and
 | 3 | No session is open |
 | 4 | La Meva Salut ended the session |
 | 5 / 6 | It is not clear whose record is open / the record changed to another person |
-| 7 | A waiting room, a check, a notice or a refusal. The tool stops and leaves it to you |
+| 7 | A waiting room, a check, a notice, a refusal or another language. The tool stops and leaves it to you |
 | 8 | The page looks different from what the tool knows |
 | 9 | Your account has the old version of that screen, which is not supported yet |
 | 10 | A temporary fault, or the page was too slow |
@@ -85,18 +88,20 @@ recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool re
 
 ### JSON
 
-`--json` prints one object: `schemaVersion`, `source`, `kind`, `readAt`, `person`, `status` (`ok` or `empty`),
-`allPagesRead`, `lmsNotices`, `limits` and `items`. A field that was not found is `null`, and its name is listed in
+`--json` prints one object: `schemaVersion`, `source`, `kind`, `readAt`, `person`, `representedBy`
+(the account holder, when the record is somebody else's), `status` (`ok` or `empty`), `allPagesRead`, `lmsNotices`,
+`limits` and `items`. A field that was not found is `null`, and its name is listed in
 that item's `notFound`. If the command fails, nothing is printed on the standard output, so check the exit code.
 
 ## Known limits
 
 - La Meva Salut may not show everything. Some centres are not connected to its agenda, and it can hide a
   source of appointments that fails to load without saying so. Medicines dispensed by a hospital are not listed.
-- La Meva Salut shows its "nothing prescribed" message for a moment while prescriptions are still loading. The
-  tool therefore waits until that message has stayed for 30 seconds before it believes it.
-- Old screens shown inside a frame, lists with several pages, and the Aranese version of the site are not read. The
-  tool says so instead of showing an incomplete list as complete.
+- La Meva Salut can show its "nothing prescribed" message while prescriptions are still loading. The tool believes it
+  only after the page has finished every request and the message has stayed for 30 seconds. If the page never
+  settles, you get a temporary fault (exit code 10), not an empty list.
+- Old screens shown inside a frame and the Aranese version of the site are not read. For a list with several pages, only
+  the first page is read, with a warning.
 - What you read is recorded by La Meva Salut as your own visit, like any other.
 
 ## Your privacy
@@ -104,7 +109,8 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
 - Chrome starts with a new, empty, temporary profile. Your everyday Chrome is not touched.
 - Until you press Enter in the terminal, the tool sends **nothing** to that Chrome window, so it cannot see your
   login. A test checks that not one byte is sent.
-- It never reads cookies, storage, tokens or browsing history. It never calls the site's private interface.
+- It never reads cookies, storage, tokens or browsing history. It never calls the site's private interface. After you
+  press Enter it asks Chrome for the address of the open tab, and keeps only one word of it, such as "login page".
 - The tool writes no health data to disk and sends nothing anywhere. It has no telemetry and no log. Chrome itself
   keeps a cache inside the temporary profile, in `~/Library/Caches/salud-cli`, which is deleted when the session
   ends. After a crash or power cut, the next `salud` command deletes it.
@@ -118,8 +124,11 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
 ## Reporting a problem
 
 `salud inspect meds` prints only tag names, roles, counts and labels from a fixed list in the tool's own code. All
-other text becomes `(text hidden)`. Counts can still show how many prescriptions or appointments you have. Read the
-report before you share it, and never share the output of `meds` or `appointments`.
+other text becomes `(text hidden)`. Counts can still show how many prescriptions or appointments you have, and
+whether the first one has notes or a last dispensing. Read the report before you share it, and never share the output of `meds` or `appointments`.
+
+If `login` cannot recognise the page at all, type `inspect` instead of only pressing Enter. The window then stays open
+for `salud inspect` alone; `meds` and `appointments` refuse to work.
 
 ## What was tested
 

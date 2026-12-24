@@ -1,7 +1,8 @@
 import type { Labels, Screen } from "./labels.ts";
 
 export type Query =
-  | { op: "person.open" | "person.read" | "person.close" | "logout" | "back" }
+  | { op: "person.open"; despiteDialog?: boolean }
+  | { op: "person.read" | "person.close" | "logout" | "back" }
   | { op: "list"; screen: Screen }
   | { op: "open"; screen: Screen; index: number; signature: string }
   | { op: "detail"; screen: Screen }
@@ -34,9 +35,9 @@ export type Shape = [number, number, number, number, number, Shape[]];
  * It reads only what is displayed. It never touches cookies, storage, history entries, the referrer or full addresses.
  * Its only clicks are the ones in "press" below.
  */
-export function agent(q: Query, L: Labels, origin: string): unknown {
-  // Must stay first: this code can only ever look at a page on the exact LMS origin.
-  if (location.origin !== origin) return { gone: true };
+export function agent(q: Query, L: Labels, origin: string, loginPaths: string): unknown {
+  // Must stay first: this code can only ever look at a page on the exact LMS origin that is not a login page.
+  if (location.origin !== origin || new RegExp(loginPaths).test(location.pathname)) return { gone: true };
 
   const norm = (s: string) => s.replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim().replace(/\s*:$/, "").toLowerCase();
   const is = (s: string | null, labels: string[]) => s !== null && labels.some((l) => norm(l) === norm(s));
@@ -55,6 +56,7 @@ export function agent(q: Query, L: Labels, origin: string): unknown {
   const main = all(document, '[role="region"],main').find((el) => is(el.getAttribute("aria-label"), L.main)) ?? null;
   const dialogs = all(document, 'dialog,[role="dialog"]');
   const menu = dialogs.find((d) => all(d, "h1,h2,h3").some((h) => is(text(h), L.profileMenu)));
+  const otherDialog = () => dialogs.some((d) => d !== menu);
   const busy = () => all(main, '[role="progressbar"],[aria-busy="true"]').length > 0;
   const alerts = () => all(main, '[role="alert"]').map(text).filter(Boolean);
   const expired = () => all(document, '[role="alert"],[role="status"],p').some((el) => is(text(el), L.expired));
@@ -65,14 +67,16 @@ export function agent(q: Query, L: Labels, origin: string): unknown {
 
   function person() {
     const header = menu?.querySelector("header");
-    if (!header) return { names: null };
+    if (!header) return { found: null };
     const words = leaves(header).map(text).filter((t) => !is(t, L.profileMenu) && !is(t, L.changeProfile));
-    if (words.some((w) => !w)) return { names: null };
+    if (words.some((w) => !w)) return { found: null };
     const at = words.findIndex((w) => is(w, L.consulting));
     // Either [account] or [account, "Consultant", person]. Anything else is unclear.
-    if (at === -1) return { names: words.length === 1 ? [words[0], words[0]] : null };
-    return { names: words.length === 3 && at === 1 ? [words[0], words[2]] : null };
+    if (at === -1) return { found: words.length === 1 ? { name: words[0], representedBy: null } : null };
+    return { found: words.length === 3 && at === 1 ? { name: words[2], representedBy: words[0] } : null };
   }
+
+  const isPager = (el: Element) => labelled(el, L.pager) || /^\d{1,3}$/.test(text(el));
 
   function cards(screen: Screen) {
     const S = L[screen];
@@ -98,7 +102,7 @@ export function agent(q: Query, L: Labels, origin: string): unknown {
         const at = lines.indexOf(name);
         filled.add(section);
         found.push({ el, card: { section, name: text(name), before: lines.slice(0, at).map(text), after: lines.slice(at + 1).map(text) } });
-      } else if (section && (el.tagName === "H3" || (/^(LI|ARTICLE|TR)$/.test(el.tagName) && !all(el, "button h3,a h3,[role=button] h3").length))) {
+      } else if (section && (el.tagName === "H3" || (button && !isPager(el)) || (/^(LI|ARTICLE|TR)$/.test(el.tagName) && !all(el, "button h3,a h3,[role=button] h3").length))) {
         odd = true; // Something is listed that is not a card we understand.
       }
     }
@@ -113,7 +117,8 @@ export function agent(q: Query, L: Labels, origin: string): unknown {
     const blocks = all(main, "h1,h2,h3,p,span,div").filter((el) => !el.closest("button,a"));
     const said = (labels: string[]) => blocks.filter((el) => is(text(el), labels));
     const shown = alerts();
-    const filters = leaves(main ?? document.createElement("div")).map(text).filter((t) => L.filter.some((f) => norm(t).startsWith(norm(f))));
+    const starting = (labels: string[]) => leaves(main ?? document.createElement("div")).map(text).filter((t) => labels.some((l) => norm(t).startsWith(norm(l))));
+    const counters = starting(L.counter);
     const error = said(S.errors).length > 0;
     return {
       onPath: onPath(S.path),
@@ -123,14 +128,15 @@ export function agent(q: Query, L: Labels, origin: string): unknown {
       framed: all(main, "iframe").length > 0,
       captcha: all(document, 'iframe[src*="captcha" i],iframe[src*="turnstile" i],iframe[src*="challenges." i]').length > 0,
       expired: expired(),
-      dialog: dialogs.some((d) => d !== menu),
+      dialog: otherDialog(),
       error,
       empty: !error && !odd && !found.length && !shown.length && said(S.empty).length > 0,
       odd,
       pager:
-        all(main, 'button,a,[role="button"],[role="link"]').some((el) => labelled(el, L.pager)) ||
+        counters.length > 0 ||
+        all(main, 'button,a,[role="button"],[role="link"]').some(isPager) ||
         all(main, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), L.pagerRegion)),
-      notices: [...new Set([...said(S.notices).map(text), ...filters, ...shown])],
+      notices: [...new Set([...said(S.notices).map(text), ...counters, ...starting(L.filter), ...shown])],
       cards: found.map((f) => f.card),
     };
   }
@@ -194,6 +200,8 @@ export function agent(q: Query, L: Labels, origin: string): unknown {
 
   switch (q.op) {
     case "person.open":
+      // A notice may be waiting for an answer that only the user can give.
+      if (otherDialog() && !q.despiteDialog) return { pressed: false, dialog: true };
       if (menu) return { pressed: true };
       return { ...press(all(document, "button,a,[role=button]").find((el) => is(el.getAttribute("aria-label"), L.profileButton))), loaded: document.readyState === "complete" };
     case "person.read":
@@ -209,7 +217,7 @@ export function agent(q: Query, L: Labels, origin: string): unknown {
       return JSON.stringify(found.map((f) => f.card)) === q.signature ? press(found[q.index]?.el) : { pressed: false };
     }
     case "inspect.open":
-      return press(cards(q.screen).found[0]?.el);
+      return press(otherDialog() ? undefined : cards(q.screen).found[0]?.el);
     case "detail":
       return detail(q.screen);
     case "expand": {

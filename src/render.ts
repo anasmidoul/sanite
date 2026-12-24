@@ -25,6 +25,7 @@ export function json(result: ReadResult): string {
     kind: screen === "meds" ? "activePrescriptions" : "upcomingAppointments",
     readAt,
     person: person.name,
+    representedBy: person.representedBy,
     status: items.length ? "ok" : "empty",
     allPagesRead,
     lmsNotices,
@@ -35,7 +36,7 @@ export function json(result: ReadResult): string {
 
 export function human(result: ReadResult): string {
   const { screen, person, items, allPagesRead, lmsNotices } = result;
-  const out: string[] = [`Person: ${line(person.name)}`, `Read:   ${new Date(result.readAt).toLocaleString("en-GB")}`, ""];
+  const out: string[] = [`Person: ${line(person.name)}${person.representedBy === null ? "" : ` (opened from the account of ${line(person.representedBy)})`}`, `Read:   ${new Date(result.readAt).toLocaleString("en-GB")}`, ""];
   const what = screen === "meds" ? "active prescriptions" : "upcoming appointments";
   if (!allPagesRead) out.push(`WARNING: ${PARTIAL}`, "");
   out.push(items.length ? `${items.length} ${items.length === 1 ? what.slice(0, -1) : what}` : `La Meva Salut shows no ${what}.`, "");
@@ -81,7 +82,7 @@ function appointment(a: Appointment, n: number): string[] {
     field(a.place ? line(a.place.label) : "Place", a.place?.value ?? null),
     field("Service", a.service),
     field("Professional", a.professional),
-    ...(a.notes === null ? [] : [field("Notes", a.notes)]),
+    field("Notes", a.notes),
     ...a.notices.map((x) => field("LMS warning", x)),
   ];
 }

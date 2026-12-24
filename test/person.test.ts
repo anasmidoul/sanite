@@ -3,13 +3,13 @@ import { describe, test } from "node:test";
 import { SECRET } from "./portal.ts";
 import { until, World } from "./harness.ts";
 
-const during = (name: string, change: object, code: number, more?: (w: World) => Promise<void>) =>
+const during = (name: string, change: object, code: number, more?: (w: World) => Promise<void>, args = ["meds"]) =>
   test(name, async () => {
     const w = await World.create();
     try {
       await w.login();
       Object.assign(w.portal.scenario, change);
-      const r = await w.run("meds");
+      const r = await w.run(...args);
       assert.equal(r.code, code, r.err + r.out);
       assert.equal(r.out, "");
       for (const secret of Object.values(SECRET)) assert.ok(!r.err.includes(secret));
@@ -23,6 +23,9 @@ describe("the wrong person and a lost session", { concurrency: 3 }, () => {
     w.portal.scenario.ward = false;
     assert.equal((await w.run("meds")).code, 0);
   });
+  during("another person's record with the same name", { ward: true, sameName: true }, 6);
+  during("LMS says the session expired, without leaving the page", { expiredBanner: true }, 4, async (w) => assert.equal((await w.run("status")).out, "No session is open.\n"));
+  during("the session expires during inspect", { expireAt: 1 }, 4, async () => {}, ["inspect", "meds"]);
   during("the person changes during a read", { swapAt: 2 }, 6);
   during("the session expires during a read", { expireAt: 2 }, 4, async (w) => {
     assert.equal((await w.run("status")).out, "No session is open.\n");

@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
-import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { SECRET } from "./portal.ts";
-import { sleep, until, World } from "./harness.ts";
-
-const fake = { chrome: [fileURLToPath(new URL("fake-chrome.mjs", import.meta.url))] };
+import { fake, sleep, until, World } from "./harness.ts";
 
 describe("login", { concurrency: 3 }, () => {
 test("zero bytes reach Chrome before Enter, whatever else is run", async () => {
@@ -26,8 +23,8 @@ test("zero bytes reach Chrome before Enter, whatever else is run", async () => {
     assert.equal(sent(), "");
     await login.type("");
     await login.sees("a page that needs you");
-    // One question: which tabs are open. Nothing is attached, because the only tab is not on LMS.
-    assert.deepEqual(sent().split("\0").filter(Boolean).map((m) => JSON.parse(m).method).filter((m) => m !== "Target.activateTarget"), ["Target.getTargets"]);
+    // Which tabs are open, and bring the window forward. Nothing is attached, because the only tab is not on LMS.
+    assert.deepEqual(sent().split("\0").filter(Boolean).map((m) => JSON.parse(m).method), ["Target.getTargets", "Target.activateTarget"]);
     login.child.kill("SIGINT");
     await until(() => !w.chromes().length);
   } finally { await w.close(); }
@@ -56,6 +53,23 @@ test("an unfinished login, extra tabs and the person chooser are refused until f
     await login.sees("More than one tab");
     assert.equal((await w.run("meds")).code, 16);
     assert.ok(!login.text.includes(SECRET.password) && !login.text.includes(SECRET.code));
+  } finally { await w.close(); }
+});
+
+test("a hostile name cannot control the terminal, and a notice stops the login", async () => {
+  const w = await World.create({ hostile: true, dialog: true });
+  try {
+    const login = await w.openLogin();
+    await w.userLogsIn();
+    await login.type("");
+    await login.sees("a page that needs you");
+    w.portal.scenario.dialog = false;
+    await sleep(600);
+    await login.type("");
+    await login.sees("right person?");
+    assert.ok(login.text.includes(`Record open: ${SECRET.person}[31m]0;pwned2J\n`));
+    // oxlint-disable-next-line no-control-regex
+    assert.doesNotMatch(login.text, /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
   } finally { await w.close(); }
 });
 

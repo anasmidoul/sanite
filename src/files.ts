@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, type Stats, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
+import { dirname } from "node:path";
 import { SaludError } from "./errors.ts";
 
 // Layout: <base>/session/{owner.json, socket, profile/, downloads/}. "session" is created by an atomic rename,
@@ -72,32 +73,35 @@ export function claim(base: string): string {
 /** Chrome processes still using a profile inside this folder. */
 function browsersOf(dir: string): number[] {
   const list = execFileSync("/bin/ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 64 << 20 });
-  return list.split("\n").filter((line) => line.includes(`--user-data-dir=${dir}/profile`)).map((line) => Number.parseInt(line, 10)).filter((pid) => pid > 0 && pid !== process.pid);
+  return list.split("\n").filter((line) => line.includes(`=${dir}/profile`)).map((line) => Number.parseInt(line, 10)).filter((pid) => pid > 0 && pid !== process.pid);
 }
 
-/** Ends any browser left on the profile, then deletes the folder and makes sure it stays deleted. */
-export async function destroy(dir: string): Promise<void> {
-  for (let i = 0; i < 50; i++) {
+/**
+ * Ends any browser left on the profile, then deletes the folder. It is first renamed, in one step, so that a new
+ * login can take the name "session" at once and this cleanup can never touch it.
+ */
+export async function destroy(dir: string, owner = readOwner(dir)): Promise<void> {
+  for (let i = 0; ; i++) {
     const pids = browsersOf(dir);
+    // Somebody else may have cleaned up meanwhile, and the name may already belong to a new session.
+    if (JSON.stringify(readOwner(dir)) !== JSON.stringify(owner)) return;
+    if (!pids.length) break;
+    if (i === 50) throw new SaludError("internal");
     for (const pid of pids) {
       try { process.kill(pid, i < 15 ? "SIGTERM" : "SIGKILL"); } catch { /* already gone */ }
     }
-    if (!pids.length) {
-      // Helpers of a closing browser can still write for a moment. The marker goes last: if this process
-      // dies halfway, the next start can still tell that the rest is ours.
-      const options = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
-      try {
-        for (const name of existsSync(dir) ? readdirSync(dir) : []) if (name !== OWNER) await rm(`${dir}/${name}`, options);
-        await rm(dir, options);
-      } catch { /* tried again below */ }
-      if (!existsSync(dir)) {
-        await new Promise((r) => { setTimeout(r, 200); });
-        if (!existsSync(dir)) return;
-      }
-    }
     await new Promise((r) => { setTimeout(r, 200); });
   }
-  throw new SaludError("internal");
+  const doomed = `${dirname(dir)}/new-${randomUUID()}`;
+  try {
+    renameSync(dir, doomed);
+    // The marker goes last: if this process dies halfway, the next start can still tell that the rest is ours.
+    const options = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
+    for (const name of readdirSync(doomed)) if (name !== OWNER) await rm(`${doomed}/${name}`, options);
+    await rm(doomed, options);
+  } catch {
+    if (existsSync(doomed) || JSON.stringify(readOwner(dir)) === JSON.stringify(owner ?? "none")) throw new SaludError("internal");
+  }
 }
 
 /** Removes what a killed session left behind. Touches only folders that this tool marked and whose process is gone. */
@@ -108,8 +112,8 @@ export async function cleanLeftovers(base: string): Promise<void> {
     const dir = `${base}/${name}`;
     checkDir(dir);
     const owner = readOwner(dir);
-    if (owner && startOf(owner.pid) !== owner.started) await destroy(dir);
+    if (owner && startOf(owner.pid) !== owner.started) await destroy(dir, owner);
     // A crash between two system calls can leave an empty draft. A recent one may be another login starting right now.
-    else if (!owner && lstatSync(dir).mtimeMs < Date.now() - 60_000) try { rmdirSync(dir); } catch { /* not empty: not provably ours, so it stays */ }
+    else if (!owner && (stat(dir)?.mtimeMs ?? Infinity) < Date.now() - 60_000) try { rmdirSync(dir); } catch { /* not empty: not provably ours, so it stays */ }
   }
 }

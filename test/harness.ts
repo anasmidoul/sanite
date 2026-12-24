@@ -6,6 +6,8 @@ import { type Options, PRODUCTION } from "../src/config.ts";
 import { type Portal, type Scenario, startPortal } from "./portal.ts";
 
 const here = (name: string) => fileURLToPath(new URL(name, import.meta.url));
+/** Options for tests that need no real page. */
+export const fake = { chrome: [here("fake-chrome.mjs")] };
 export interface Result { code: number | null; out: string; err: string }
 
 /** One invented portal, one private folder, and the real command line driving real Chrome. */
@@ -71,7 +73,7 @@ export class World {
     this.portal.scenario.loggedIn = true;
     const { loginTab, secondTab } = this.portal.scenario;
     const tabs = 1 + Number(loginTab) + Number(secondTab);
-    await until(() => this.portal.ready >= tabs);
+    await until(() => this.portal.ready >= tabs, 30_000);
     await sleep(300);
   }
 

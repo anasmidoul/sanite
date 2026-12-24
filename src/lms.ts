@@ -4,7 +4,8 @@ import type { Options } from "./config.ts";
 import { SaludError } from "./errors.ts";
 import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, LABELS, type Screen } from "./labels.ts";
 
-export interface Person { account: string; name: string }
+/** Whose record is open. "representedBy" is the account holder when it is somebody else's record, as LMS marks it. */
+export interface Person { name: string; representedBy: string | null }
 
 export interface Medication {
   name: string; asNeeded: boolean; activeIngredient: string | null; doseAndFrequency: string | null;
@@ -26,13 +27,14 @@ export interface ReadResult {
 
 export interface Outline { menu: Shape | null; list: Shape; detail: Shape | null }
 
-type Place = "lms" | "chooser" | "login" | "queue" | "other" | "closed";
+type Place = "moving" | "lms" | "chooser" | "login" | "queue" | "other" | "closed";
 
-const LOGIN_PATHS = /^\/v2(\/(ajuda\/entrar|logout|password-help|autoregistre|registra-t|acces-homologada|login)(\/.*)?)?\/?$/;
+export const LOGIN_PATHS = /^\/v2(\/(ajuda\/entrar|logout|password-help|autoregistre|registra-t|acces-homologada|login)(\/.*)?)?\/?$/;
 const REFUSED_PATHS = /^\/v2\/(unauthorized|invalid)(\/|$)/;
 
 /** Reduces an address to a word at once, so the address itself (which can hold a login code) goes no further. */
 export function placeOf(address: string, options: Pick<Options, "origin" | "loginHosts" | "queueHosts">): Place {
+  if (!address) return "moving"; // Chrome has no address for a moment while a tab changes page.
   let url: URL;
   try { url = new URL(address); } catch { return "other"; }
   if (options.queueHosts.some((h) => url.host === h || url.host.endsWith(`.${h}`))) return "queue";
@@ -53,7 +55,9 @@ export class Lms {
   #tab: string | undefined;
   #session: string | undefined;
   #world: number | undefined;
-  /** Set to stop the running command at its next step. */
+  /** The page last opened by this tool, and when it was first seen showing its title or its loading sign. */
+  #document = "";
+  #opened: number | undefined;
   cancelled = false;
 
   constructor(chrome: Chrome, options: Options) {
@@ -61,10 +65,20 @@ export class Lms {
     this.#options = options;
   }
 
+  /** Stops the running command. */
+  cancel(): void {
+    this.cancelled = true;
+    this.#chrome.abort();
+  }
+
   /** First contact with the browser, only after the user pressed Enter. */
   async findTab(): Promise<void> {
-    const { targetInfos } = await this.#chrome.send("Target.getTargets");
-    const tabs = (targetInfos as { targetId: string; type: string; url: string }[]).filter((t) => t.type === "page").map((t) => ({ id: t.targetId, place: placeOf(t.url, this.#options) }));
+    let tabs: { id: string; place: Place }[] = [];
+    for (let i = 0; i === 0 || (i < 20 && tabs.some((t) => t.place === "moving")); i++) {
+      if (i) await sleep(100);
+      const { targetInfos } = await this.#chrome.send("Target.getTargets");
+      tabs = (targetInfos as { targetId: string; type: string; url: string }[]).filter((t) => t.type === "page").map((t) => ({ id: t.targetId, place: placeOf(t.url, this.#options) }));
+    }
     if (!tabs.length) throw new SaludError("session_closed");
     if (tabs.length > 1) throw new SaludError("several_tabs");
     const { id, place } = tabs[0]!;
@@ -101,7 +115,7 @@ export class Lms {
     try {
       this.#session ??= (await this.#chrome.send("Target.attachToTarget", { targetId: this.#tab, flatten: true })).sessionId as string;
       this.#world ??= (await this.#chrome.send("Page.createIsolatedWorld", { frameId: this.#tab, worldName: "salud" }, this.#session)).executionContextId as number;
-      const expression = `(${agent.toString()})(${JSON.stringify(query)},${JSON.stringify(LABELS)},${JSON.stringify(this.#options.origin)})`;
+      const expression = `(${agent.toString()})(${JSON.stringify(query)},${JSON.stringify(LABELS)},${JSON.stringify(this.#options.origin)},${JSON.stringify(LOGIN_PATHS.source)})`;
       const answer = await this.#chrome.send("Runtime.evaluate", { expression, contextId: this.#world, returnByValue: true }, this.#session);
       const value = answer.result?.value;
       if (!answer.exceptionDetails && value && !value.gone) return value as T;
@@ -109,6 +123,15 @@ export class Lms {
       if (!(error instanceof ProtocolError)) throw error;
     }
     this.#world = undefined;
+    return undefined;
+  }
+
+  /** Runs one query a single time, for presses that must not be repeated blindly. */
+  async #once<T>(query: Query): Promise<T | undefined> {
+    let place = await this.#place();
+    for (let i = 0; i < 20 && place === "moving"; i++) { await sleep(100); place = await this.#place(); }
+    if (place === "lms") return this.#ask<T>(query);
+    await this.release();
     return undefined;
   }
 
@@ -128,7 +151,7 @@ export class Lms {
           last = state;
           if (done(state)) return state;
         }
-      } else {
+      } else if (place !== "moving") {
         await this.release();
         away ??= Date.now();
         if (place === "queue") throw new SaludError("blocked");
@@ -142,12 +165,29 @@ export class Lms {
 
   async #goTo(path: string): Promise<void> {
     await this.#until({ op: "person.read" }, () => true, () => new SaludError("temporary"));
-    const { errorText } = await this.#chrome.send("Page.navigate", { url: `${this.#options.origin}/v2${path}` }, this.#session).catch((error: unknown) => {
-      if (error instanceof ProtocolError) throw new SaludError("temporary");
-      throw error;
-    });
+    try {
+      // Only to learn when the page has stopped loading. Ends when the tab is released.
+      await this.#chrome.send("Page.enable", {}, this.#session);
+      await this.#chrome.send("Page.setLifecycleEventsEnabled", { enabled: true }, this.#session);
+      this.#chrome.idle.clear();
+      const { errorText, loaderId } = await this.#chrome.send("Page.navigate", { url: `${this.#options.origin}/v2${path}` }, this.#session);
+      if (errorText) throw new SaludError("temporary");
+      this.#document = loaderId;
+    } catch (error) {
+      throw error instanceof ProtocolError ? new SaludError("temporary") : error;
+    }
     this.#world = undefined;
-    if (errorText) throw new SaludError("temporary");
+    this.#opened = undefined;
+  }
+
+  /** Notes the moment the page appears. If it does not, the steps that follow say why. */
+  async #watch(screen: Screen): Promise<void> {
+    await this.#until<ListState>({ op: "list", screen }, (s) => this.#appeared(s), () => new SaludError("temporary"), this.#options.detourMs).catch(() => {});
+  }
+
+  #appeared(s: ListState): boolean {
+    if (s.onPath && (s.titled || s.busy)) this.#opened ??= Date.now();
+    return this.#opened !== undefined;
   }
 
   async #press(query: Query, failure: "person_unclear" | "page_changed" | "temporary"): Promise<void> {
@@ -157,15 +197,20 @@ export class Lms {
   /** Whose record is open, as LMS's own profile menu says. */
   async person(): Promise<Person> {
     // A finished page without LMS's profile button is not a normal LMS page: a refusal, a notice or something new.
-    await this.#until<{ pressed: boolean; loaded: boolean }>({ op: "person.open" }, (r) => r.pressed, (last) => new SaludError(last?.loaded ? "blocked" : "temporary"));
-    const { names } = await this.#until<{ names: [string, string] | null }>({ op: "person.read" }, (r) => r.names !== null, () => new SaludError("person_unclear"), 10_000);
+    let notice: number | undefined;
+    await this.#until<{ pressed: boolean; loaded?: boolean; dialog?: boolean }>({ op: "person.open" }, (r) => {
+      notice = r.dialog ? (notice ?? Date.now()) : undefined;
+      if (notice && Date.now() - notice > 1500) throw new SaludError("blocked");
+      return r.pressed;
+    }, (last) => new SaludError(last?.loaded || last?.dialog ? "blocked" : "temporary"));
+    const { found } = await this.#until<{ found: Person | null }>({ op: "person.read" }, (r) => r.found !== null, () => new SaludError("person_unclear"), 10_000);
     await this.#press({ op: "person.close" }, "person_unclear");
-    return { account: names![0], name: names![1] };
+    return found!;
   }
 
   async #check(expected: Person): Promise<void> {
     const now = await this.person();
-    if (now.account !== expected.account || now.name !== expected.name) throw new SaludError("person_changed");
+    if (now.name !== expected.name || now.representedBy !== expected.representedBy) throw new SaludError("person_changed");
   }
 
   /** Waits until the list has settled into cards or LMS's own empty message. Everything else is an error. */
@@ -178,12 +223,17 @@ export class Lms {
       if (s.captcha) throw new SaludError("blocked");
       const now = JSON.stringify(s);
       if (now !== held) { held = now; since = Date.now(); }
+      this.#appeared(s);
+      // LMS's medication page says "nothing prescribed" while the list is still on its way. Believe it only
+      // if every request finished after the page opened. Time alone would turn a slow list into an empty one.
+      if (s.empty && screen === "meds" && !((this.#chrome.idle.get(this.#document) ?? 0) > (this.#opened ?? Infinity))) return false;
       if (!s.onPath || s.busy || !(s.error || s.odd || s.empty || s.cards.length || s.framed)) return false;
       return Date.now() - since >= needed(s);
     }, (last) => {
-      if (!last || last.busy) return new SaludError("temporary");
+      if (!last || last.busy || last.empty) return new SaludError("temporary");
       return new SaludError(!last.header || last.dialog ? "blocked" : "page_changed");
     }, this.#options.loadMs + this.#options.emptyMs[screen]);
+    if (state.dialog) throw new SaludError("blocked");
     if (state.error) throw new SaludError("temporary");
     if (state.framed) throw new SaludError(state.cards.length || state.empty ? "page_changed" : "old_screen");
     if (state.odd || !state.titled) throw new SaludError("page_changed");
@@ -192,6 +242,7 @@ export class Lms {
 
   async read(screen: Screen, expected: Person): Promise<ReadResult> {
     await this.#goTo(LABELS[screen].path);
+    await this.#watch(screen);
     await this.#check(expected);
     const list = await this.#list(screen);
     const signature = JSON.stringify(list.cards);
@@ -199,7 +250,7 @@ export class Lms {
     for (const [index, card] of list.cards.entries()) {
       await this.#press({ op: "open", screen, index, signature }, "page_changed");
       items.push(screen === "meds" ? await this.#medication(card) : await this.#appointment(card));
-      await this.#ask({ op: "back" });
+      await this.#once({ op: "back" });
       if (JSON.stringify((await this.#list(screen)).cards) !== signature) throw new SaludError("temporary");
     }
     await this.#check(expected);
@@ -219,7 +270,7 @@ export class Lms {
     // Opening a block is the only thing pressed on this page.
     let state = await this.#detail("meds", has);
     for (let i = 0; Object.values(state.blocks).some((b) => !b.open) && i < 12; i++) {
-      await this.#ask({ op: "expand" });
+      await this.#once({ op: "expand" });
       await sleep(150);
       state = await this.#detail("meds", has);
     }
@@ -230,7 +281,7 @@ export class Lms {
     const notFound: string[] = [];
     const get = (field: string, block: string, labels: string[]) => pick(state.blocks[block]?.rows ?? [], labels, field, notFound);
     const R = LABELS.medRows;
-    const [availability] = card.before;
+    const availability = card.before.find((line) => LABELS.meds.availability.some((l) => line.toLowerCase().startsWith(l.toLowerCase())));
     if (!availability) notFound.push("availability");
     return {
       name: card.name,
@@ -271,9 +322,10 @@ export class Lms {
     if (!place) notFound.push("place");
     const modality = state.modality.join(" ") || null;
     if (!modality) notFound.push("modality");
-    if (!state.title) notFound.push("type");
+    const type = LABELS.appointmentUntitled.some((l) => sameLabel(l, state.title)) ? null : state.title || null;
+    if (!type) notFound.push("type");
     return {
-      date, time, type: state.title || null, modality,
+      date, time, type, modality,
       centre: get("centre", LABELS.appointmentCentre, state.contact),
       place: place ? { label: place[0], value: place[1] } : null,
       service: get("service", R.service),
@@ -287,25 +339,23 @@ export class Lms {
   /** Structure only. See "shape" in agent.ts: nothing but list positions ever leaves the page. */
   async inspect(screen: Screen): Promise<Outline> {
     const shape = async (menuOnly = false) => {
-      const value = await this.#ask<unknown>({ op: "inspect", menuOnly, labels: INSPECT_LABELS, tags: INSPECT_TAGS, roles: INSPECT_ROLES });
-      if (!isShape(value)) throw new SaludError("temporary");
-      return value;
+      return (await this.#until<unknown>({ op: "inspect", menuOnly, labels: INSPECT_LABELS, tags: INSPECT_TAGS, roles: INSPECT_ROLES }, isShape, () => new SaludError("temporary"))) as Shape;
     };
     await this.#goTo(LABELS[screen].path);
     const settled = () => this.#settle(screen);
     await settled();
     let menu: Shape | null = null;
-    if ((await this.#ask<{ pressed: boolean }>({ op: "person.open" }))?.pressed) {
+    if ((await this.#once<{ pressed: boolean }>({ op: "person.open" }))?.pressed) {
       await sleep(500);
       menu = await shape(true);
-      await this.#ask({ op: "person.close" });
+      await this.#once({ op: "person.close" });
       await sleep(500);
     }
     const list = await shape();
-    const opened = await this.#ask<{ pressed: boolean }>({ op: "inspect.open", screen });
+    const opened = await this.#once<{ pressed: boolean }>({ op: "inspect.open", screen });
     if (!opened?.pressed) return { menu, list, detail: null };
     await settled();
-    if (screen === "meds") for (let i = 0; i < 4; i++) { await this.#ask({ op: "expand" }); await sleep(300); }
+    if (screen === "meds") for (let i = 0; i < 4; i++) { await this.#once({ op: "expand" }); await sleep(300); }
     return { menu, list, detail: await shape() };
   }
 
@@ -314,6 +364,8 @@ export class Lms {
     let held = "";
     let since = Date.now();
     await this.#until<ListState>({ op: "list", screen }, (s) => {
+      if (s.expired) throw new SaludError("session_expired");
+      if (s.captcha) throw new SaludError("blocked");
       const now = JSON.stringify(s);
       if (now !== held) { held = now; since = Date.now(); }
       return s.header && !s.busy && Date.now() - since > this.#options.settleMs;
@@ -323,7 +375,7 @@ export class Lms {
   /** Presses LMS's own logout. Returns whether LMS then left the logged-in pages. */
   async logOut(): Promise<boolean> {
     try {
-      await this.#press({ op: "person.open" }, "person_unclear");
+      await this.#press({ op: "person.open", despiteDialog: true }, "person_unclear");
       await this.#press({ op: "logout" }, "page_changed");
       await this.release();
       for (const end = Date.now() + this.#options.detourMs; Date.now() < end; ) {

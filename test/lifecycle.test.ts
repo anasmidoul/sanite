@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { SECRET } from "./portal.ts";
-import { processes, sleep, until, World } from "./harness.ts";
+import { fake, processes, sleep, until, World } from "./harness.ts";
 
 const secrets = Object.values(SECRET);
 const left = (w: World) => (existsSync(w.base) ? readdirSync(w.base) : []);
@@ -121,12 +121,66 @@ describe("lifecycle", { concurrency: 3 }, () => {
     await gone(w);
   });
 
+  inWorld("a page that never answers ends as a temporary fault, and logout still works", async (w) => {
+    await w.login();
+    w.portal.scenario.stalled = true;
+    const r = await w.run("meds");
+    assert.equal(r.code, 10, r.err);
+    assert.equal(r.out, "");
+    const reading = w.run("appointments");
+    await sleep(1500);
+    assert.equal((await w.run("logout")).code, 0);
+    assert.equal((await reading).out, "");
+    await gone(w);
+  });
+
+  inWorld("a dead page cannot keep the session open", async (w) => {
+    await w.login();
+    for (const pid of w.chromes()) if (processes("--type=renderer").includes(pid)) process.kill(pid, "SIGSTOP");
+    const r = await w.run("logout");
+    assert.match(r.out, /could not be confirmed[^]*Chrome is closed/);
+    await gone(w);
+  });
+
+  inWorld("a new login right after leaving the last one works, and no cleanup touches it", async (w) => {
+    for (const pause of [0, 60, 120]) {
+      const first = await w.openLogin();
+      first.child.kill("SIGINT");
+      await sleep(pause);
+      await w.openLogin().then((l) => l.child.kill("SIGKILL"));
+    }
+    await gone(w);
+    const login = await w.openLogin();
+    process.kill(w.owner().pid, "SIGKILL");
+    await login.done;
+    const [, , next] = await Promise.all([w.run("status"), w.run("status"), sleep(40).then(() => w.openLogin()), w.run("status")]);
+    await sleep(1500);
+    assert.match((await w.run("status")).out, /waiting for you to finish/);
+    next.child.kill("SIGINT");
+    await gone(w);
+  }, fake);
+
+  inWorld("logout never says there is no session while one is closing", async (w) => {
+    await w.login();
+    const results = await Promise.all([w.run("logout"), w.run("logout"), sleep(300).then(() => w.run("status"))].map((p) => p.then((r) => ({ ...r, left: left(w).includes("session") }))));
+    for (const r of results) assert.ok(!r.left, r.out + r.err);
+    await gone(w);
+  });
+
+  inWorld("a socket open to others is refused", async (w) => {
+    const login = await w.openLogin();
+    chmodSync(`${w.base}/session/socket`, 0o666);
+    assert.equal((await w.run("status")).code, 12);
+    login.child.kill("SIGINT");
+    await gone(w);
+  }, fake);
+
   inWorld("an unused session closes by itself", async (w) => { await w.login(); await gone(w); }, { idleMs: 5_000 });
   inWorld("a session closes at its total limit even if used", async (w) => {
     await w.login();
     for (const end = Date.now() + 9_000; Date.now() < end && left(w).length; await sleep(300)) await w.run("status");
     await gone(w);
-  }, { totalMs: 7_000, idleMs: 4_000_000 / 1000 * 2 });
+  }, { totalMs: 7_000, idleMs: 60_000 });
 
   inWorld("without Chrome, login says so and leaves nothing", async (w) => {
     assert.equal((await w.finish(w.spawn("login"))).code, 14);

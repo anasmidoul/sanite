@@ -32,7 +32,7 @@ describe("reading", { concurrency: 3 }, () => {
       assert.equal(r.code, 0, r.err);
       const { items, ...rest } = JSON.parse(r.out);
       assert.deepEqual({ ...rest, readAt: "" }, {
-        schemaVersion: 1, source: "La Meva Salut", kind: "activePrescriptions", readAt: "", person: SECRET.person, status: "ok", allPagesRead: true, lmsNotices: [],
+        schemaVersion: 1, source: "La Meva Salut", kind: "activePrescriptions", readAt: "", person: SECRET.person, representedBy: null, status: "ok", allPagesRead: true, lmsNotices: [],
         limits: ["Medicines dispensed by a hospital are not shown in La Meva Salut."],
       });
       assert.deepEqual(items[0], {
@@ -76,6 +76,10 @@ describe("reading", { concurrency: 3 }, () => {
     // LMS shows its empty text first and the list 1.5 seconds later.
     const late = await go({ staleEmpty: true, delay: 1500, meds: 1, asNeeded: 0 }, "meds", "--json");
     assert.equal(JSON.parse(late.out).items.length, 1);
+    // The same, for longer than the tool holds on to an empty message. Time alone must never decide.
+    const later = await go({ staleEmpty: true, delay: 4500, meds: 1, asNeeded: 0 }, "meds", "--json");
+    assert.equal(JSON.parse(later.out).items.length, 1);
+    failed(await go({ staleEmpty: true, delay: 4500, error: true }, "meds"), 10);
     failed(await go({ ...nothing, emptyText: "No hi ha res." }, "meds"), 8);
   }));
 
@@ -88,12 +92,21 @@ describe("reading", { concurrency: 3 }, () => {
     failed(await go({ screen: "framed" }, "appointments"), 9);
   }));
 
-  test("changed pages and pages that need the user stop the read", () => session(async (go) => {
+  test("changed pages and pages that need the user stop the read", () => session(async (go, w) => {
     failed(await go({ brokenTitle: true }, "meds"), 8);
     failed(await go({ captcha: true }, "meds"), 7);
     failed(await go({ screen: "unknown" }, "meds"), 8);
-    failed(await go({ screen: "unknown", dialog: true }, "meds"), 7);
+    failed(await go({ captcha: true }, "inspect", "meds"), 7);
+    failed(await go({ dialog: true }, "meds"), 7);
+    assert.deepEqual(w.portal.clicks, []);
     assert.equal((await go({}, "appointments")).code, 0);
+  }));
+
+  test("an item that does not match its card, or a list that changes, is never shown", () => session(async (go) => {
+    failed(await go({ wrongDetail: true }, "meds"), 8);
+    failed(await go({ wrongDetail: true }, "appointments"), 8);
+    failed(await go({ listChangesAt: 1 }, "meds"), 10);
+    failed(await go({ oddCard: true }, "meds"), 8);
   }));
 
   test("a slow page is waited for, and a page that never answers is a temporary fault", () => session(async (go) => {
@@ -112,27 +125,33 @@ describe("reading", { concurrency: 3 }, () => {
     assert.deepEqual([med.activeIngredient, med.notFound], [null, ["activeIngredient"]]);
     const visit = JSON.parse((await go({ missingRow: true, appointments: 1 }, "appointments", "--json")).out).items[0];
     assert.deepEqual([visit.professional, visit.notFound], [null, ["professional"]]);
+    const counted = await go({ counter: true, meds: 1, asNeeded: 0 }, "meds");
+    assert.match(counted.out, /WARNING: .*PARTIAL[^]*La Meva Salut says: S'han trobat un total de 12 resultats/);
+    const strange = JSON.parse((await go({ repeatedRow: true, oddBadge: true, meds: 1, asNeeded: 0 }, "meds", "--json")).out).items[0];
+    assert.deepEqual([strange.activeIngredient, strange.availability, strange.notFound], [null, null, ["availability", "activeIngredient"]]);
+    const untitled = JSON.parse((await go({ untitled: true, appointments: 1 }, "appointments", "--json")).out).items[0];
+    assert.deepEqual([untitled.type, untitled.notFound], [null, ["type"]]);
     assert.match((await go({ missingRow: true, meds: 1, asNeeded: 0 }, "meds")).out, /Active ingredient +\(not found on the page\)/);
   }));
 
   test("hostile page text cannot control the terminal", () => session(async (go) => {
-    for (const args of [["meds"], ["meds", "--json"]]) {
+    for (const args of [["meds"], ["meds", "--json"], ["appointments"]]) {
       const r = await go({ hostile: true }, ...args);
       assert.equal(r.code, 0, r.err);
-      assert.ok(r.out.includes(SECRET.medA));
+      assert.ok(r.out.includes(args[0] === "meds" ? SECRET.medA : SECRET.visit));
       // oxlint-disable-next-line no-control-regex
       assert.doesNotMatch(r.out, /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
     }
-  }));
+  }, { hostile: true }));
 
   test("inspect shows structure and none of the invented values", () => session(async (go) => {
-    for (const change of [{}, { screen: "framed" as const }, { screen: "unknown" as const }, { lang: "es" as const, hostile: true, ward: true }])
+    for (const change of [{}, { screen: "framed" as const }, { screen: "unknown" as const }, { lang: "es" as const, ward: true }])
       for (const screen of ["meds", "appointments"]) {
         const r = await go({ ...change, extraSecrets: true }, "inspect", screen);
         assert.equal(r.code, 0, r.err);
         for (const [key, secret] of Object.entries(SECRET))
           for (const word of [secret, ...secret.split(/[\s.-]+/).filter((x) => x.length > 4 && !["Prendre", "Portar", "Consulta", "Farmàcia"].includes(x))]) assert.ok(!r.out.toLowerCase().includes(word.toLowerCase()), `${key}: ${word}`);
-        assert.doesNotMatch(r.out, /https?:|127\.0|Presencial|Telef[òo]nica\b|dispon|\d{2}\/\d{2}|Agenda.*\d{4}/i);
+        assert.doesNotMatch(r.out, /https?:|127\.0|Presencial|Telef[òo]nica\b|dispon|"Lloc"|\d{2}\/\d{2}|Agenda.*\d{4}/i);
         assert.match(r.out, /== Profile menu\ndialog/);
         if ("screen" in change && change.screen === "framed") assert.match(r.out, /iframe .*\[frame, same site\]\n\s+body\n\s+h1 \(text hidden\)/);
         if (!("screen" in change)) assert.match(r.out, /== First item, opened/);

@@ -1,4 +1,4 @@
-import { chmodSync } from "node:fs";
+import { chmodSync, existsSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { Chrome } from "./chrome.ts";
 import type { Options } from "./config.ts";
@@ -34,7 +34,7 @@ export async function runDaemon(options: Options): Promise<void> {
   const end = (last?: (clean: boolean) => Promise<void>) =>
     (ending ??= (async () => {
       server?.close();
-      if (lms) lms.cancelled = true;
+      lms?.cancel();
       await chrome?.close().catch(() => {});
       const clean = !dir || (await destroy(dir).then(() => true, () => false));
       await last?.(clean);
@@ -44,6 +44,9 @@ export async function runDaemon(options: Options): Promise<void> {
   // Nothing is logged: an unexpected message could quote the page.
   process.on("uncaughtException", () => void end());
   process.on("unhandledRejection", () => void end());
+
+  // Wall-clock time, so that time asleep counts too.
+  const overLimit = () => Date.now() - started > options.totalMs || (!running && Date.now() - lastUse > options.idleMs);
 
   const reply = (message: Reply) => { if (process.connected) process.send!(message, () => {}); };
 
@@ -73,10 +76,13 @@ export async function runDaemon(options: Options): Promise<void> {
     }
     if (command === "logout") {
       while (running) {
-        if (lms) lms.cancelled = true;
+        lms?.cancel();
         await new Promise((r) => { setTimeout(r, 50); });
       }
-      return { lmsLogout: state === "waiting for login" ? null : await exclusive((l) => l.logOut()) };
+      if (state === "waiting for login") return { lmsLogout: null };
+      // Whatever state the page is in, logout must reach the end, where Chrome is closed.
+      const tooLong = new Promise<false>((r) => { setTimeout(r, Math.min(options.loadMs, 20_000), false); });
+      return { lmsLogout: await Promise.race([exclusive((l) => l.logOut()), tooLong]) };
     }
     if (state === "waiting for login") throw new SaludError("login_unfinished");
     if (command === "inspect meds" || command === "inspect appointments") return exclusive((l) => l.inspect(command === "inspect meds" ? "meds" : "appointments"));
@@ -90,7 +96,7 @@ export async function runDaemon(options: Options): Promise<void> {
     let owns = false;
     socket.setEncoding("utf8");
     socket.on("error", () => {});
-    socket.on("close", () => { if (owns && lms) lms.cancelled = true; });
+    socket.on("close", () => { if (owns) lms?.cancel(); });
     socket.on("data", async (chunk: string) => {
       input += chunk;
       if (input.length > 64) return socket.destroy();
@@ -101,6 +107,7 @@ export async function runDaemon(options: Options): Promise<void> {
       owns = !running && command !== "status" && command !== "logout";
       let result: Reply;
       try {
+        if (overLimit()) throw new SaludError("session_closed"); // After a sleep, this can come before the timer.
         result = { ok: true, data: await handle(command) };
       } catch (error) {
         result = { ok: false, error: codeOf(error) };
@@ -117,8 +124,16 @@ export async function runDaemon(options: Options): Promise<void> {
   }
 
   try {
-    await cleanLeftovers(options.base);
-    dir = claim(options.base);
+    while (!dir) {
+      await cleanLeftovers(options.base);
+      try {
+        dir = claim(options.base);
+      } catch (error) {
+        // A session without a socket is starting or closing. Give a closing one time to finish.
+        if (codeOf(error) !== "already_open" || existsSync(socketPath(options.base)) || Date.now() - started > 12_000) throw error;
+        await new Promise((r) => { setTimeout(r, 200); });
+      }
+    }
     chrome = await Chrome.launch(options, dir);
     lms = new Lms(chrome, options);
     void chrome.exited.then(() => end());
@@ -130,11 +145,7 @@ export async function runDaemon(options: Options): Promise<void> {
     return end();
   }
 
-  // Wall-clock time, so that time asleep counts too.
-  setInterval(() => {
-    const now = Date.now();
-    if (now - started > options.totalMs || (!running && now - lastUse > options.idleMs)) void end();
-  }, Math.min(5000, options.idleMs / 4));
+  setInterval(() => { if (overLimit()) void end(); }, Math.min(5000, options.idleMs / 4));
 
   // Until the login is settled, this process lives only as long as the terminal command that started it.
   let settled = false;

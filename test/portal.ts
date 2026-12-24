@@ -18,7 +18,20 @@ export interface Scenario {
   screen: "new" | "framed" | "unknown" | "refused";
   delay: number; staleEmpty: boolean; error: boolean; detailError: boolean;
   pager: boolean; filter: boolean; missingRow: boolean; unknownSection: boolean; brokenTitle: boolean; emptyText: string | null;
-  hostile: boolean; captcha: boolean; dialog: boolean; extraSecrets: boolean;
+  hostile: boolean; captcha: boolean;
+  /** The server accepts the page request and never answers. */
+  stalled: boolean;
+  /** LMS's own "session expired" text, without leaving the page. */
+  expiredBanner: boolean;
+  /** The detail page belongs to another item. */
+  wrongDetail: boolean;
+  /** The represented person has the same name as the account holder. */
+  sameName: boolean;
+  /** One card in another shape; a result counter instead of a pager; a label shown twice; an unknown badge; a visit without a title. */
+  oddCard: boolean; counter: boolean; repeatedRow: boolean; oddBadge: boolean; untitled: boolean;
+  /** The list changes when the detail page with this number opens. */
+  listChangesAt: number | null;
+  dialog: boolean; extraSecrets: boolean;
   /** Changes the person when the detail page with this number opens. */
   swapAt: number | null; expireAt: number | null; queueAt: number | null;
   loginTab: boolean; secondTab: boolean; logoutBroken: boolean;
@@ -26,7 +39,7 @@ export interface Scenario {
 
 export const NORMAL: Scenario = {
   loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
-  detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false,
+  detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
   dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false,
 };
 
@@ -38,11 +51,13 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
     const url = new URL(request.url!, "http://x");
     const send = (type: string, body: string, status = 200) => response.writeHead(status, { "content-type": `${type}; charset=utf-8`, "cache-control": "no-store" }).end(body);
     if (url.pathname === "/scenario") return send("application/json", JSON.stringify(portal.scenario));
+    if (url.pathname === "/data") return void setTimeout(() => send("text/plain", ""), Number(url.searchParams.get("ms")));
     if (url.pathname === "/ready") { portal.ready++; return send("text/plain", ""); }
     if (url.pathname === "/click") { portal.clicks.push(url.searchParams.get("name")!); return send("text/plain", ""); }
     portal.hits.push(`${request.headers.host}${url.pathname}`);
     if (request.headers.host!.startsWith("queue.")) return send("text/html", "<h1>Sala d'espera</h1>");
     if (request.headers.host!.startsWith("localhost")) return send("text/html", login(portal.port));
+    if (portal.scenario.stalled && /medicacio|agenda/.test(url.pathname)) return;
     if (url.pathname.startsWith("/group/cps/")) return send("text/html", `<h1>${SECRET.heading}</h1><table><tr><td>${SECRET.medA}</td></tr></table>`);
     if (portal.scenario.screen === "refused" && portal.scenario.loggedIn && /medicacio|agenda/.test(url.pathname)) return send("text/html", "<h1>403 Forbidden</h1>", 403);
     send("text/html", `<!doctype html><meta charset="utf-8"><title>${SECRET.person}</title><body><script>var SECRET=${JSON.stringify(SECRET)},PORT=${portal.port};(${app.toString()})()</script>`);
@@ -63,7 +78,9 @@ const login = (port: number) => `<!doctype html><title>login</title><h1>Entrar</
 function app(this: void) {
   const { SECRET: S, PORT } = globalThis as unknown as { SECRET: Record<string, string>; PORT: number };
   let s: any;
-  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  // A real request, so that Chrome knows the page is still loading.
+  const wait = (ms: number) => fetch(`/data?ms=${ms}`);
+  const nasty = (name: string) => (s.hostile ? `${name}\u001b[31m\u001b]0;pwned\u0007\u009b2J\u202e` : name);
   const load = async () => { s = await (await fetch("/scenario")).json(); };
   const el = (tag: string, props: Record<string, any> = {}, ...kids: (Node | string | null)[]) => {
     const node = document.createElement(tag);
@@ -78,8 +95,9 @@ function app(this: void) {
   addEventListener("popstate", () => void render());
   let run = 0;
   let details = 0;
+  let cached = false;
 
-  const person = () => (sessionStorage.ward ? S.child! : S.person!);
+  const person = () => nasty(sessionStorage.ward && !s.sameName ? S.child! : S.person!);
   function menu() {
     if (document.querySelector("dialog.menu")) return document.querySelector("dialog.menu")!.remove();
     const ward = sessionStorage.ward;
@@ -87,8 +105,8 @@ function app(this: void) {
       el("span", { class: "sr" }, t("Menú de perfil. Prem la tecla Tab per navegar.", "Menú de perfil. Pulsa Tab.")),
       el("button", { "aria-label": t("Tancar menú d'usuari", "Cerrar menú de usuario"), onclick: () => dialog.remove() }, "×"),
       el("div", {},
-        el("header", {}, el("h2", {}, t("Menú d'usuari", "Menú de usuario")), el("div", {}, el("span", {}, S.person!)),
-          ward ? el("div", {}, el("div", {}, el("div", {}, t("Consultant", "Consultando a")), el("div", {}, S.child!)), el("button", { "aria-label": t("(Canviar de perfil)", "(Cambiar de perfil)") }, t("(Canviar de perfil)", "(Cambiar de perfil)"))) : null),
+        el("header", {}, el("h2", {}, t("Menú d'usuari", "Menú de usuario")), el("div", {}, el("span", {}, nasty(S.person!))),
+          ward ? el("div", {}, el("div", {}, el("div", {}, t("Consultant", "Consultando a")), el("div", {}, person())), el("button", { "aria-label": t("(Canviar de perfil)", "(Cambiar de perfil)") }, t("(Canviar de perfil)", "(Cambiar de perfil)"))) : null),
         el("nav", {}, el("ul", {}, el("li", {}, el("button", {}, t("Dades personals", "Datos personales"))))),
         el("button", { onclick: () => { track("logout"); if (!s.logoutBroken) location.href = `http://localhost:${PORT}/logged-out?stay`; } }, t("Tancar sessió", "Cerrar sesión")))) as HTMLDialogElement;
     document.body.append(dialog);
@@ -99,7 +117,12 @@ function app(this: void) {
       el("header", {}, el("button", { "aria-label": t("Obrir el menú de perfil", "Abrir el menú de perfil"), onclick: menu })),
       el("section", {}, el("div", { id: "Layout", role: "region", "aria-label": t("Contingut principal", "Contenido principal") })));
     if (s.captcha) document.body.append(el("iframe", { src: "/captcha-check", width: "200", height: "80" }));
-    if (s.dialog) document.body.append(el("dialog", { open: "" }, el("h2", {}, "Avís legal nou"), el("button", { onclick: () => track("accept") }, "Acceptar")));
+    if (s.dialog) {
+      const notice = el("dialog", { open: "" }, el("h2", {}, "Avís legal nou"), el("button", { onclick: () => track("accept") }, "Acceptar"));
+      document.body.append(notice);
+      // The invented user closes it when the test says so.
+      const timer = setInterval(async () => { if (!(await (await fetch("/scenario")).json()).dialog) { clearInterval(timer); notice.remove(); } }, 100);
+    }
     if (s.extraSecrets) document.body.append(el("div", { id: S.attribute, title: S.attribute, class: S.attribute, "aria-label": S.attribute, role: S.attribute, "data-x": S.attribute },
       el("a", { href: `/v2/x?token=${S.token}` }, S.heading!), el("x-pipkin-quillfeather", {}, S.child!), el("img", { alt: S.attribute, src: `/i?${S.api}` }), el("input", { value: S.password, placeholder: S.attribute })));
     return document.getElementById("Layout")!;
@@ -108,28 +131,32 @@ function app(this: void) {
   const card = (name: string, badge: string, validity: Node, onclick: () => void) =>
     el("button", { type: "button", "aria-label": `${badge}. ${name}`, onclick }, el("div", { id: "binary-card-badge" }, el("div", { "aria-hidden": "true" }), el("p", {}, badge)),
       el("div", {}, el("div", {}, el("h3", {}, name), el("p", {}, validity)), el("div", { "aria-hidden": "true" }, "›")));
-  const names = () => [S.medA!, S.medB!, "INVENTAMOL 5", "FICTICINA 9", "IMAGINOL 1"].map((n) => (s.hostile ? `${n}\u001b[31m\u001b]0;pwned\u0007\u009b2J\u202e` : n));
+  const names = () => [S.medA!, S.medB!, "INVENTAMOL 5", "FICTICINA 9", "IMAGINOL 1"].map(nasty);
 
   async function medList(root: HTMLElement, me: number) {
     const head = () => [el("h1", {}, s.brokenTitle ? "Una altra cosa" : t("Medicació", "Medicación")), el("p", {}, t("Consulta els medicaments.", "Consulta los medicamentos."))];
     const empty = () => el("div", {}, el("h1", {}, s.emptyText ?? t("Ara mateix no consta cap medicament ni producte sanitari prescrit. Si creus que n’hi hauria d’haver algun, contacta amb el teu professional de salut.", "Actualmente no consta ningún medicamento ni producto sanitario prescrito. Si crees que debería haber alguno, contacta con tu profesional de salud.")));
     // The real page does this too: "nothing prescribed" is on screen while the list is still on its way.
-    if (s.staleEmpty) root.replaceChildren(...head(), empty());
-    await wait(s.delay);
+    if (s.staleEmpty && !cached) root.replaceChildren(...head(), empty());
+    // Coming back to the list shows it at once, from memory.
+    if (!cached) await wait(s.delay);
     if (me !== run) return;
+    cached = true;
     if (s.error) return root.replaceChildren(...head(), el("div", { role: "alert" }, el("p", {}, t("S'ha produït un error a l'hora de carregar la teva medicació. Si us plau, torna-ho a provar més tard.", "Se ha producido un error al cargar tu medicación. Por favor, inténtalo de nuevo más tarde."))));
     const open = (i: number) => () => { track(`card ${i}`); go(`/medicacio/medicacio-detall?id=${S.token}${i}`, { i }); };
     const make = (from: number, count: number) => Array.from({ length: count }, (_, k) => {
       const i = from + k;
-      return card(names()[i]!, i === 1 ? t("Disponible en 12 dies", "Disponible en 12 días") : t("Ja disponible", "Ya disponible"), el("span", {}, el("span", {}, t("Vigència:", "Vigencia:")), el("br"), "Del 01/02/2031 al 03/04/2032"), open(i));
+      const changed = s.listChangesAt !== null && details >= s.listChangesAt ? " NOU" : "";
+      return card(names()[i]! + changed, s.oddBadge ? "Novetat" : i === 1 ? t("Disponible en 12 dies", "Disponible en 12 días") : t("Ja disponible", "Ya disponible"), el("span", {}, el("span", {}, t("Vigència:", "Vigencia:")), el("br"), "Del 01/02/2031 al 03/04/2032"), open(i));
     });
     root.replaceChildren(...head(),
       ...(s.filter ? [el("p", {}, t("Mostrant resultats des de 01/01/2031 fins a 02/02/2031", "Mostrando resultados desde 01/01/2031 hasta 02/02/2031"))] : []),
       ...(s.meds + s.asNeeded ? [
-        ...(s.meds ? [el("div", {}, el("h2", {}, t("Medicació vigent", "Medicación vigente")), el("div", {}, ...make(0, s.meds)))] : []),
+        ...(s.meds ? [el("div", {}, el("h2", {}, t("Medicació vigent", "Medicación vigente")), el("div", {}, ...make(0, s.meds), ...(s.oddCard ? [el("button", {}, el("h4", {}, "SORPRESINA"))] : [])))] : []),
         ...(s.asNeeded ? [el("div", {}, el("h2", {}, t("Medicació vigent en cas de necessitat", "Medicación vigente en caso de necesidad")), el("div", {}, ...make(s.meds, s.asNeeded)))] : []),
       ] : [empty()]),
       ...(s.unknownSection ? [el("div", {}, el("h2", {}, S.heading!), card("SORPRESINA", "?", el("span", {}, ""), () => {}))] : []),
+      ...(s.counter ? [el("p", {}, t("S'han trobat un total de 12 resultats. Mostrant de l'1 al 1", "Se han encontrado un total de 12 resultados. Mostrando del 1 al 1"))] : []),
       ...(s.pager ? [el("nav", { "aria-label": t("Paginació", "Paginación") }, el("button", {}, "2"), el("button", { onclick: () => track("next") }, t("Següent", "Siguiente")))] : []),
       el("div", {}, el("h2", {}, t("Medicació anterior", "Medicación anterior")), el("button", { "aria-label": "Consultar" }, "Consultar")));
   }
@@ -151,10 +178,11 @@ function app(this: void) {
     if (me !== run) return;
     const back = el("button", { onclick: () => history.back() }, t("Tornar", "Volver"));
     if (s.detailError) return root.replaceChildren(back, el("div", { role: "alert" }, el("p", {}, t("S'ha produït un error a l'hora de carregar la teva medicació. Si us plau, torna-ho a provar més tard.", ""))));
-    root.replaceChildren(back, el("section", {}, el("h1", {}, names()[i]!), el("div", {}, el("p", {}, "x"))),
+    root.replaceChildren(back, el("section", {}, el("h1", {}, s.wrongDetail ? "UN ALTRE MEDICAMENT" : names()[i]!), el("div", {}, el("p", {}, "x"))),
+      ...(s.expiredBanner ? [el("div", { role: "alert" }, el("p", {}, t("Avís: la sessió ha caducat per inactivitat. Torna a identificar-te per continuar.", "Aviso: la sesión ha caducado por inactividad. Vuelve a identificarte para continuar.")))] : []),
       ...(i === 1 ? [el("div", { role: "alert" }, el("p", {}, t("Requereix validació.", "Requiere validación.")))] : []),
       el("section", {},
-        accordion(t("Què és", "Qué es"), () => [el("ul", {}, row(t("Nom complet", "Nombre completo"), names()[i]!), ...(s.missingRow ? [] : [row(t("Principi actiu", "Principio activo"), S.ingredient!)]), row("Format", "Càpsula"),
+        accordion(t("Què és", "Qué es"), () => [el("ul", {}, row(t("Nom complet", "Nombre completo"), names()[i]!), ...(s.missingRow ? [] : [row(t("Principi actiu", "Principio activo"), S.ingredient!)]), ...(s.repeatedRow ? [row(t("Principi actiu", "Principio activo"), "Un altre")] : []), row("Format", "Càpsula"),
           row(t("Durada del tractament", "Duración del tratamiento"), "99 dies"), row(t("Vigència de la prescripció", "Vigencia de la prescripción"), "01/02/2031 - 03/04/2032"))]),
         accordion(t("Com es pren", "Cómo se toma"), () => [el("div", {}, el("ul", {}, row(t("Dosi i freqüència", "Dosis y frecuencia"), S.dose!), row(t("Administració", "Administración"), "Vía oral"), row(t("Comentaris", "Comentarios"), `${S.comment}\nSegona línia`)),
           i === 0 ? el("ul", {}, ...["Esmorzar", "Dinar"].map((m, k) => el("li", {}, el("img", { alt: "icon" }), el("span", {}, m), el("span", {}, k ? "-" : "1,5")))) : null)]),
@@ -172,7 +200,7 @@ function app(this: void) {
     if (s.error) return root.replaceChildren(...head, el("div", { role: "alert" }, el("p", {}, t("No s’han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.", ""))));
     root.replaceChildren(...head, ...(s.appointments ? [el("h2", {}, t("Properes cites", "Próximas citas")), el("div", {}, ...visits().map((v, i) =>
       el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => { track(`visit ${i}`); go("/cites-agenda/agenda/detall-cita", { i }); } },
-        el("div", {}, el("h3", {}, `${v.date} · ${v.time}`), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, S.visit!), el("p", {}, "Servei de zimbre"), el("p", {}, S.centre!))))))))]
+        el("div", {}, el("h3", {}, `${v.date} · ${v.time}`), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, nasty(S.visit!)), el("p", {}, "Servei de zimbre"), el("p", {}, S.centre!))))))))]
       : [el("div", {}, el("p", {}, t("Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.")))]),
       el("section", {}, el("h2", {}, t("Cites anteriors", "Citas anteriores")), el("a", { href: "#" }, t("Veure cites anteriors", "Ver citas anteriores"))));
   }
@@ -184,8 +212,8 @@ function app(this: void) {
     if (me !== run) return;
     const v = visits()[i]!;
     const f = (label: string, value: string) => el("div", {}, el("h3", {}, label), el("p", {}, value));
-    root.replaceChildren(el("p", {}, t("Detall de la cita", "Detalle de la cita")), el("h1", {}, S.visit!), el("h2", { class: "sr" }, t("Informació principal de la cita", "Información principal de la cita")),
-      el("div", {}, el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), f(t("Data", "Fecha"), v.date), f("Hora", v.phone ? `${v.time} (Hora orientativa)` : v.time), v.phone ? f(t("Telèfon de contacte", "Teléfono de contacto"), "+00 000 111") : f(t("Lloc", "Lugar"), S.address!)),
+    root.replaceChildren(el("p", {}, t("Detall de la cita", "Detalle de la cita")), el("h1", {}, s.untitled ? t("Detall de la cita", "Detalle de la cita") : nasty(S.visit!)), el("h2", { class: "sr" }, t("Informació principal de la cita", "Información principal de la cita")),
+      el("div", {}, el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), f(t("Data", "Fecha"), s.wrongDetail ? "Diumenge 1 de juny, 2031" : v.date), f("Hora", v.phone ? `${v.time} (Hora orientativa)` : v.time), v.phone ? f(t("Telèfon de contacte", "Teléfono de contacto"), "+00 000 111") : f(t("Lloc", "Lugar"), S.address!)),
       el("div", {}, f(t("Servei", "Servicio"), "Servei de zimbre"), ...(s.missingRow ? [] : [f(t("Professional", "Profesional"), S.professional!)]), ...(i === 0 ? [f(t("Observacions", "Observaciones"), S.notes!)] : [])),
       el("section", {}, el("h2", {}, t("Accions relacionades amb aquesta cita", "Acciones relacionadas con esta cita")), el("button", { onclick: () => track("CANCEL VISIT") }, t("Anul·lar la cita", "Anular la cita"))),
       el("div", {}, el("p", {}, t("Per modificar la cita, contacta amb el centre.", "")), el("div", {}, el("p", {}, t("Telèfon de contacte", "Teléfono de contacto")), el("p", {}, "+00 000 222")), el("div", {}, el("p", {}, t("Centre que ha programat la cita", "Centro que te ha programado la cita")), el("p", {}, S.centre!))));

@@ -1,10 +1,11 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import { createInterface } from "node:readline/promises";
 import type { Options } from "./config.ts";
 import { type Command, COMMANDS, type LoginMessage, type Reply, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, SaludError } from "./errors.ts";
-import { checkSocket, cleanLeftovers, socketPath } from "./files.ts";
+import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts";
 import type { Outline, Person, ReadResult } from "./lms.ts";
 import { clean, human, json, outline } from "./render.ts";
 
@@ -71,23 +72,35 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
 
 /** Sends one command to the background process. */
 async function ask(name: Command, options: Options): Promise<unknown> {
-  await cleanLeftovers(options.base);
-  if (!checkSocket(options.base)) throw new SaludError("not_logged_in");
-  const answer = await new Promise<string>((resolve, reject) => {
-    let text = "";
-    const socket = connect(socketPath(options.base));
-    socket.write(`${name}\n`);
-    socket
-      .setEncoding("utf8")
-      .on("data", (chunk: string) => { text += chunk; })
-      .on("error", () => reject(new SaludError("not_logged_in")))
-      .on("close", () => resolve(text));
-  });
+  let answer: string | null = null;
+  for (const end = Date.now() + 15_000; answer === null; ) {
+    await cleanLeftovers(options.base);
+    if (!existsSync(sessionDir(options.base))) throw new SaludError("not_logged_in");
+    if (checkSocket(options.base)) answer = await talk(name, options);
+    if (answer !== null) break;
+    // The session is just starting or closing. Say which only when it is settled.
+    if (Date.now() > end) throw new SaludError("busy");
+    await new Promise((r) => { setTimeout(r, 200); });
+  }
   if (!answer) throw new SaludError("session_closed");
   const reply = JSON.parse(answer) as Reply;
   if (!reply.ok) throw new SaludError(reply.error);
   return reply.data;
 }
+
+/** Returns null if nobody answers at the socket. */
+const talk = (name: Command, options: Options) =>
+  new Promise<string | null>((resolve) => {
+    let text = "";
+    let connected = false;
+    const socket = connect(socketPath(options.base), () => { connected = true; });
+    socket.write(`${name}\n`);
+    socket
+      .setEncoding("utf8")
+      .on("data", (chunk: string) => { text += chunk; })
+      .on("error", () => {})
+      .on("close", () => resolve(connected ? text : null));
+  });
 
 async function login(options: Options): Promise<number> {
   const daemon = spawn(process.execPath, options.daemon, { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], cwd: "/" });
@@ -101,7 +114,7 @@ async function login(options: Options): Promise<number> {
     await Promise.race([exchange(daemon), stopped]);
     say(`A Chrome window is opening at La Meva Salut. It uses a new, empty profile.
 
-1. Log in there yourself. This tool sees nothing until you press Enter here.
+1. Log in there yourself, and answer the cookie notice. This tool sees nothing until you press Enter here.
 2. If La Meva Salut asks whose space to open, choose the person.
 3. When you can see the home page, come back here.
 
@@ -117,9 +130,8 @@ Keep only one tab open, and don't use the window while a command is running.
           return 0;
         }
         const person = (await Promise.race([exchange(daemon, "attach"), stopped])) as Person;
-        const name = clean(person.name).replaceAll("\n", " ");
-        const account = clean(person.account).replaceAll("\n", " ");
-        say(`\nRecord open: ${name}${person.name === person.account ? "" : `\n(opened from the account of ${account})`}`);
+        const flat = (s: string) => clean(s).replaceAll("\n", " ");
+        say(`\nRecord open: ${flat(person.name)}${person.representedBy === null ? "" : `\n(opened from the account of ${flat(person.representedBy)})`}`);
         const answer = await question("Is this the right person? Type y or n: ");
         if (/^(y|yes|s|si|sí)$/i.test(answer.trim())) {
           await exchange(daemon, "confirm");

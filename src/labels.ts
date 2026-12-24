@@ -15,10 +15,12 @@ export const LABELS = {
   ],
   // No pager is known on these screens. Finding one means there is more than the tool reads.
   pager: [
-    "Següent", "Siguiente", "Pàgina següent", "Página siguiente", "Anar a la pàgina següent", "Ir a la página siguiente",
+    "Següent", "Siguiente", "Pàgina següent", "Página siguiente", "Pàgina anterior", "Página anterior", "Anar a la pàgina següent", "Ir a la página siguiente",
     "Veure més", "Ver más", "Mostrar més", "Mostrar más", "Mostra'n més", "Carregar més", "Cargar más", "Carrega'n més",
   ],
   pagerRegion: ["Paginació", "Paginación", "Navegació per pàgines", "Navegación por páginas"],
+  // Beginnings of LMS's result counter ("... 12 resultats. Mostrant de l'1 al 10") and of its date filter.
+  counter: ["S'han trobat un total de", "Se han encontrado un total de"],
   filter: ["Mostrant resultats", "Mostrando resultados"],
 
   meds: {
@@ -41,6 +43,8 @@ export const LABELS = {
     notices: [] as string[],
     unnamed: ["Prescripció sense nom", "Prescripción sin nombre"],
     validity: ["Vigència", "Vigencia"],
+    // Beginnings of the badge above each name: "Disponible en 12 dies", "Ja disponible en cas necessari".
+    availability: ["Ja disponible", "Ya disponible", "Disponible en", "No disponible", "Pendent de validar", "Pendiente de validar"],
   },
 
   medDetail: {
@@ -84,6 +88,8 @@ export const LABELS = {
       "Consulta las citas que tienes programadas para visitas y pruebas diagnósticas. Es posible que no se muestren todas ya que los centros sanitarios se están incorporando progresivamente a la agenda.",
     ],
   },
+  // LMS uses this as the title of a visit that has none.
+  appointmentUntitled: ["Detall de la cita", "Detalle de la cita"],
   appointmentInfo: ["Informació principal de la cita", "Información principal de la cita"],
   appointmentRows: {
     date: ["Data", "Fecha"],
@@ -100,7 +106,8 @@ export type Labels = typeof LABELS;
 export type Screen = "meds" | "appointments";
 
 // What "salud inspect" may print. Structure words only: values that describe a person's care
-// (visit type, phone or in person, ready to collect, "no appointments") are left out on purpose.
+// (visit type, phone or in person and the place label that gives it away, ready to collect, "no appointments")
+// are left out on purpose.
 export const INSPECT_LABELS: string[] = [
   ...LABELS.main, ...LABELS.profileButton, ...LABELS.profileMenu, ...LABELS.profileMenuClose, ...LABELS.consulting,
   ...LABELS.changeProfile, ...LABELS.logout, ...LABELS.expired, ...LABELS.pager, ...LABELS.pagerRegion,
@@ -108,7 +115,7 @@ export const INSPECT_LABELS: string[] = [
   ...Object.values(LABELS.medDetail).flat(), ...Object.values(LABELS.medRows).flat(),
   ...LABELS.appointments.title, ...Object.values(LABELS.appointments.sections).flat(), ...LABELS.appointments.otherSections,
   ...LABELS.appointments.errors, ...LABELS.appointments.notices, ...LABELS.appointmentInfo,
-  ...Object.values(LABELS.appointmentRows).flat(), ...LABELS.appointmentPlace, ...LABELS.appointmentCentre,
+  ...Object.values(LABELS.appointmentRows).flat(), ...LABELS.appointmentCentre,
   "Format", "Formato", "Tipus de tractament", "Tipo de tratamiento", "Col·lectiu", "Colectivo", "Codi identificador", "Código identificador",
   "Esmorzar", "Desayuno", "Dinar", "Comida", "Berenar", "Merienda", "Sopar", "Cena", "Ressopó", "Resopón",
   "Prescripció vigent fins al", "Prescripción vigente hasta el", "Número de prescripció", "Número de prescripción",
