@@ -245,8 +245,8 @@ describe("reading", { concurrency: 3 }, () => {
       ["/gestions-tramits/baixa-medica", null],
       ["/llistat-notificacions", /iframe \[frame, same site, not shown\]\n(?!\s+body)/, "framed"],
     ] as const) {
-      await go({ byHand, screen }, "inspect", "reports");
-      const r = await go({ byHand, screen, extraSecrets: true, watchMenu: true, title: "Imatge" }, "inspect", "page");
+      await go({ byHand, screen, title: "Imatge" }, "inspect", "reports");
+      const r = await go({ byHand, screen, extraSecrets: true, watchMenu: true }, "inspect", "page");
       if (seen) {
         assert.equal(r.code, 0, `${byHand}: ${r.err}`);
         structureOnly(r.out);
