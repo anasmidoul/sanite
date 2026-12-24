@@ -27,7 +27,7 @@ describe("notifications", { concurrency: 3 }, () => {
       assert.deepEqual({ ...rest, readAt: "" }, { schemaVersion: 1, source: "La Meva Salut", kind: "notifications", readAt: "", person: SECRET.person, representedBy: null, status: "ok", allPagesRead: true });
       assert.equal(lmsNotices.length, 1);
       assert.match(lmsNotices[0], ROLLOUT);
-      assert.match(limits.join(), /^Listing marks nothing as read/);
+      assert.match(limits.join(), /^The tool opened no notification/);
       assert.deepEqual(items, Array.from({ length: 23 }, (_, i) => item(i, { unread: i < 8 })));
       assert.deepEqual(w.portal.clicks, ["next page", "next page", "next page"]);
     }
@@ -42,7 +42,7 @@ describe("notifications", { concurrency: 3 }, () => {
       assert.equal(w.portal.clicks.length, notifications > 6 ? 1 : 0);
     }
     const { out } = await go({ notifications: 1, associated: true }, ...N);
-    assert.match(out, new RegExp(`\\n1 notification\\n\\n1\\. 24/12/2031 {2}${SECRET.notice} 1\\n {3}Unread +yes\\n {3}Text +${SECRET.noticeBody}\\n\\nLa Meva Salut says: Aquest servei[^\\n]*\\nLa Meva Salut says: Pots canviar de perfil[^\\n]*\\nNote: Listing marks nothing as read`));
+    assert.match(out, new RegExp(`\\n1 notification\\n\\n1\\. 24/12/2031 {2}${SECRET.notice} 1\\n {3}Unread +yes\\n {3}Text +${SECRET.noticeBody}\\n\\nLa Meva Salut says: Aquest servei[^\\n]*\\nLa Meva Salut says: Pots canviar de perfil[^\\n]*\\nNote: The tool opened no notification`));
   }));
 
   test("empty titles and texts, links, and texts that read like LMS's own", () => steps(async (go) => {
@@ -89,8 +89,8 @@ describe("notifications", { concurrency: 3 }, () => {
     failed(await go({ dialog: true }, ...N), 7);
     failed(await go({ captcha: true }, ...N), 7);
     failed(await go({ screen: "refused" }, ...N), 7);
-    // A slow page, the old page for a moment, and an agenda that fails: the notifications are still there.
-    for (const change of [{ laterDelay: 2_500, delay: 1_000 }, { noticeTrick: "old page first" as const }, { error: true }]) {
+    // A slow page, the old page for a moment, an agenda that fails, and one that never answers: the notifications are still there.
+    for (const change of [{ laterDelay: 2_500, delay: 1_000 }, { noticeTrick: "old page first" as const }, { error: true }, { delay: 40_000, laterDelay: 60 }]) {
       const r = await go(change, ...N);
       assert.equal(r.code, 0, r.err);
       assert.match(r.out, /\n2 notifications\n/);
@@ -135,6 +135,12 @@ describe("notifications", { concurrency: 3 }, () => {
       } finally { await w.close(); }
     }
   });
+
+  test("inside the page of notifications only the next button can be pressed", () => steps(async (go, w) => {
+    // A control there that the tool would press anywhere else.
+    failed(await go({ noticeTrick: "false menu" }, ...N), 7);
+    assert.deepEqual(w.portal.clicks, []);
+  }));
 
   test("the tool has no way to send keys or invented mouse events", () => {
     for (const file of ["agent", "lms", "chrome", "daemon"]) assert.doesNotMatch(readFileSync(new URL(`../src/${file}.ts`, import.meta.url), "utf8"), /Input\.|dispatchEvent|KeyboardEvent/, file);

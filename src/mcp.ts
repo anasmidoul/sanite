@@ -101,7 +101,7 @@ export function serve(options: Options): void {
     list("list_appointments", "appointments", "The patient's upcoming appointments.");
     list("list_past_appointments", "appointments --past", "The patient's past appointments, as the list shows them. Attached documents are not opened.");
     list("list_reports", "reports", "The patient's reports and lab results: number, date, title and centre. Does not open them.", { from });
-    list("list_notifications", "notifications", "The patient's notifications from La Meva Salut, with their whole text. Marks none as read.");
+    list("list_notifications", "notifications", "The patient's notifications from La Meva Salut, with their whole text. Opens none of them.");
     tool<{ number: number; start?: number }>("read_report", "The text of one report, as it is written. In tables, spaces keep the columns apart. The numbers come from your last call to list_reports, with its first day.", { number, start }, ["number"], async (get, input) => {
       const { ownRecord, readAt, report, pdf } = (await get(`ai reports ${input.number}`)) as Unnamed<OpenedReport>;
       const pages = await readPdf(new Uint8Array(Buffer.from(pdf!, "base64")));

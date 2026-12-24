@@ -55,7 +55,7 @@ export interface Scenario {
   notifications: number; /** How many of them, from the newest on, are unread. */ unread: number;
   /** Empty titles and texts, links, and texts that read like LMS's own; LMS's notice for who represents others; what is strange about that page. */
   variety: boolean; associated: boolean;
-  noticeTrick: "" | "old page" | "old page first" | "blank" | "alert" | "no h1" | "no h2" | "no button" | "no date" | "missing part" | "strange item" | "strange state" | "other label" | "wrong count" | "one more" | "one more unread" | "late items";
+  noticeTrick: "" | "old page" | "old page first" | "blank" | "alert" | "no h1" | "no h2" | "no button" | "no date" | "missing part" | "strange item" | "strange state" | "other label" | "wrong count" | "one more" | "one more unread" | "late items" | "false menu";
   /** Another person's record opens on the second page. Where LMS sends the browser when that page opens. */
   swapAtPage: boolean; laterAway: "login" | "queue" | null;
   /** Finished prescriptions, past visits. */ finished: number; past: number;

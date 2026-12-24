@@ -24,7 +24,7 @@ const LIMITS: Record<Screen, string[]> = {
   appointments: [SOURCE],
   "past-appointments": [SOURCE, "Not in this list: a visit from earlier today, which is still among the upcoming ones, an eConsulta, and a video visit of more than a year ago."],
   reports: ["OLDER REPORTS MAY BE MISSING. La Meva Salut lists only the period above. For older ones, ask for an earlier first day, for example: reports --from 2020-01-31"],
-  notifications: ["Listing marks nothing as read, because no notification is opened. Some may have a link that the list does not show."],
+  notifications: ["The tool opened no notification. As far as La Meva Salut's public page code shows, listing them marks none as read. Some may have a link that the list does not show."],
 };
 const KINDS: Record<Screen, [json: string, words: string]> = {
   meds: ["activePrescriptions", "active prescriptions"], "previous-meds": ["previousPrescriptions", "finished prescriptions"],
