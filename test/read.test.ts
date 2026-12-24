@@ -118,6 +118,7 @@ describe("reading", { concurrency: 3 }, () => {
   test("an item that does not match its card, or a list that changes, is never shown", () => session(async (go) => {
     failed(await go({ wrongDetail: true }, "meds"), 8);
     failed(await go({ wrongDetail: true }, "appointments"), 8);
+    failed(await go({ wrongDetail: true, undated: true, appointments: 1 }, "appointments"), 8);
     failed(await go({ listChangesAt: 1 }, "meds"), 10);
     failed(await go({ oddCard: true }, "meds"), 8);
     failed(await go({ earlyCard: true }, "meds"), 8);

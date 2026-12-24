@@ -103,7 +103,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
         const after = lines.slice(at + 1).map(text);
         // Only what carries the mark of a real card may ever be pressed: "Vigència: ..." or "date · time".
         // LMS leaves that line empty for a visit without a date.
-        const marked = screen === "meds" ? after.some((t) => L.meds.validity.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name) || (!name && lines.length > 1);
+        const marked = screen === "meds" ? after.some((t) => L.meds.validity.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name) || (!name && heading.length > 1);
         if (section === null || !marked) { odd = true; continue; }
         filled.add(section);
         found.push({ el, card: { section, name, before, after } });

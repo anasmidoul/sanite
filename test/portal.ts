@@ -36,7 +36,7 @@ export interface Scenario {
   swapAt: number | null; expireAt: number | null; queueAt: number | null;
   loginTab: boolean; secondTab: boolean;
   /** Accepting LMS's logout question does nothing, or its login host fails. */
-  logoutBroken: boolean; logoutFails: boolean;
+  logoutBroken: boolean; logoutFails: boolean; /** LMS forgets the login on this side only. */ logoutLocal: boolean; /** LMS comes back from its login host to its first page. */ logoutHome: boolean;
   /** Milliseconds without any request before the list is asked for. */
   quiet: number;
   /** The first visit has no date. */
@@ -46,7 +46,7 @@ export interface Scenario {
 export const NORMAL: Scenario = {
   loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
-  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, quiet: 0, undated: false,
+  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false,
 };
 
 export interface Portal { server: Server; port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Logged-in tabs that have finished opening. */ ready: number; close(): Promise<void> }
@@ -62,6 +62,8 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
     if (url.pathname === "/click") { portal.clicks.push(url.searchParams.get("name")!); return send("text/plain", ""); }
     portal.hits.push(`${request.headers.host}${url.pathname}`);
     if (request.headers.host!.startsWith("queue.")) return send("text/html", "<h1>Sala d'espera</h1>");
+    if (url.pathname === "/end") return send("text/html", `<script>setTimeout(()=>{location="http://127.0.0.1:${portal.port}/v2/"},600)</script>`);
+    if (url.pathname === "/v2/") return send("text/html", "<h1>La Meva Salut</h1>");
     if (request.headers.host!.startsWith("localhost")) return send("text/html", login(portal.port));
     if (url.pathname === "/v2/logout") return send("text/html", "<h1>Has tancat la sessió correctament.</h1>");
     if (portal.scenario.stalled && /medicacio|agenda/.test(url.pathname)) return;
@@ -109,6 +111,8 @@ function app(this: void) {
   function askLogout() {
     const accept = () => {
       track("logout yes");
+      if (s.logoutLocal) return history.replaceState(null, "", "/v2/");
+      if (s.logoutHome) return void (location.href = `http://localhost:${PORT}/end`);
       if (!s.logoutBroken) setTimeout(() => { location.href = s.logoutFails ? `http://localhost:${PORT}/logged-out?stay` : "/v2/logout"; }, 200);
     };
     const ask = el("dialog", { "aria-modal": "true", "aria-labelledby": "logout-modal" }, el("div", {}, el("h2", { id: "logout-modal" }, t("Avís", "Aviso")), el("p", {}, t("Vols sortir de La Meva Salut?", "¿Quiere salir de La Meva Salut?")),
@@ -231,7 +235,7 @@ function app(this: void) {
     const head = [el("h1", {}, "Agenda"), el("p", {}, t("Consulta les cites que tens programades per a visites i proves diagnòstiques. És possible que no es mostrin totes ja que els centres sanitaris s'estan incorporant progressivament a l'agenda.", "Consulta las citas que tienes programadas para visitas y pruebas diagnósticas. Es posible que no se muestren todas ya que los centros sanitarios se están incorporando progresivamente a la agenda.")),
       el("button", { onclick: () => track("request") }, t("Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria"))];
     if (s.error) return root.replaceChildren(...head, el("div", { role: "alert" }, el("p", {}, t("No s’han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.", ""))));
-    root.replaceChildren(...head, ...(s.appointments ? [el("h2", {}, t("Properes cites", "Próximas citas")), ...(s.action ? [el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}, "Anul·lar la cita"))] : []), el("div", {}, ...visits().map((v, i) =>
+    root.replaceChildren(...head, ...(s.appointments ? [el("h2", {}, t("Properes cites", "Próximas citas")), ...(s.action ? [el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}, "Anul·lar la cita")), el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}), el("p", {}, "Anul·lar la cita"))] : []), el("div", {}, ...visits().map((v, i) =>
       el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => { track(`visit ${i}`); go("/cites-agenda/agenda/detall-cita", { i }); } },
         el("div", {}, el("h3", {}, v.date ? `${v.date} · ${v.time}` : ""), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, nasty(S.visit!)), el("p", {}, "Servei de zimbre"), el("p", {}, S.centre!))))))))]
       : [el("div", {}, el("p", {}, t("Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.")))]),

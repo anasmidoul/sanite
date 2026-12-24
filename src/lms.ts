@@ -27,7 +27,7 @@ export interface ReadResult {
 
 export interface Outline { menu: Shape | null; list: Shape; detail: Shape | null }
 
-type Place = "moving" | "lms" | "chooser" | "login" | "signed out" | "queue" | "other" | "closed";
+type Place = "moving" | "lms" | "chooser" | "login" | "signed out" | "logged out" | "queue" | "other" | "closed";
 
 export const LOGIN_PATHS = /^\/v2(\/(ajuda\/entrar|logout|password-help|autoregistre|registra-t|acces-homologada|login)(\/.*)?)?\/?$/;
 const REFUSED_PATHS = /^\/v2\/(unauthorized|invalid)(\/|$)/;
@@ -40,6 +40,7 @@ export function placeOf(address: string, options: Pick<Options, "origin" | "logi
   if (options.queueHosts.some((h) => url.host === h || url.host.endsWith(`.${h}`))) return "queue";
   if (options.loginHosts.includes(url.host)) return "login";
   if (url.origin !== options.origin) return "other";
+  if (/^\/v2\/logout\/?$/.test(url.pathname)) return "logged out";
   if (LOGIN_PATHS.test(url.pathname) || url.pathname === "/") return "signed out";
   if (/^\/v2\/triar-perfil\/?$/.test(url.pathname)) return "chooser";
   return url.pathname.startsWith("/v2/") && !REFUSED_PATHS.test(url.pathname) ? "lms" : "other";
@@ -156,7 +157,7 @@ export class Lms {
         away ??= Date.now();
         if (place === "queue") throw new SaludError("blocked");
         // LMS may pass through its login host for a moment while it renews the session by itself.
-        if (Date.now() - away > this.#options.detourMs) throw new SaludError(place === "login" || place === "signed out" ? "session_expired" : place === "chooser" ? "person_unclear" : "blocked");
+        if (Date.now() - away > this.#options.detourMs) throw new SaludError(["login", "signed out", "logged out"].includes(place) ? "session_expired" : place === "chooser" ? "person_unclear" : "blocked");
       }
       if (Date.now() > end) throw onTimeout(last);
       await sleep(250);
@@ -321,7 +322,7 @@ export class Lms {
     const date = get("date", R.date);
     const time = get("time", R.time);
     // The card reads "date · time". If the opened visit does not agree, it is not the visit we asked for.
-    if (card.name && !(same(card.name, `${date} · ${time}`) || card.name.startsWith(`${date} · ${time?.split(" ")[0]}`))) throw new SaludError("page_changed");
+    if (card.name ? !(same(card.name, `${date} · ${time}`) || card.name.startsWith(`${date} · ${time?.split(" ")[0]}`)) : date) throw new SaludError("page_changed");
     const place = state.rows.find(([label]) => LABELS.appointmentPlace.some((l) => sameLabel(l, label)));
     if (!place) notFound.push("place");
     const modality = state.modality.join(" ") || null;
@@ -382,9 +383,13 @@ export class Lms {
       await this.#press({ op: "person.open", despiteDialog: true }, "person_unclear");
       await this.#press({ op: "logout" }, "page_changed");
       let accepted = false;
-      for (const end = Date.now() + 2 * this.#options.detourMs; Date.now() < end && !this.cancelled; await sleep(250)) {
-        // LMS's login host ends the session and only then sends the browser back to LMS.
-        if ((await this.#place()) === "signed out") return true;
+      let atLogin = false;
+      for (const end = Date.now() + 2 * this.#options.detourMs; Date.now() < end && !this.cancelled; await sleep(100)) {
+        // LMS's login host ends the session and only then sends the browser back. Without that, a signed-out
+        // page may only mean that LMS forgot the login on this side.
+        const place = await this.#place();
+        if (place === "logged out" || (atLogin && place === "signed out")) return true;
+        atLogin ||= place === "login";
         if (accepted) continue;
         accepted = (await this.#once<{ pressed: boolean }>({ op: "logout.confirm" }))?.pressed ?? false;
         if (accepted) await this.release();

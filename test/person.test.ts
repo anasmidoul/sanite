@@ -39,13 +39,18 @@ describe("the wrong person and a lost session", { concurrency: 3 }, () => {
   during("LMS refuses the page", { screen: "refused" }, 7);
 
   test("logout presses LMS's own button and says so when it cannot confirm it", async () => {
-    for (const how of [{}, { lang: "es" as const }, { logoutBroken: true }, { logoutFails: true }]) {
-      const w = await World.create(how);
+    for (const how of [{}, { lang: "es" as const }, { logoutHome: true }, { logoutBroken: true }, { logoutFails: true }, { logoutLocal: true }, { late: true }]) {
+      const w = await World.create("late" in how ? {} : how);
       try {
         await w.login();
+        if ("late" in how) {
+          // Another window with a button "Acceptar". Only the one that asks about logging out may be answered.
+          w.portal.scenario.dialog = true;
+          assert.equal((await w.run("meds")).code, 7);
+        }
         const r = await w.run("logout");
         assert.equal(r.code, 0);
-        assert.equal(/could not be confirmed/.test(r.out), "logoutBroken" in how || "logoutFails" in how);
+        assert.equal(/could not be confirmed/.test(r.out), "logoutBroken" in how || "logoutFails" in how || "logoutLocal" in how);
         assert.deepEqual(w.portal.clicks, ["logout", "logout yes"]);
         await until(() => !w.chromes().length);
       } finally { await w.close(); }
