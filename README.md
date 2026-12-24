@@ -172,7 +172,8 @@ whether the first one has notes or a last dispensing, and which reports have an 
 For `previous-meds`, `past-appointments`, `notifications` and `booking` the tool presses La Meva Salut's own link to that
 page, and opens nothing on it: pressing a notification, for example, would mark it as read. `salud inspect page` presses
 nothing at all: open the page yourself first. A page that belongs to another site shows only as a frame that cannot be read.
-After you choose a reason for a visit, most booking pages are refused, because their structure alone could tell the reason.
+After you choose a reason for a visit, every booking page except the calendar is refused, because its structure alone could
+tell the reason.
 
 If `login` cannot recognise the page at all, type `inspect` instead of only pressing Enter. The window then stays open
 for `salud inspect` alone; `meds`, `appointments` and `reports` refuse to work.

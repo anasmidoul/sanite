@@ -2,7 +2,7 @@ import { agent, type Card, catchFile, type DetailState, type ListState, type Que
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { SaludError } from "./errors.ts";
-import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Inspection, type ItemScreen, LABELS, type LinkedPage, type Screen } from "./labels.ts";
+import { CARE_LABELS, INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Inspection, type ItemScreen, LABELS, type LinkedPage, PLAIN_LABELS, type Screen } from "./labels.ts";
 
 /** Whose record is open. "representedBy" is the account holder when it is somebody else's record, as LMS marks it. */
 export interface Person { name: string; representedBy: string | null }
@@ -457,7 +457,7 @@ export class Lms {
   /** Structure only. See "shape" in agent.ts: nothing but list positions ever leaves the page. */
   async inspect(what: Inspection): Promise<Outline> {
     const shape = async (menuOnly = false) => {
-      return (await this.#until<unknown>({ op: "inspect", menuOnly, labels: INSPECT_LABELS, tags: INSPECT_TAGS, roles: INSPECT_ROLES }, (s) => {
+      return (await this.#until<unknown>({ op: "inspect", menuOnly, labels: PLAIN_LABELS, careLabels: CARE_LABELS, tags: INSPECT_TAGS, roles: INSPECT_ROLES }, (s) => {
         if ((s as { telling?: boolean }).telling) throw new SaludError("telling_page");
         return isShape(s);
       }, () => new SaludError("temporary"))) as Shape;
@@ -559,5 +559,5 @@ export function isShape(value: unknown): value is Shape {
   const [tag, role, label, text, frame, kids] = value;
   const index = (n: unknown, size: number) => Number.isInteger(n) && (n as number) >= -2 && (n as number) < size;
   return index(tag, INSPECT_TAGS.length) && index(role, INSPECT_ROLES.length) && index(label, INSPECT_LABELS.length) && index(text, INSPECT_LABELS.length) &&
-    index(frame, 4) && Array.isArray(kids) && kids.every(isShape);
+    index(frame, 5) && Array.isArray(kids) && kids.every(isShape);
 }

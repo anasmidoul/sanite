@@ -122,8 +122,6 @@ export const LABELS = {
     booking: { from: "appointments" as const, under: null, link: ["Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria"] },
   },
 
-  proposal: ["Proposta de cita", "Propuesta de cita"],
-
   // LMS uses this as the title of a visit that has none.
   appointmentUntitled: ["Detall de la cita", "Detalle de la cita"],
   appointmentInfo: ["Informació principal de la cita", "Información principal de la cita"],
@@ -153,12 +151,11 @@ export type Inspection = (typeof INSPECTIONS)[number];
 // What "salud inspect" may print. Structure words only: values that describe a person's care
 // (visit type, phone or in person and the place label that gives it away, ready to collect, "no appointments")
 // are left out on purpose.
-export const INSPECT_LABELS: string[] = [
+export const PLAIN_LABELS: string[] = [
   ...LABELS.main, ...LABELS.profileButton, ...LABELS.profileMenu, ...LABELS.profileMenuClose, ...LABELS.consulting,
   ...LABELS.changeProfile, ...LABELS.logout, ...LABELS.expired, ...LABELS.pager, ...LABELS.pagerRegion,
   ...LABELS.meds.title, ...Object.values(LABELS.meds.sections).flat(), ...LABELS.meds.otherSections, ...LABELS.meds.errors, ...LABELS.meds.validity,
-  // "Administració" is also what LMS calls a service.
-  ...Object.values(LABELS.medDetail).flat(), ...Object.entries(LABELS.medRows).flatMap(([key, labels]) => (key === "route" ? [] : labels)),
+  ...Object.values(LABELS.medDetail).flat(), ...Object.values(LABELS.medRows).flat(),
   ...LABELS.appointments.title, ...Object.values(LABELS.appointments.sections).flat(), ...LABELS.appointments.otherSections,
   ...LABELS.appointments.errors, ...LABELS.appointments.notices, ...LABELS.appointmentInfo,
   ...Object.values(LABELS.appointmentRows).flat(), ...LABELS.appointmentCentre,
@@ -171,24 +168,30 @@ export const INSPECT_LABELS: string[] = [
   "Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria", "Accions relacionades amb aquesta cita", "Acciones relacionadas con esta cita",
   "Anul·lar la cita", "Anular la cita", "Afegir al calendari", "Añadir al calendario", "Veure el justificant", "Ver el justificante",
   "Saltar al contingut principal", "Saltar al contenido principal", "Navegació de perfil", "Navegación de perfil",
-  // Notifications, eConsulta, previous medication and past appointments.
+  // Notifications, previous medication and past appointments.
   "Notificacions", "Notificaciones", "Llistat de notificacions", "Listado de notificaciones",
   "Gestions relacionades", "Gestiones relacionadas", "Preferències de notificacions", "Preferencias de notificaciones",
-  "eConsulta", "eConsulta d'atenció primària", "eConsulta de atención primaria", "eConsulta d'altres especialitats", "eConsulta de otras especialidades",
   "Llistat de cites anteriors", "Listado de citas anteriores", "Lista de navegación",
+  // The date filter of the reports.
+  "Navegació del mes", "Mes anterior", "Mes següent",
+  "Dades personals", "Datos personales", "Inici", "Inicio", "Informació clínica", "Información clínica", "Cites i agenda", "Citas y agenda",
+];
+
+/** Printed only on the pages of eConsulta and booking. Anywhere else these words could be the title of a visit or a report. */
+export const CARE_LABELS: string[] = [
+  "eConsulta", "eConsulta d'atenció primària", "eConsulta de atención primaria", "eConsulta d'altres especialitats", "eConsulta de otras especialidades",
   // Booking. No reason, day, hour, place or outcome.
   "Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria", "Sol·licitud de cites i consultes", "Solicitud de citas y consultas",
   "Cites i consultes d'atenció primària", "Accedir", "Acceder", "Cerca assistida", "Búsqueda asistida", "Cerca directa", "Búsqueda directa",
   "Destacats", "Destacados", "Símptomes i cures", "Síntomas y curas", "Medicació i vacunes", "Medicación y vacunas", "Seguiment i control", "Seguimiento y control",
   "Altres consultes de salut", "Otras consultas de salud", "Sol·licitar cita o gestió", "Solicitar cita o gestión", "Assistent digital", "Asistente digital",
-  "Sortir", "Salir", "Botó, Sortir", "Botón, Salir", ...LABELS.proposal,
-  "Canviar la data i l'hora", "Cambiar la fecha y la hora", "Canviar la data i hora de la proposta de cita", "Cambiar la fecha y hora de la propuesta de cita",
-  "Enviar sol·licitud", "Enviar solicitud", "Seleccionar", "Seleccionar Hora",
+  "Sortir", "Salir", "Botó, Sortir", "Botón, Salir",
+  "Seleccionar", "Seleccionar Hora",
   "Navegació de la setmana", "Navegación de la semana", "Setmana anterior", "Semana anterior", "Setmana següent", "Semana siguiente",
-  // The date filter of the reports.
-  "Navegació del mes", "Mes anterior", "Mes següent",
-  "Dades personals", "Datos personales", "Inici", "Inicio", "Informació clínica", "Información clínica", "Cites i agenda", "Citas y agenda",
 ];
+
+/** In this order: the page answers with positions in it. */
+export const INSPECT_LABELS: string[] = [...PLAIN_LABELS, ...CARE_LABELS];
 
 export const INSPECT_TAGS: string[] = (
   "a abbr address article aside b blockquote body br button caption cite code col colgroup dd del details dialog div dl dt em fieldset " +

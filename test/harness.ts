@@ -75,7 +75,7 @@ export class World {
     this.portal.scenario.loggedIn = true;
     const { loginTab, secondTab } = this.portal.scenario;
     const tabs = 1 + Number(loginTab) + Number(secondTab);
-    await until(() => this.portal.ready >= tabs, 30_000);
+    await until(() => this.portal.ready >= tabs, 30_000, () => `the portal did not open; it was asked for: ${this.portal.hits.join(" ") || "nothing"}`);
     await sleep(300);
   }
 

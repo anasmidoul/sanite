@@ -20,9 +20,9 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     await wait(s.delay);
     if (!current()) return;
     const items = Array.from({ length: s.notifications }, (_, i) => {
-      const [date, title, body] = [`0${i + 1}/12/2031`, s.labelTitle && !i ? "eConsulta" : nasty(`${S.notice} ${i + 1}`), S.noticeBody!];
+      const [date, title, body] = [`0${i + 1}/12/2031`, !i && s.title ? s.title : nasty(`${S.notice} ${i + 1}`), S.noticeBody!];
       return el("li", {}, el("div", { role: "button", tabindex: "0", "aria-label": `Notificación: ${title}. ${body}. ${i ? "Leída" : "No leída"}. Fecha: ${date}`, onclick: () => track("MARK READ") },
-        el("span", { "aria-hidden": "true" }), el("div", {}, el("span", {}, date), el("span", {}, title), el("span", {}, body)), el("span", { "aria-hidden": "true" })));
+        el("span", { "aria-hidden": "true" }, i ? "" : "•"), el("div", {}, el("span", {}, date), el("span", {}, title), el("span", {}, body)), el("span", { "aria-hidden": "true" })));
     });
     root.replaceChildren(el("main", {}, el("h1", {}, t("Notificacions", "Notificaciones")),
       el("section", { "aria-labelledby": "notifications-list-heading" }, el("h2", { id: "notifications-list-heading", tabindex: "-1" }, t("Llistat de notificacions", "Listado de notificaciones")),
@@ -53,7 +53,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     await wait(s.delay);
     if (!current()) return;
     const cards = Array.from({ length: s.past }, (_, i) => el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => track(`past visit ${i}`) },
-      el("div", {}, el("h3", {}, `Dilluns ${i + 3} de març, 2030 · 09:30h`), el("div", {}, el("p", {}, "Presencial")), el("h3", {}, nasty(S.visit!)), el("p", {}, S.centre!)))))));
+      el("div", {}, el("h3", {}, `Dilluns ${i + 3} de març, 2030 · 09:30h`), el("div", {}, el("p", {}, "Presencial")), el("h3", {}, s.title ?? nasty(S.visit!)), el("p", {}, S.centre!)))))));
     root.replaceChildren(back("/cites-agenda/agenda"), el("div", {}, el("div", {}, el("h1", {}, t("Cites anteriors", "Citas anteriores")), el("p", {}, "x")),
       ...(cards.length ? [el("h2", { class: "sr" }, t("Llistat de cites anteriors", "Listado de citas anteriores")), el("div", {}, ...cards)] : [el("div", {}, el("p", {}, t("No consta cap cita registrada.", "No consta ninguna cita registrada.")))])));
   }
@@ -86,7 +86,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
   }
   function calendar(root: HTMLElement) {
     const day = (n: number) => el("td", { role: "gridcell", "data-ymd": `2032-01-${n}`, "aria-label": `Dimarts, ${n} de gener de 2032` }, String(n));
-    root.replaceChildren(el("button", {}, t("Tornar", "Volver")), el("h1", {}, S.reason!),
+    root.replaceChildren(el("button", {}, t("Tornar", "Volver")), el("h1", {}, s.title ?? S.reason!),
       el("div", { role: "group", "aria-label": t("Navegació de la setmana", "Navegación de la semana") }, el("button", { "aria-label": t("Setmana anterior", "Semana anterior") }), el("div", { "aria-live": "polite" }, "Setmana del 12/01 al 18/01")),
       el("table", { role: "grid" }, el("tbody", {}, el("tr", { role: "row" }, ...[12, 13, 14, 15, 16, 17, 18].map(day)))),
       el("div", { role: "radiogroup", "aria-label": "Seleccionar Hora" }, ...["09:30", "10:15"].map((h) => el("button", { role: "radio", "aria-checked": "false" }, h))), el("button", { onclick: () => track("CHOOSE SLOT") }, "Seleccionar"));
@@ -94,6 +94,6 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
 
   return {
     "/llistat-notificacions": notifications, "/e-consulta": eConsulta, "/e-consulta/atencio-primaria": mailbox, "/medicacio/historial": previousMeds,
-    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": s.booking ? proposal : requestOnly, "/cites-agenda/solicitud/refinament-verola-mico": steps, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
+    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": s.booking ? proposal : requestOnly, "/cites-agenda/solicitud/refinament-verola-mico": steps, "/pxm/cites/refinament-verola-mico": steps, "/gestions-tramits/baixa-medica": steps, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
   };
 }
