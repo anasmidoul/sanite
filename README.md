@@ -157,3 +157,7 @@ The tests run the real commands and real Chrome against an invented portal with 
 - [src/daemon.ts](src/daemon.ts): the background process that owns Chrome and the private socket
 - [src/lms.ts](src/lms.ts): steps through the site; [src/agent.ts](src/agent.ts): the only code that runs inside the page
 - [src/labels.ts](src/labels.ts): every Catalan and Spanish text the tool looks for
+
+## Licence
+
+[MIT](LICENSE). La Meva Salut and its texts belong to the Generalitat de Catalunya and CatSalut, which have nothing to do with this tool.
