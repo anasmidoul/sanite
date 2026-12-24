@@ -21,7 +21,7 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
   salud appointments --past    past appointments, as the list shows them
   salud reports                list of reports and lab results of the last two years (opens none of them)
   salud reports --from 2020-01-31
-                               the same, from that day on
+                               the same, from that day on (written like this, 1990-01-01 up to today)
   salud reports 3              the text of report number 3 of the list you last saw, as it is written
   salud reports 3 --window     the original of report number 3, in the Chrome window
   salud status                 whether a session is open

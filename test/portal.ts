@@ -63,6 +63,8 @@ export interface Scenario {
   older: number; since: string; lag: number;
   /** For what comes after a press: finished prescriptions, past visits, and the reports from another day. Slow, failed, a strange card, another empty text, another person. */
   laterDelay: number | null; laterError: boolean; laterOdd: boolean; laterText: string | null; laterSwap: boolean;
+  /** A card has one more text than LMS puts there; LMS shows its login help instead of the page; a notice opens over the calendar; the login page opens this long after the agenda; the person changes once the reports are there. */
+  laterExtra: boolean; laterHelp: boolean; laterNotice: boolean; leaveAfter: number | null; lateSwap: boolean;
   /** LMS links to its own requests under the finished prescriptions. Whether the agenda links to the past visits. */
   pxm: boolean; pastLink: boolean;
 }
@@ -71,7 +73,7 @@ export const NORMAL: Scenario = {
   loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
   dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, finished: 2, past: 2, booking: true, byHand: null, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
-  older: 2, since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, pxm: false, pastLink: true,
+  older: 2, since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, laterExtra: false, laterHelp: false, laterNotice: false, leaveAfter: null, lateSwap: false, pxm: false, pastLink: true,
 };
 
 const FILES = {
@@ -270,6 +272,7 @@ function app(this: void) {
     if (s.quiet) { await wait(50); await new Promise((r) => setTimeout(r, s.quiet)); }
     await wait(s.delay);
     if (me !== run) return;
+    if (s.leaveAfter !== null) setTimeout(() => { location.href = `http://localhost:${PORT}/login?stay`; }, s.leaveAfter);
     const head = [el("h1", {}, "Agenda"), el("p", {}, t("Consulta les cites que tens programades per a visites i proves diagnòstiques. És possible que no es mostrin totes ja que els centres sanitaris s'estan incorporant progressivament a l'agenda.", "Consulta las citas que tienes programadas para visitas y pruebas diagnósticas. Es posible que no se muestren todas ya que los centros sanitarios se están incorporando progresivamente a la agenda.")),
       s.booking ? el("button", { onclick: () => { track("request"); go("/cites-agenda/solicitud"); } }, t("Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria")) : null].filter((k) => k !== null);
     if (s.error) return root.replaceChildren(...head, el("div", { role: "alert" }, el("p", {}, t("No s’han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.", ""))));
@@ -323,6 +326,7 @@ function app(this: void) {
     const iso = (d: Date) => d.toISOString().slice(0, 10);
     const draw = (month: Date) => {
       close();
+      if (s.laterNotice) document.body.append(el("dialog", { open: "" }, el("h2", {}, "Avís legal nou")));
       input.setAttribute("aria-expanded", "true");
       const move = (n: number) => () => queueMicrotask(() => draw(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + n, 1))));
       const title = new Intl.DateTimeFormat("ca", { month: "long", timeZone: "UTC" }).format(month) + ` ${month.getUTCFullYear()}`;
@@ -370,6 +374,7 @@ function app(this: void) {
     page(el("div", { role: "progressbar" }));
     await wait(changed ? s.laterDelay ?? s.delay : s.delay);
     if (me !== run) return;
+    if (s.lateSwap) sessionStorage.ward = "1";
     if (s.error || (changed && s.laterError)) return page(el("div", { role: "alert" }, el("p", {}, t("Error de comunicació amb el sistema.", "Error de comunicación con el sistema."))));
     const recent = s.reports + (s.newReport && at > 1 ? 1 : 0) + (s.onTop ? 1 : 0);
     const total = recent + (since <= "2020-03-02" ? s.older : 0);
@@ -407,7 +412,7 @@ function app(this: void) {
     const root = shell();
     if (/\/(historial|cites-anteriors)$/.test(path())) {
       // Straight to the address, LMS may not know the page yet and shows its login help.
-      if (me === 1) return history.replaceState(null, "", "/v2/ajuda/entrar");
+      if (me === 1 || s.laterHelp) return history.replaceState(null, "", "/v2/ajuda/entrar");
       if (s.laterSwap) sessionStorage.ward = "1";
     }
     if (path() === "/home") return void fetch("/ready"), root.replaceChildren(el("h1", {}, `Hola ${person()}`));

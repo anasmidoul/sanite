@@ -59,7 +59,7 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud meds [--json]` | Name, active ingredient, dose, route, duration, validity, comments, prescriber, last dispensing, availability |
 | `salud meds --previous [--json]` | Finished prescriptions: name and end date only. It opens none of them |
 | `salud appointments [--json]` | Date, time, type, centre, place, service, professional, notes |
-| `salud appointments --past [--json]` | Past appointments as the list shows them: date, time, title, kind of visit, and the lines with service and place. It opens none of them |
+| `salud appointments --past [--json]` | Past appointments as the list shows them: date, time, title, kind of visit, and the lines below it, such as service and place. It opens none of them |
 | `salud reports [--json]` | Number, date, title, centre and service of each report, whether it has a PDF or an image, and the period searched. It opens none of them |
 | `salud reports --from 2020-01-31 [--json]` | The same, from that day on. The day must be written like this, from 1990-01-01 up to today |
 | `salud reports 3` | The text of report number 3, laid out as on its pages. If it cannot be read for certain, it shows no values and says why |
@@ -138,8 +138,10 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
   La Meva Salut's own calendar. That calendar has no weekends, so for a Saturday or a Sunday the tool takes the Friday before. The
   period La Meva Salut states is printed every time. How far back its server really has reports is not known.
 - **Finished prescriptions**: only name and end date. When it has none to show, La Meva Salut speaks of the last 3 years only.
-- **Past appointments**: how far back they go is not known. The tool opens none, because La Meva Salut would fetch the attached
-  document at once. Service and place have no label in the list, and either can be missing, so they are printed as they stand.
+- **Past appointments**: how far back they go is not known, except that La Meva Salut asks for video visits of the last year only.
+  An eConsulta is not in the list, and a visit from earlier today is still among the upcoming ones. The tool opens none, because La Meva Salut would fetch the attached
+  document at once. Service and place have no label in the list, and either can be missing. For a video visit, La Meva Salut puts the
+  professional there instead of the service. So these lines are printed as they stand.
   La Meva Salut picks some titles itself, and a title can name another speciality than the visit had: trust the service line more.
 - Both are reached through La Meva Salut's own links. If the agenda shows no link to past appointments, you get exit code 26, which
   does not mean there are none.
