@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
+import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Options } from "./config.ts";
 import { type Command, COMMANDS, type LoginMessage, type Reply, type Status } from "./daemon.ts";
@@ -23,6 +24,10 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
 Your health data is printed on this screen and saved nowhere by this tool. If you run it
 inside an AI assistant, that assistant's provider receives everything printed.`;
 
+/** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
+const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|status|logout|inspect|help)\b)/g, `${typed} `);
+
 const say = (text: string) => process.stdout.write(`${text}\n`);
 const tell = (text: string) => process.stderr.write(`${text}\n`);
 
@@ -30,7 +35,7 @@ export async function main(args: string[], options: Options): Promise<number> {
   try {
     if (process.platform !== "darwin") throw new SaludError("unsupported");
     const command = args.join(" ");
-    if (["", "help", "--help", "-h"].includes(command)) return say(HELP), 0;
+    if (["", "help", "--help", "-h"].includes(command)) return say(named(HELP)), 0;
     if (command === "login") return await login(options);
     const asJson = args.at(-1) === "--json";
     const name = (asJson ? args.slice(0, -1) : args).join(" ") as Command;
@@ -38,7 +43,7 @@ export async function main(args: string[], options: Options): Promise<number> {
     return await run(name, asJson, options);
   } catch (error) {
     const [exit, message] = ERRORS[codeOf(error)];
-    tell(`salud: ${message}`);
+    tell(`salud: ${named(message)}`);
     return exit;
   }
 }
@@ -55,7 +60,7 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
   }
   if (name === "status") {
     const { state, minutesLeft } = data as Status;
-    say(state === "open" ? `A session is open. It closes by itself in ${minutesLeft} min or less if you don't use it.` : state === "not confirmed" ? "A window is open, but no person was confirmed. Only salud inspect and salud logout work." : "A window is open, waiting for you to finish salud login.");
+    say(state === "open" ? `A session is open. It closes by itself in ${minutesLeft} min or less if you don't use it.` : state === "not confirmed" ? named("A window is open, but no person was confirmed. Only salud inspect and salud logout work.") : named("A window is open, waiting for you to finish salud login."));
   } else if (name === "logout") {
     const { lmsLogout } = data as { lmsLogout: boolean | null };
     if (lmsLogout === false) say("La Meva Salut's own logout could not be confirmed.");
@@ -126,7 +131,7 @@ Keep only one tab open, and don't use the window while a command is running.
       try {
         if (typed.trim() === "inspect") {
           await exchange(daemon, "keep");
-          say("No person was confirmed. Only salud inspect, salud status and salud logout will work.");
+          say(named("No person was confirmed. Only salud inspect, salud status and salud logout will work."));
           return 0;
         }
         const person = (await Promise.race([exchange(daemon, "attach"), stopped])) as Person;
@@ -135,15 +140,15 @@ Keep only one tab open, and don't use the window while a command is running.
         const answer = await question("Is this the right person? Type y or n: ");
         if (/^(y|yes|s|si|sí)$/i.test(answer.trim())) {
           await exchange(daemon, "confirm");
-          say("\nReady. Try: salud meds   or   salud appointments\nWhen you finish: salud logout");
+          say(named("\nReady. Try: salud meds   or   salud appointments\nWhen you finish: salud logout"));
           return 0;
         }
         say("\nChoose the right person in the Chrome window (profile menu, change profile).");
       } catch (error) {
         const code = codeOf(error);
         if (code === "session_closed" || code === "cancelled") throw error;
-        tell(`\n${ERRORS[code][1]}`);
-        if (code === "person_unclear" || code === "blocked") tell("If this keeps happening, type inspect and press Enter: the window stays open for salud inspect only.");
+        tell(`\n${named(ERRORS[code][1])}`);
+        if (code === "person_unclear" || code === "blocked") tell(named("If this keeps happening, type inspect and press Enter: the window stays open for salud inspect only."));
       }
     }
   } finally {

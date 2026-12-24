@@ -18,7 +18,8 @@ in your terminal. It only reads. It never asks for your password, and it cannot 
 - **Don't run it inside an AI assistant unless you mean to share the result.** If you run `salud` from Claude Code,
   Cursor, Codex or a similar tool, everything it prints is sent to that AI provider. Use a separate terminal app.
 - **Use it only for a record you are allowed to see**: your own, or one La Meva Salut lets you open as a representative.
-- **It has not been confirmed on a real account yet.** See [What was tested](#what-was-tested).
+- **It has only been tried briefly on a real account.** No real prescription or appointment has been checked field by field
+  yet. See [What was tested](#what-was-tested).
 
 ## Install
 
@@ -132,14 +133,15 @@ for `salud inspect` alone; `meds` and `appointments` refuse to work.
 
 ## What was tested
 
-| | Invented portal (automated, real Chrome) | Real account |
+| | Invented portal (automated, real Chrome) | Real site |
 |---|---|---|
-| Login by hand in a Chrome started this way | yes | yes, 24 December 2026, once, without reading any page |
-| Reading prescriptions and appointments | yes | **not yet** |
-| `inspect`, session expiry, logout | yes | **not yet** |
+| Login by hand, then finding the tab and the person | yes | yes, 24 December 2026, one account, in Catalan |
+| Opening both screens and `inspect` | yes | yes, same day. That account has the new version of both |
+| Reading a prescription or an appointment, field by field | yes | **not yet** |
+| Logout, session expiry, waiting room, old screens, Spanish | yes | **not yet** |
 
-The reader was written from La Meva Salut's public page code. Nobody has confirmed yet that it reads a real record
-correctly.
+The parts that read a single prescription or appointment were written from La Meva Salut's public page code. Until somebody
+has compared them with a real record, check what the tool prints against the site.
 
 ## Development
 

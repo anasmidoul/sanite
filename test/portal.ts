@@ -108,15 +108,21 @@ function app(this: void) {
       el("div", {},
         el("header", {}, el("h2", {}, t("Menú d'usuari", "Menú de usuario")), el("div", {}, el("span", {}, nasty(S.person!))),
           ward ? el("div", {}, el("div", {}, el("div", {}, t("Consultant", "Consultando a")), el("div", {}, person())), el("button", { "aria-label": t("(Canviar de perfil)", "(Cambiar de perfil)") }, t("(Canviar de perfil)", "(Cambiar de perfil)"))) : null),
-        el("nav", {}, el("ul", {}, el("li", {}, el("button", {}, t("Dades personals", "Datos personales"))))),
-        el("button", { onclick: () => { track("logout"); if (!s.logoutBroken) location.href = `http://localhost:${PORT}/logged-out?stay`; } }, t("Tancar sessió", "Cerrar sesión")))) as HTMLDialogElement;
+        el("nav", { "aria-label": t("Navegació de perfil", "Navegación de perfil") }, el("ul", {}, el("li", {}, el("a", { "aria-label": t("Dades personals", "Datos personales") }, el("div", {}, el("span", {}, t("Dades personals", "Datos personales"))))))),
+        el("a", { "aria-label": t("Tancar sessió", "Cerrar sesión"), onclick: () => { track("logout"); if (!s.logoutBroken) location.href = `http://localhost:${PORT}/logged-out?stay`; } }, el("div", {}, el("span", {}, t("Tancar sessió", "Cerrar sesión")))))) as HTMLDialogElement;
     document.body.append(dialog);
   }
 
+  /** The frame around every page, as "salud inspect" showed it on the real site. */
   function shell() {
-    document.body.replaceChildren(
-      el("header", {}, el("button", { "aria-label": t("Obrir el menú de perfil", "Abrir el menú de perfil"), onclick: menu })),
-      el("section", {}, el("div", { id: "Layout", role: "region", "aria-label": t("Contingut principal", "Contenido principal") })));
+    const link = (label: string) => el("div", { role: "link", "aria-label": label }, el("span", {}), el("p", {}, label));
+    document.body.replaceChildren(el("main", {}, el("div", {}, el("section", {},
+      el("a", {}, t("Saltar al contingut principal", "Saltar al contenido principal")),
+      el("section", {},
+        el("header", {}, el("div", {}, el("button", { "aria-label": "Idioma" }), el("span", {}, el("button", { "aria-label": t("Obrir el menú de perfil", "Abrir el menú de perfil"), onclick: menu })))),
+        el("nav", {}, link(t("Inici", "Inicio")), link(t("Medicació", "Medicación")), link(t("Cites i agenda", "Citas y agenda")))),
+      el("section", {}, el("div", { id: "Layout", role: "region", "aria-label": t("Contingut principal", "Contenido principal") })),
+      el("div", { role: "status" }), el("section", {}, el("p", {}, "Peu de pàgina"), el("a", { href: "#" }, "Contacte"))))));
     if (s.captcha) document.body.append(el("iframe", { src: "/captcha-check", width: "200", height: "80" }));
     if (s.dialog) {
       const notice = el("dialog", { open: "" }, el("h2", {}, "Avís legal nou"), el("button", { onclick: () => track("accept") }, "Acceptar"));
