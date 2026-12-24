@@ -178,7 +178,7 @@ describe("lifecycle", { concurrency: 3 }, () => {
     await gone(w);
   }, fake);
 
-  inWorld("an unused session closes by itself", async (w) => { await w.login(); await gone(w); }, { idleMs: 5_000 });
+  inWorld("an unused session closes by itself", async (w) => { await w.login(); await gone(w); }, { idleMs: 9_000 });
   inWorld("a session closes at its total limit even if used", async (w) => {
     await w.login();
     w.portal.scenario.delay = 20_000;
@@ -193,7 +193,7 @@ describe("lifecycle", { concurrency: 3 }, () => {
   }, { chrome: ["/nonexistent/chrome"] });
 
   inWorld("wrong commands do nothing", async (w) => {
-    for (const args of [["reports", "3"], ["status", "--json"], ["meds", "--verbose"], ["inspect"], ["eval", "1"]]) assert.equal((await w.run(...args)).code, 2, args.join(" "));
+    for (const args of [["reports", "0"], ["reports", "3", "--json"], ["reports", "3", "window"], ["reports", "3", "4"], ["status", "--json"], ["meds", "--verbose"], ["inspect"], ["eval", "1"]]) assert.equal((await w.run(...args)).code, 2, args.join(" "));
     assert.match((await w.run()).out, /Unofficial/);
     assert.ok(!existsSync(w.base));
   });

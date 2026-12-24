@@ -6,6 +6,7 @@ export type Query =
   | { op: "list"; screen: Screen }
   | { op: "open"; screen: ItemScreen; index: number; signature: string }
   | { op: "next"; page: number }
+  | { op: "file"; index: number; signature: string }
   | { op: "detail"; screen: ItemScreen }
   | { op: "expand" }
   | { op: "inspect.open"; screen: ItemScreen }
@@ -87,10 +88,11 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       const box = date.parentElement!;
       const [first, title, place, ...rest] = [...box.children];
       if (first !== date || title?.tagName !== "P" || place?.tagName !== "P" || rest.length) return [];
-      const files = all(box.parentElement, "a,button").map((b) => b.getAttribute("aria-label") ?? "");
-      const offers = (labels: string[]) => files.some((f) => labels.some((l) => norm(f).startsWith(`${norm(l)} - `)));
-      const after = [text(place), ...(offers(L.reportDocument) ? ["pdf"] : []), ...(offers(L.reportImage) ? ["image"] : [])];
-      return [{ el: date, card: { section: "", name: text(title), before: [text(date)], after } }];
+      const files = all(box.parentElement, "a,button");
+      const file = (labels: string[]) => files.find((b) => labels.some((l) => norm(b.getAttribute("aria-label") ?? "").startsWith(`${norm(l)} - `)));
+      const pdf = file(L.reportDocument);
+      const after = [text(place), ...(pdf ? ["pdf"] : []), ...(file(L.reportImage) ? ["image"] : [])];
+      return [{ el: pdf, card: { section: "", name: text(title), before: [text(date)], after } }];
     });
     return { found, odd: false };
   }
@@ -257,6 +259,10 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     case "next":
       // Pressing twice must not skip a page.
       return press(page()?.number === q.page && !otherDialog() ? nextPage() : undefined);
+    case "file": {
+      const { found } = reports();
+      return press(!otherDialog() && JSON.stringify(found.map((f) => f.card)) === q.signature ? found[q.index]?.el : undefined);
+    }
     case "inspect.open":
       return press(otherDialog() ? undefined : cards(q.screen).found[0]?.el);
     case "detail":
@@ -271,4 +277,36 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     case "inspect":
       return shape((q.menuOnly && menu) || document.body, q.labels, q.tags, q.roles);
   }
+}
+
+/**
+ * The only code that runs in the page's own world, for the few seconds in which one report is fetched. LMS's button makes a file in memory
+ * and saves it to disk. This takes the file from memory and stops the saving. It puts everything back when it ends. Null means no file came.
+ */
+export function catchFile(origin: string, loginPaths: string, ms: number): Promise<Blob | null> | null {
+  if (location.origin !== origin || new RegExp(loginPaths).test(location.pathname)) return null;
+  const make = URL.createObjectURL;
+  const made = new Map<string, Blob>();
+  return new Promise((resolve) => {
+    const end = (file: Blob | null) => {
+      URL.createObjectURL = make;
+      removeEventListener("click", stop, true);
+      clearTimeout(timer);
+      resolve(file);
+    };
+    const stop = (event: Event) => {
+      const link = event.target;
+      if (!(link instanceof HTMLAnchorElement) || !link.hasAttribute("download")) return;
+      event.preventDefault();
+      const file = made.get(link.href);
+      if (file) end(file);
+    };
+    const timer = setTimeout(end, ms, null);
+    URL.createObjectURL = (object) => {
+      const address = make.call(URL, object);
+      if (object instanceof Blob) made.set(address, object);
+      return address;
+    };
+    addEventListener("click", stop, true);
+  });
 }

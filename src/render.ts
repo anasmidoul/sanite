@@ -1,6 +1,7 @@
 import type { Shape } from "./agent.ts";
 import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Screen } from "./labels.ts";
-import type { Appointment, Medication, ReadResult, Report } from "./lms.ts";
+import type { Appointment, Medication, OpenedReport, Person, ReadResult, Report } from "./lms.ts";
+import type { PdfPage } from "./pdf.ts";
 
 /** Page text is untrusted: drops terminal control characters and characters that reorder text. Keeps line breaks. */
 export const clean = (s: string) =>
@@ -44,7 +45,7 @@ export function json(result: ReadResult): string {
 
 export function human(result: ReadResult): string {
   const { screen, person, items, allPagesRead, lmsNotices, period } = result;
-  const out: string[] = [`Person: ${line(person.name)}${person.representedBy === null ? "" : ` (opened from the account of ${line(person.representedBy)})`}`, `Read:   ${new Date(result.readAt).toLocaleString("en-GB")}`];
+  const out = heading(person, result.readAt);
   if (period !== undefined) out.push(`Period: ${period ? `${period.from} to ${period.to}` : "(not found on the page)"}`);
   out.push("");
   const what = KINDS[screen][1];
@@ -53,6 +54,26 @@ export function human(result: ReadResult): string {
   for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : "number" in item ? report(item) : appointment(item, i + 1)), "");
   for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
   for (const limit of [...(items.length ? [] : [EMPTY]), ...LIMITS[screen]]) out.push(`Note: ${limit}`);
+  return out.join("\n");
+}
+
+const heading = (person: Person, readAt: string) => [
+  `Person: ${line(person.name)}${person.representedBy === null ? "" : ` (opened from the account of ${line(person.representedBy)})`}`, `Read:   ${new Date(readAt).toLocaleString("en-GB")}`,
+];
+
+/** The text of one report. Every line of the page is set in, so it can never look like a line of this tool. */
+export function opened({ person, readAt, report: r }: OpenedReport, pages: PdfPage[], columns: number): string {
+  const out = [...heading(person, readAt), "", ...report(r), ""];
+  const width = Math.max(...pages.map((p) => p.width)) + 3;
+  if (width > columns) out.push(`WARNING: make this window at least ${width} characters wide. In a narrower one, lines break and a value can end up under the wrong name.`, "");
+  for (const [i, page] of pages.entries()) {
+    out.push(`--- Page ${i + 1} of ${pages.length} ---`, ...(page.lines.length ? page.lines : ["(no text)"]).map((l) => `   ${line(l)}`.trimEnd()));
+    if (page.sideways.length) out.push("--- Written sideways on this page ---", ...page.sideways.map((l) => `   ${line(l)}`));
+    if (page.pictures) out.push(`Note: this page also has ${page.pictures} picture(s). What they show is not printed here.`);
+    out.push("");
+  }
+  out.push("Note: this is the text of the report as it is written. Colours, drawings and marks are not shown, and nothing is interpreted.",
+    "Note: before you rely on a value, compare it with the original: repeat the command with --window at the end.", "Note: only a health professional can interpret the results.");
   return out.join("\n");
 }
 

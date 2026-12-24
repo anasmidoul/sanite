@@ -7,9 +7,11 @@ import { claim, cleanLeftovers, destroy, socketPath } from "./files.ts";
 import { type Screen, SCREENS } from "./labels.ts";
 import { Lms, type Person } from "./lms.ts";
 
-/** The only things the socket accepts. */
+/** The only things the socket accepts, besides one report by its number. */
 export const COMMANDS = ["status", ...SCREENS, "inspect meds", "inspect appointments", "inspect reports", "logout"] as const;
-export type Command = (typeof COMMANDS)[number];
+export type Command = (typeof COMMANDS)[number] | `reports ${number}` | `reports ${number} window`;
+const REPORT = /^reports ([1-9]\d{0,3})( window)?$/;
+export const isCommand = (text: string): text is Command => (COMMANDS as readonly string[]).includes(text) || REPORT.test(text);
 
 /** What "salud login" sends over its private channel to the process it started. */
 export type LoginMessage = "attach" | "confirm" | "keep";
@@ -86,6 +88,8 @@ export async function runDaemon(options: Options): Promise<void> {
     if (inspected) return exclusive((l) => l.inspect(inspected));
     const confirmed = person;
     if (!confirmed) throw new SaludError("person_unclear");
+    const report = REPORT.exec(command);
+    if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed));
     return exclusive((l) => l.read(command as Screen, confirmed));
   }
 
@@ -111,8 +115,8 @@ export async function runDaemon(options: Options): Promise<void> {
       if (input.length > 64) return socket.destroy();
       if (!input.endsWith("\n")) return;
       socket.removeAllListeners("data").resume();
-      const command = COMMANDS.find((c) => `${c}\n` === input);
-      if (!command) return socket.destroy();
+      const command = input.slice(0, -1);
+      if (!isCommand(command)) return socket.destroy();
       owns = !running && command !== "status" && command !== "logout";
       let result: Reply;
       try {

@@ -1,4 +1,4 @@
-import { agent, type Card, type DetailState, type ListState, type Query, type Row, type Shape } from "./agent.ts";
+import { agent, type Card, catchFile, type DetailState, type ListState, type Query, type Row, type Shape } from "./agent.ts";
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { SaludError } from "./errors.ts";
@@ -27,6 +27,8 @@ export interface Report {
   centreAndService: string | null;
   pdf: boolean; image: boolean; notFound: string[];
 }
+
+export interface OpenedReport { readAt: string; person: Person; report: Report; /** The PDF in base64, or null if it was opened in the window. */ pdf: string | null }
 
 export interface ReadResult {
   screen: Screen; readAt: string; person: Person; items: (Medication | Appointment | Report)[]; allPagesRead: boolean; lmsNotices: string[];
@@ -68,6 +70,10 @@ export class Lms {
   /** The page last opened by this tool, and when its title was first seen. */
   #document = "";
   #opened: number | undefined;
+  /** The reports in the order last shown to the user, so that a number keeps meaning the same report. */
+  #shown: Card[] | undefined;
+  /** A report is open in a tab of its own. */
+  #second = false;
   cancelled = false;
 
   constructor(chrome: Chrome, options: Options) {
@@ -174,6 +180,7 @@ export class Lms {
   }
 
   async #goTo(path: string): Promise<void> {
+    if (this.#second) await this.showWindow(); // A page behind another tab may stand still.
     await this.#until({ op: "person.read" }, () => true, () => new SaludError("temporary"));
     try {
       // Only to learn when the page has stopped loading. Ends when the tab is released.
@@ -273,31 +280,87 @@ export class Lms {
     return { screen, readAt: new Date().toISOString(), person: expected, items, allPagesRead: !list.pager, lmsNotices: list.notices };
   }
 
-  /** Everything LMS shows about a report is on the list itself. No report is opened. */
-  async #reports(first: ListState, expected: Person): Promise<ReadResult> {
-    const cards = [...first.cards];
-    for (let list = first; list.page?.next; cards.push(...list.cards)) {
+  /** Every page of the list of reports. Only while a page is in use is it also the one on screen. */
+  async *#pages(first: ListState): AsyncGenerator<Card[]> {
+    yield first.cards;
+    for (let list = first; list.page?.next; ) {
       const { number, total } = list.page;
       await this.#press({ op: "next", page: number }, "page_changed");
       list = await this.#list("reports", number + 1);
       // A list that grew or shrank meanwhile would show a report twice, or not at all.
       if (!list.page || list.page.total !== total || !list.cards.length) throw new SaludError("temporary");
+      yield list.cards;
     }
+  }
+
+  /** Everything LMS shows about a report is on the list itself. No report is opened. */
+  async #reports(first: ListState, expected: Person): Promise<ReadResult> {
+    const cards: Card[] = [];
+    for await (const page of this.#pages(first)) cards.push(...page);
     await this.#check(expected);
-    const items = cards.map((card, i): Report => {
-      const notFound: string[] = [];
-      const get = (field: string, value: string | undefined) => value || (notFound.push(field), null);
-      const [place, ...files] = card.after;
-      return { number: i + 1, date: get("date", card.before[0]), title: get("title", card.name), centreAndService: get("centreAndService", place), pdf: files.includes("pdf"), image: files.includes("image"), notFound };
-    });
+    this.#shown = cards;
     const isFilter = (s: string) => LABELS.filter.some((l) => s.startsWith(l));
     const dates = first.notices.find(isFilter)?.match(/\d{2}\/\d{2}\/\d{4}/g) ?? [];
     return {
-      screen: "reports", readAt: new Date().toISOString(), person: expected, items,
+      screen: "reports", readAt: new Date().toISOString(), person: expected, items: cards.map((card, i) => toReport(card, i + 1)),
       period: dates.length === 2 ? { from: dates[0]!, to: dates[1]! } : null,
       allPagesRead: !cards.length || first.page?.total === cards.length,
       lmsNotices: first.notices.filter((s) => !isFilter(s)),
     };
+  }
+
+  /** Opens one report by its number. The PDF stays in memory: it is returned, or shown in a new tab of the window. */
+  async openReport(number: number, inWindow: boolean, expected: Person): Promise<OpenedReport> {
+    await this.#goTo(LABELS.reports.path);
+    await this.#watch("reports");
+    await this.#check(expected);
+    let before = 0;
+    for await (const cards of this.#pages(await this.#list("reports"))) {
+      const index = number - 1 - before;
+      const card = cards[index];
+      before += cards.length;
+      if (!card) continue;
+      if (this.#shown && JSON.stringify(this.#shown[number - 1]) !== JSON.stringify(card)) throw new SaludError("list_changed");
+      const report = toReport(card, number);
+      if (!report.pdf) throw new SaludError("no_pdf");
+      const file = await this.#file(index, JSON.stringify(cards));
+      await this.#check(expected);
+      const on = (body: string, more: object) => this.#chrome.send("Runtime.callFunctionOn", { objectId: file, functionDeclaration: `function(){${body}}`, returnByValue: true, ...more }, this.#session);
+      let pdf: string | null = null;
+      try {
+        if (inWindow) {
+          this.#second = true;
+          if (!(await on("return Boolean(open(URL.createObjectURL(this)))", { userGesture: true })).result.value) throw new SaludError("temporary");
+        } else {
+          pdf = (await on(`return new Promise((done)=>{const r=new FileReader();r.onload=()=>done(String(r.result).split(",")[1]||"");r.onerror=()=>done("");this.size>${MAX_PDF}?done(""):r.readAsDataURL(this)})`, { awaitPromise: true })).result.value;
+          if (!pdf) throw new SaludError("pdf_broken");
+        }
+      } catch (error) {
+        throw error instanceof ProtocolError ? new SaludError("temporary") : error;
+      }
+      return { readAt: new Date().toISOString(), person: expected, report, pdf };
+    }
+    throw new SaludError("no_report");
+  }
+
+  /** Presses LMS's "Descarregar" and catches the file before it is saved. Returns Chrome's handle for it. */
+  async #file(index: number, signature: string): Promise<string> {
+    try {
+      // The second lock: from here on this Chrome saves no file at all, whoever asks for it.
+      await this.#chrome.send("Browser.setDownloadBehavior", { behavior: "deny" });
+      if ((await this.#place()) !== "lms") throw new SaludError("temporary");
+      const expression = `(${catchFile.toString()})(${JSON.stringify(this.#options.origin)},${JSON.stringify(LOGIN_PATHS.source)},${0.8 * this.#options.loadMs})`;
+      const { result } = await this.#chrome.send("Runtime.evaluate", { expression }, this.#session);
+      if (!result.objectId) throw new SaludError("temporary");
+      if (!(await this.#once<{ pressed: boolean }>({ op: "file", index, signature }))?.pressed) throw new SaludError("page_changed");
+      const file = await this.#chrome.send("Runtime.awaitPromise", { promiseObjectId: result.objectId }, this.#session);
+      if (file.result?.objectId) return file.result.objectId;
+    } catch (error) {
+      if (!(error instanceof ProtocolError)) throw error;
+    }
+    // LMS says nothing on screen when it cannot fetch a report. If it ended the session, this says so.
+    await this.#until({ op: "person.read" }, () => true, () => new SaludError("temporary"));
+    throw new SaludError("temporary");
   }
 
   async #detail(screen: ItemScreen, ready: (state: DetailState) => boolean): Promise<DetailState> {
@@ -420,6 +483,7 @@ export class Lms {
   /** Presses LMS's own logout and accepts its question. Returns whether LMS then said the session is closed. */
   async logOut(): Promise<boolean> {
     try {
+      if (this.#second) await this.showWindow();
       await this.#press({ op: "person.open", despiteDialog: true }, "person_unclear");
       await this.#press({ op: "logout" }, "page_changed");
       let accepted = false;
@@ -437,6 +501,15 @@ export class Lms {
     } catch { /* Chrome is closed next in any case. */ }
     return false;
   }
+}
+
+const MAX_PDF = 20_000_000;
+
+function toReport(card: Card, number: number): Report {
+  const notFound: string[] = [];
+  const get = (field: string, value: string | undefined) => value || (notFound.push(field), null);
+  const [place, ...files] = card.after;
+  return { number, date: get("date", card.before[0]), title: get("title", card.name), centreAndService: get("centreAndService", place), pdf: files.includes("pdf"), image: files.includes("image"), notFound };
 }
 
 const sameLabel = (a: string, b: string) => {

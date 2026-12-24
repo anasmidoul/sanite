@@ -4,12 +4,13 @@ import { connect } from "node:net";
 import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Options } from "./config.ts";
-import { type Command, COMMANDS, type LoginMessage, type Reply, type Status } from "./daemon.ts";
+import { type Command, isCommand, type LoginMessage, type Reply, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, SaludError } from "./errors.ts";
 import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts";
 import { SCREENS } from "./labels.ts";
-import type { Outline, Person, ReadResult } from "./lms.ts";
-import { clean, human, json, outline } from "./render.ts";
+import type { OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
+import { readPdf } from "./pdf.ts";
+import { clean, human, json, opened, outline } from "./render.ts";
 
 const HELP = `salud - see your own prescriptions, appointments and reports from La Meva Salut
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
@@ -17,7 +18,9 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
   salud login                  open a Chrome window; you log in, then press Enter here
   salud meds [--json]          active prescriptions
   salud appointments [--json]  upcoming appointments
-  salud reports [--json]       list of reports and lab results (it opens none of them)
+  salud reports [--json]       list of reports and lab results (opens none of them)
+  salud reports 3              the text of report number 3, as it is written
+  salud reports 3 --window     the original of report number 3, in the Chrome window
   salud status                 whether a session is open
   salud logout                 log out of La Meva Salut, close Chrome, delete its data
   salud inspect meds           page structure only, without your data, to report a problem
@@ -42,8 +45,8 @@ export async function main(args: string[], options: Options): Promise<number> {
     if (["", "help", "--help", "-h"].includes(command)) return say(named(HELP)), 0;
     if (command === "login") return await login(options);
     const asJson = args.at(-1) === "--json";
-    const name = (asJson ? args.slice(0, -1) : args).join(" ") as Command;
-    if (!COMMANDS.includes(name) || (asJson && !isScreen(name))) throw new SaludError("usage");
+    const name = (asJson ? args.slice(0, -1) : args).join(" ").replace(/^(reports \S+) --window$/, "$1 window");
+    if (!isCommand(name) || (args.at(-1) === "window") || (asJson && !isScreen(name))) throw new SaludError("usage");
     return await run(name, asJson, options);
   } catch (error) {
     const [exit, message] = ERRORS[codeOf(error)];
@@ -53,7 +56,8 @@ export async function main(args: string[], options: Options): Promise<number> {
 }
 
 async function run(name: Command, asJson: boolean, options: Options): Promise<number> {
-  if (isScreen(name) || name.startsWith("inspect")) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
+  const report = name.startsWith("reports ");
+  if (isScreen(name) || report || name.startsWith("inspect")) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
   let data: unknown;
   try {
     data = await ask(name, options);
@@ -69,6 +73,10 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     const { lmsLogout } = data as { lmsLogout: boolean | null };
     if (lmsLogout === false) say("La Meva Salut's own logout could not be confirmed.");
     say("Chrome is closed and its temporary data is deleted.");
+  } else if (report) {
+    const result = data as OpenedReport;
+    if (result.pdf === null) return say("The report is open in a new tab of the Chrome window. Close that tab when you finish. The tool saves no file."), 0;
+    say(opened(result, await readPdf(new Uint8Array(Buffer.from(result.pdf, "base64"))), process.stdout.columns || 80));
   } else if (isScreen(name)) {
     say((asJson ? json : human)(data as ReadResult));
   } else {
