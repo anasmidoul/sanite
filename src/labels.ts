@@ -247,6 +247,8 @@ export const LABELS = {
     nextWeek: ["Setmana següent", "Semana siguiente"],
     hours: ["Seleccionar Hora"],
     hoursLoading: ["Carregant franjas horàries"],
+    /** Goes back to the proposal with the day and hour chosen. It sends nothing. */
+    choose: ["Seleccionar"],
     back: ["Tornar", "Volver"],
     leave: ["Sortir", "Salir", "Botó, Sortir", "Botón, Salir"],
     /** The only questions of LMS the tool answers. All of them only leave, or go on waiting. */

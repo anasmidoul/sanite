@@ -29,6 +29,10 @@ export const ERRORS = {
   too_long: [28, "This is too long to hand to an AI safely, so nothing is shown. The patient can read it with salud in the terminal."],
   telling_page: [29, "The structure of this page alone could give away the reason for your visit, so it is not shown."],
   no_reason: [30, "There is no reason with that number. La Meva Salut lists {count}, numbered from 1. To see them, run salud slots"],
+  slot_gone: [31, "La Meva Salut does not show that day and hour as free now, or proposes another one. It shows the same when something fails on its side. Nothing is booked, and nothing is ready to send. To see the free hours, run salud slots with the number of the reason and the day"],
+  booking_open: [32, "It is still not known what became of an earlier booking, so no new one is started. Look at your appointments first."],
+  visit_exists: [33, "Your agenda already has a visit on that day at that hour. No booking was started."],
+  booking_unknown: [34, "UNKNOWN: the tool cannot tell whether the visit is booked. This does NOT mean that it is not. The agenda does not show it, or could not be read. La Meva Salut can go on showing an older copy of the agenda for about five minutes. Do not send it again before you know. Wait five minutes, look at the agenda in the Chrome window or with salud appointments, or call your centre."],
   unsupported: [19, "This version only works on macOS."],
 } as const satisfies Record<string, readonly [number, string]>;
 

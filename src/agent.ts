@@ -15,6 +15,7 @@ export type Query =
   | { op: "reason"; index: number; signature: string }
   | { op: "week"; after: string }
   | { op: "day"; day: string }
+  | { op: "hour" | "choose"; day: string; time: string }
   | { op: "still"; from?: string }
   | { op: "inspect.open"; screen: ItemScreen }
   | { op: "inspect"; menuOnly: boolean; labels: string[]; careLabels: string[]; tags: string[]; roles: string[] };
@@ -283,6 +284,8 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
   const isChosen = (cell: Element) => cell.getAttribute("aria-selected") === "true";
   const openDay = (cell: Element) => seen(cell) && cell.getAttribute("aria-disabled") !== "true";
   const hourGroup = () => (bookingAt("calendar") ? all(main, '[role="radiogroup"]').find((g) => is(g.getAttribute("aria-label"), L.booking.hours)) : undefined);
+  const hourButtons = () => all(hourGroup() ?? null, '[role="radio"]');
+  const chooseButton = () => (bookingAt("calendar") ? (all(main, "button") as HTMLButtonElement[]).find((b) => labelled(b, L.booking.choose) && !b.disabled) : undefined);
   const changeLink = () => (bookingAt("proposal") ? all(main, "button").find((b) => labelled(b, L.booking.change)) : undefined);
   const nextWeek = () => (bookingAt("calendar") ? all(main, "button").find((b) => labelled(b, L.booking.nextWeek)) : undefined);
 
@@ -297,7 +300,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
   /** The only things that may ever be pressed inside LMS's booking pages, or in a window over them. */
   function bookingControls(): (Element | undefined)[] {
     const loggingOut = dialogs.find((d) => leaves(d).some((el) => is(text(el), L.logoutQuestion)));
-    return [...reasons().found.map((f) => f.el), changeLink(), nextWeek(), ...cells().filter(openDay), wayOut(), ...all(loggingOut ?? null, "button").filter((b) => is(text(b), L.logoutAccept))];
+    return [...reasons().found.map((f) => f.el), changeLink(), nextWeek(), ...cells().filter(openDay), ...hourButtons(), chooseButton(), wayOut(), ...all(loggingOut ?? null, "button").filter((b) => is(text(b), L.logoutAccept))];
   }
 
   function booking(): BookingState {
@@ -334,7 +337,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     const week = cells();
     const chosen = week.filter((c) => seen(c) && isChosen(c));
     // LMS can leave the hours of a day of another week on screen. Hours belong to the one day chosen in this week, or to none.
-    const hours = chosen.length === 1 ? all(group ?? null, '[role="radio"]').map((r) => ({ time: text(r), chosen: r.getAttribute("aria-checked") === "true" })) : [];
+    const hours = chosen.length === 1 ? hourButtons().map((r) => ({ time: text(r), chosen: r.getAttribute("aria-checked") === "true" })) : [];
     return {
       where, header: header(), busy: busy() || all(main, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), B.hoursLoading)), captcha: captcha(), expired: expired(), dialog: otherDialog(),
       title: text(all(main, "h1")[0]),
@@ -473,6 +476,14 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       return press(!otherDialog() && cells()[0]?.dataset.ymd === q.after ? nextWeek() : undefined);
     case "day":
       return press(otherDialog() ? undefined : cells().find((c) => c.dataset.ymd === q.day && openDay(c)));
+    case "hour":
+    case "choose": {
+      const { days, hours, dialog } = booking();
+      if (dialog || !days.some((d) => d.chosen && d.day === q.day)) return { pressed: false };
+      const chosen = hours.filter((h) => h.chosen).map((h) => h.time).join();
+      if (q.op === "choose") return press(chosen === q.time ? chooseButton() : undefined);
+      return chosen === q.time ? { pressed: true } : press(hourButtons().find((b) => text(b) === q.time));
+    }
     case "leave":
       return press(wayOut());
     case "since": {

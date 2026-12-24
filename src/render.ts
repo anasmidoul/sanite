@@ -121,6 +121,7 @@ const OUTCOMES: Record<Outcome, string> = {
   not_available_here: "La Meva Salut is showing its old booking page now, which opens another application that this tool cannot read. This does NOT mean there are no slots. Look in the Chrome window, or call your centre.",
   asks_questions_first: `La Meva Salut asks you questions before it proposes anything for this reason, and the tool never answers for you. ${BY_HAND}`,
   other_list: `This reason opens another list of reasons, which this tool does not open. ${BY_HAND}`,
+  ready: "Nothing is booked yet.",
   unknown_reason: `The tool does not know what this reason opens. ${BY_HAND}`,
 };
 const EMERGENCY = "This is not for emergencies. If you need help now, call 112, or 061 Salut Respon.";
@@ -142,7 +143,7 @@ const DAY = {
 export function booking({ readAt, person, outcome, reasons, reason, proposal, day, lmsNotices, left }: Booking, asJson: boolean): string {
   const listed = outcome === "reasons";
   const goesOn = ["callback_or_request_only", "document_request", "asks_questions_first", "other_list", "unknown_reason"].includes(outcome);
-  const limits = [EMERGENCY, ...(listed ? REASON_NOTES : []), ...(proposal ? SLOT_NOTES : []), ...(left || goesOn ? [] : ["The tool could not leave the booking page by itself. Nothing was sent. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
+  const limits = [EMERGENCY, ...(listed ? REASON_NOTES : []), ...(outcome === "slots" ? SLOT_NOTES : []), ...(left || goesOn || outcome === "ready" ? [] : ["The tool could not leave the booking page by itself. Nothing was sent. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
   if (asJson) {
     const { name, representedBy } = person;
     return JSON.stringify(deepClean({
@@ -161,7 +162,7 @@ export function booking({ readAt, person, outcome, reasons, reason, proposal, da
   if (listed) out.push("");
   if (proposal) {
     out.push(
-      "First slot proposed", field("Date", `${proposal.date} (${line(proposal.dateText)})`), field("Time", proposal.time), field("How", proposal.modality), field("Professional", proposal.professional),
+      outcome === "ready" ? "Ready in the Chrome window" : "First slot proposed", field("Date", `${proposal.date} (${line(proposal.dateText)})`), field("Time", proposal.time), field("How", proposal.modality), field("Professional", proposal.professional),
       field("Service", proposal.service), field("Centre", proposal.centre), ...(proposal.place || proposal.notFound.includes("place") ? [field("Place", proposal.place)] : []), "",
     );
   }

@@ -81,7 +81,10 @@ export interface Scenario {
   proposalDelay: number | null; hourDelay: number; weekDelay: number;
   /** Another person's record opens with this page. */ swapAtBooking: "list" | "proposal" | "calendar" | "chosen" | null;
   bookingTrick: "" | "old page" | "no list" | "other h1" | "other section" | "bare section" | "other label" | "renamed" | "leaves" | "wrong title" | "no ids" | "no date" | "no centre" | "strange message" | "question" | "must write" | "dialog"
-    | "short week" | "deaf day" | "bad hour" | "hours error" | "calendar message" | "late slot" | "other hour";
+    | "short week" | "deaf day" | "bad hour" | "hours error" | "calendar message" | "late slot" | "other hour" | "deaf hour";
+  /** Visits in the agenda besides the usual ones, as [day, hour]. */ booked: [string, string][];
+  /** The invented user presses the final button by hand; how long LMS then takes; LMS says "confirmed" but its agenda never shows it; its agenda shows the copy it had before. */
+  userSends: boolean; sendDelay: number; lost: boolean; staleAgenda: boolean;
 }
 
 export const NORMAL: Scenario = {
@@ -91,7 +94,7 @@ export const NORMAL: Scenario = {
   older: 2, since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, laterExtra: false, laterHelp: false, laterNotice: false, leaveAfter: null, lateSwap: false, pxm: false, pastLink: true,
   // A Wednesday, in a week that ends in another year.
   assistant: false, campaign: false, first: "2032-12-29 09:30", free: { "2032-12-29": ["09:30", "10:15", "12:00"], "2032-12-31": ["08:45"], "2033-01-05": ["11:00", "11:10"], "2033-01-26": ["16:20"], "2033-01-28": ["17:00"], "2033-02-02": ["10:00"] },
-  proposal: "slot", proposalDelay: null, hourDelay: 60, weekDelay: 20, swapAtBooking: null, bookingTrick: "",
+  proposal: "slot", proposalDelay: null, hourDelay: 60, weekDelay: 20, swapAtBooking: null, bookingTrick: "", booked: [], userSends: false, sendDelay: 100, lost: false, staleAgenda: false,
 };
 
 const FILES = {
@@ -110,6 +113,10 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
     const send = (type: string, body: string, status = 200) => response.writeHead(status, { "content-type": `${type}; charset=utf-8`, "cache-control": "no-store", "content-security-policy": RULES }).end(body);
     if (url.pathname === "/scenario") return send("application/json", JSON.stringify(portal.scenario));
     if (url.pathname === "/data") return void setTimeout(() => send("text/plain", ""), Number(url.searchParams.get("ms")));
+    if (url.pathname === "/book") {
+      if (!portal.scenario.lost) portal.scenario.booked = [...portal.scenario.booked, [url.searchParams.get("day")!, url.searchParams.get("time")!]];
+      return send("text/plain", "");
+    }
     if (url.pathname === "/document") {
       const { file } = portal.scenario;
       return void setTimeout(() => (file === "none" ? send("text/plain", "", 500) : send("text/plain", FILES[file].toString("base64"))), portal.scenario.fileDelay);
@@ -283,7 +290,14 @@ function app(this: void) {
         ...(i === 0 ? [accordion(t("Última dispensació", "Última dispensación"), () => [el("ul", {}, row(t("Nom del medicament o producte sanitari ", "Nombre del medicamento o producto sanitario"), names()[0]!), row(t("Dia en què es va recollir", "Dia en que se recogió"), "05/06/2031"), row(t("Farmàcia o lloc de dispensació", "Farmacia o lugar de dispensación"), S.pharmacy!))])] : [])));
   }
 
-  const visits = () => Array.from({ length: s.appointments }, (_, i) => ({ date: s.undated && !i ? "" : `Dilluns ${i + 5} de maig, 2031`, time: s.undated && !i ? "-" : `0${i + 8}:15h`, phone: i === 1 }));
+  const visits = () => {
+    const usual = Array.from({ length: s.appointments }, (_, i) => ({ date: s.undated && !i ? "" : `Dilluns ${i + 5} de maig, 2031`, time: s.undated && !i ? "-" : `0${i + 8}:15h`, phone: i === 1 }));
+    // Like LMS, the tab can keep an older copy.
+    const booked: [string, string][] = s.staleAgenda ? JSON.parse(sessionStorage.agenda ?? "[]") : s.booked;
+    sessionStorage.agenda = JSON.stringify(booked);
+    const words = (day: string) => new Intl.DateTimeFormat(s.lang, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(day)).replace(",", "").replace(/^./, (c) => c.toUpperCase()).replace(/^(\S+) (\d+) (.*)$/, `$1 $2 $3, ${day.slice(0, 4)}`);
+    return [...usual, ...booked.map(([day, time]) => ({ date: words(day), time: `${time}h`, phone: false }))];
+  };
   async function agenda(root: HTMLElement, me: number) {
     root.replaceChildren(el("output", { "aria-live": "polite", "aria-busy": "true" }, el("span", {}, t("Carregant les dades de la cita", "Cargando"))));
     // LMS asks again after a second if the first answer is "not ready yet".
@@ -294,7 +308,7 @@ function app(this: void) {
     const head = [el("h1", {}, "Agenda"), el("p", {}, t("Consulta les cites que tens programades per a visites i proves diagnòstiques. És possible que no es mostrin totes ja que els centres sanitaris s'estan incorporant progressivament a l'agenda.", "Consulta las citas que tienes programadas para visitas y pruebas diagnósticas. Es posible que no se muestren todas ya que los centros sanitarios se están incorporando progresivamente a la agenda.")),
       s.booking ? el("button", { onclick: () => { track("request"); go("/cites-agenda/solicitud"); } }, t("Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria")) : null].filter((k) => k !== null);
     if (s.error) return root.replaceChildren(...head, el("div", { role: "alert" }, el("p", {}, t("No s’han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.", ""))));
-    root.replaceChildren(...head, ...(s.appointments ? [el("h2", {}, t("Properes cites", "Próximas citas")), ...(s.action ? [el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}, "Anul·lar la cita")), el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}), el("p", {}, "Anul·lar la cita"))] : []), el("div", {}, ...visits().map((v, i) =>
+    root.replaceChildren(...head, ...(visits().length ? [el("h2", {}, t("Properes cites", "Próximas citas")), ...(s.action ? [el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}, "Anul·lar la cita")), el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}), el("p", {}, "Anul·lar la cita"))] : []), el("div", {}, ...visits().map((v, i) =>
       el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => { track(`visit ${i}`); go("/cites-agenda/agenda/detall-cita", { i }); } },
         el("div", {}, el("h3", {}, v.date ? `${v.date} · ${v.time}` : ""), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, s.title ?? nasty(S.visit!)), el("p", {}, s.title ?? "Servei de zimbre"), el("p", {}, S.centre!))))))))]
       : [el("div", {}, el("p", {}, t("Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.")))]),

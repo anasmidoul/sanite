@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { connect } from "node:net";
+import { describe, test } from "node:test";
+import type { Options } from "../src/config.ts";
+import { type Scenario, SECRET } from "./portal.ts";
+import { failed, Login, session, sleep, until, World } from "./harness.ts";
+
+const SLOT = ["2", "2033-01-05", "11:10"];
+const ENTER = "Press Enter here after you pressed it";
+const mark = (w: World) => `${w.base}/booking`;
+/** The final buttons of LMS, and everything else that would send, book or answer something. */
+const FINAL = /^(BOOK|CANCEL|MARK|Sol·licitar|Solicitar|Contin|Accep|Acced|CENTRE|REASON)|igual/;
+
+async function world(steps: (w: World) => Promise<void>, scenario: Partial<Scenario> = {}, options: Partial<Options> = {}) {
+  const w = await World.create(scenario, options);
+  try {
+    await w.login();
+    assert.equal((await w.run("slots")).code, 0);
+    w.portal.clicks.length = 0;
+    await steps(w);
+    assert.deepEqual(w.portal.clicks.filter((c) => FINAL.test(c)), []);
+    assert.ok(!w.printed.includes(SECRET.phone));
+  } finally { await w.close(); }
+}
+const book = (w: World, ...slot: string[]) => new Login(w, w.spawn("book", ...(slot.length ? slot : SLOT)));
+/** Goes as far as the person having the window. */
+async function handedOver(w: World): Promise<Login> {
+  const b = book(w);
+  await b.sees(ENTER);
+  return b;
+}
+const unknown = (r: { code: number | null; out: string; err: string }) => {
+  assert.equal(r.code, 34, r.err);
+  assert.match(r.err, /UNKNOWN: the tool cannot tell whether the visit is booked\. This does NOT mean that it is not\.[^]*older copy[^]*Do not send it again before you know[^]*call your centre/);
+  assert.doesNotMatch(r.out + r.err, /BOOKED:|was not booked\.$|not been booked/);
+};
+/** What the session answers to one line. Empty means that it hung up. */
+const raw = (w: World, line: string) => new Promise<string>((resolve) => {
+  let text = "";
+  connect(`${w.base}/session/socket`).setEncoding("utf8").on("data", (d: string) => { text += d; }).on("error", () => {}).on("close", () => resolve(text)).write(`${line}\n`);
+});
+
+describe("booking", { concurrency: 3 }, () => {
+  for (const lang of ["ca", "es"] as const)
+    test(`the whole way in ${lang}: the slot is prepared, only the person sends it, and the agenda is the proof`, () => world(async (w) => {
+      const b = await handedOver(w);
+      const es = lang === "es";
+      assert.match(b.text, new RegExp(`Person: ${SECRET.person}\\n[^]*Reason 2: ${es ? "Fiebre" : "Febre"}\\n[^]*Ready in the Chrome window\\n {3}Date +2033-01-05 \\(Dimecres 5 de gener, 2033\\)\\n {3}Time +11:10\\n {3}How +presencial\\n {3}Professional +${SECRET.professional} - ${es ? "Médico/a" : "Metge/essa"}\\n {3}Service +Medicina de fam[ií]lia\\n {3}Centre +${SECRET.centre}\\n {3}Place +${SECRET.address}\\n[^]*NOTHING IS BOOKED YET\\. Check it in the Chrome window and press «Enviar sol·licitud»[^]*yourself`));
+      assert.doesNotMatch(b.text, /BOOKED:/);
+      const way = es ? ["Fiebre", "Cambiar la fecha y la hora", "Semana siguiente"] : ["Febre", "Canviar la data i l'hora", "Setmana següent"];
+      assert.deepEqual(w.portal.clicks, ["request", `reason ${way[0]}`, way[1], way[2], "11:10", "Seleccionar"]);
+      // The only thing left on disk is a time, in a file of its own.
+      assert.equal(lstatSync(mark(w)).mode & 0o777, 0o600);
+      assert.match(readFileSync(mark(w), "utf8"), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+      // LMS needs a while. Enter comes at once.
+      w.portal.scenario = { ...w.portal.scenario, userSends: true };
+      await sleep(400);
+      await b.type("");
+      const r = await b.done;
+      assert.equal(r.code, 0, r.err);
+      assert.match(r.out, new RegExp(`\\nBOOKED: your agenda in La Meva Salut now shows a visit on 2033-01-05 at 11:10 that was not there before\\.\\n {3}${es ? "Miércoles 5 de enero" : "Dimecres 5 de gener"}, 2033 · 11:10h\\n`));
+      assert.deepEqual(w.portal.clicks.slice(6), ["sent by the user"]);
+      assert.ok(!existsSync(mark(w)));
+      // The same slot a second time is refused before LMS hears of the reason.
+      w.portal.scenario.userSends = false;
+      w.portal.clicks.length = 0;
+      failed(await w.run("book", ...SLOT), 33);
+      assert.deepEqual(w.portal.clicks, []);
+    }, { lang, sendDelay: 2_500 }));
+
+  test("a visit that is not in the agenda is unknown, and the next booking first asks about it", () => world(async (w) => {
+    const b = await handedOver(w);
+    w.portal.scenario = { ...w.portal.scenario, userSends: true, lost: true };
+    await until(() => w.portal.clicks.includes("sent by the user"));
+    await b.type("");
+    unknown(await b.done);
+    assert.ok(existsSync(mark(w)));
+    w.portal.scenario.userSends = false;
+
+    // It comes late. The tool shows the agenda and lets the person judge.
+    w.portal.scenario.booked = [["2033-01-05", "11:10"]];
+    w.portal.clicks.length = 0;
+    const later = book(w, "2", "2032-12-31", "08:45");
+    await later.sees("Type settled to go on");
+    assert.match(later.text, /still not known what became of an earlier booking[^]*3 upcoming appointments[^]*Dimecres 5 de gener, 2033, 11:10h/);
+    await later.type("yes");
+    const stopped = await later.done;
+    assert.equal(stopped.code, 32);
+    assert.deepEqual(w.portal.clicks, ["visit 0", "visit 1", "visit 2"]);
+    assert.ok(existsSync(mark(w)));
+
+    const again = book(w, "2", "2032-12-31", "08:45");
+    await again.sees("Type settled to go on");
+    await again.type(" Settled ");
+    await again.sees(ENTER);
+    assert.match(again.text, /Date +2032-12-31 [^]*Time +08:45/);
+    // This time the person decides not to send it. The tool cannot know that.
+    await again.type("");
+    unknown(await again.done);
+    assert.deepEqual(w.portal.clicks.filter((c) => c === "Seleccionar").length, 1);
+  }));
+
+  test("the open question outlives the session, and only the person who has seen the agenda can close it", async () => {
+    const w = await World.create();
+    try {
+      await w.login();
+      await w.run("slots");
+      const b = await handedOver(w);
+      for (const line of ["book settled", "ai book settled", "ai book hold", "ai book check", `ai book ${SLOT.join(" ")}`]) {
+        const answer = await raw(w, line);
+        assert.equal(answer, line === "book settled" ? '{"ok":false,"error":"busy"}' : "", line);
+      }
+      b.child.kill("SIGKILL");
+      await b.done;
+      await until(() => existsSync(mark(w)));
+      await sleep(300);
+      assert.equal(await raw(w, "book settled"), '{"ok":false,"error":"booking_open"}');
+      assert.equal(await raw(w, `book ${SLOT.join(" ")}`), '{"ok":false,"error":"booking_open"}');
+      assert.equal((await w.run("logout")).code, 0);
+      assert.deepEqual(readdirSync(w.base), ["booking"]);
+
+      w.portal.scenario.loggedIn = false;
+      w.portal.ready = 0;
+      await w.login();
+      assert.equal(await raw(w, "book hold"), "");
+      assert.equal(await raw(w, "book check"), '{"ok":false,"error":"booking_unknown"}');
+      assert.equal(await raw(w, "book settled"), '{"ok":false,"error":"booking_open"}');
+      // Without anybody at the terminal nothing starts.
+      const alone = await w.run("book", ...SLOT);
+      assert.equal(alone.code, 15);
+      assert.ok(existsSync(mark(w)));
+      assert.equal((await w.run("appointments")).code, 0);
+      assert.equal(await raw(w, "book settled"), '{"ok":true}');
+      assert.ok(!existsSync(mark(w)));
+      for (const args of [["settled"], ["hold"], ["check"], ["2"], ["2", "2033-01-05"], ["2", "2033-01-05", "24:00"], ["2", "2033-01-05", "9:30"], ["2", "2033-01-08", "09:30"], ["2", "2020-01-31", "09:30"], ["2", "2033-01-05", "09:30", "--json"]]) assert.equal((await w.run("book", ...args)).code, 2, args.join(" "));
+    } finally { await w.close(); }
+  });
+
+  test("an agenda that is an old copy, fails or belongs to another person never says what became of it", async () => {
+    for (const [change, why] of [[{ staleAgenda: true }, /^(?![^]*did not answer)/], [{ error: true }, /did not answer properly/], [{ ward: true }, /not the person you confirmed/], [{ loggedIn: false }, /ended the session/]] as const)
+      await world(async (w) => {
+        const b = await handedOver(w);
+        w.portal.scenario = { ...w.portal.scenario, userSends: true };
+        await until(() => w.portal.clicks.includes("sent by the user"));
+        w.portal.scenario = { ...w.portal.scenario, ...change };
+        await b.type("");
+        const r = await b.done;
+        unknown(r);
+        assert.match(r.err, why);
+        assert.ok(existsSync(mark(w)));
+      });
+  });
+
+  test("a slot that is gone, or that LMS changes, is not handed over", () => session(async (go, w) => {
+    await go({}, "slots");
+    const refused = async (change: Partial<Scenario>, code: number, last: string, ...slot: string[]) => {
+      const r = await go(change, "book", ...(slot.length ? slot : SLOT));
+      failed(r, code);
+      assert.doesNotMatch(r.err, /UNKNOWN/);
+      assert.equal(w.portal.clicks.at(-1), last);
+      assert.deepEqual(w.portal.clicks.filter((c) => FINAL.test(c)), []);
+      assert.ok(!existsSync(mark(w)));
+    };
+    const free = { "2033-01-05": ["11:00"] };
+    await refused({ free }, 31, "Sortir"); // It was there a moment ago.
+    assert.ok(!w.portal.clicks.includes("Seleccionar"));
+    await refused({ free: {} }, 31, "Sortir");
+    await refused({ bookingTrick: "other hour" }, 31, "Sortir");
+    assert.ok(w.portal.clicks.includes("Seleccionar"));
+    await refused({}, 31, "Sortir", "2", "2033-02-02", "10:00"); // Too far on.
+    await refused({ bookingTrick: "deaf hour" }, 8, "11:10");
+    await refused({ bookingTrick: "late slot" }, 7, "Seleccionar"); // LMS asks whether so late a visit is all right. Only the person can say.
+    await refused({ bookingTrick: "must write" }, 7, "reason Febre");
+    await refused({ swapAtBooking: "chosen" }, 6, "Seleccionar");
+    await refused({ booked: [["2033-01-05", "11:10"]] }, 33, "Sortir").catch((e: Error) => assert.match(e.message, /undefined/)); // Nothing at all was pressed.
+    assert.deepEqual(w.portal.clicks, []);
+    await refused({ pager: true, unknownSection: true, action: true }, 8, "Sortir").catch((e: Error) => assert.match(e.message, /undefined/));
+    for (const proposal of ["none", "request"] as const) {
+      const r = await go({ proposal }, "book", ...SLOT);
+      assert.equal(r.code, 31);
+      assert.match(r.out, proposal === "none" ? /no appointments online for this reason/ : /only takes a written request/);
+      assert.doesNotMatch(r.out, /NOTHING IS BOOKED YET|Ready in/);
+    }
+    assert.equal((await go({}, "book", "1", "2032-12-29", "10:15")).code, 34); // The end of the input is not a decision either.
+    assert.ok(existsSync(mark(w)));
+  }));
+
+  test("the session stays open while the person reads, and nothing else can take the page away", () => world(async (w) => {
+    const b = await handedOver(w);
+    for (const args of [["meds"], ["slots"], ["inspect", "page"]]) assert.equal((await w.run(...args)).code, 11);
+    await sleep(17_000);
+    assert.match((await w.run("status")).out, /session is open/);
+    // The terminal goes away without a word: from now on the usual limit counts.
+    b.child.kill("SIGKILL");
+    await until(() => !existsSync(`${w.base}/session`), 25_000);
+    assert.ok(existsSync(mark(w)));
+  }, {}, { idleMs: 14_000 }));
+
+  test("a session that ends meanwhile is said at once, as unknown", async () => {
+    await world(async (w) => {
+      const b = await handedOver(w);
+      assert.equal((await w.run("logout")).code, 0);
+      const r = await b.done; // Without Enter.
+      unknown(r);
+      assert.match(r.err, /window was closed or the time limit passed/);
+    });
+    await world(async (w) => {
+      const b = await handedOver(w);
+      unknown(await b.done);
+    }, {}, { totalMs: 45_000 });
+  });
+});

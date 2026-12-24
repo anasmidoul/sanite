@@ -222,8 +222,20 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
       ...row(t("Servei", "Servicio"), "service", missing(t("Medicina de família", "Medicina de familia"))), trick === "no centre" ? null : el("p", {}, nasty(S.centre!)), ...row(t("Professional", "Profesional"), "professional", missing(`${nasty(S.professional!)} - ${t("Metge/essa", "Médico/a")}`)),
       phone ? status(`${t("Aquesta visita es farà per telèfon al número", "Esta visita se hará por teléfono al número")} ${S.phone}. ${t("Si necessites modificar alguna dada, posa’t en contacte amb el teu centre.", "Si necesitas modificar algún dato, ponte en contacto con tu centro.")}`) : null),
       ...send(s.proposal === "request" || trick === "must write"));
+    // The invented user presses it, not the tool: that would leave "BOOK" behind.
+    const timer = setInterval(async () => {
+      if (!current()) return clearInterval(timer);
+      if (!(await (await fetch("/scenario")).json()).userSends || !current()) return;
+      clearInterval(timer);
+      root.replaceChildren(spinner());
+      await wait(s.sendDelay);
+      await fetch(`/book?day=${day}&time=${time}`);
+      track("sent by the user");
+      if (current()) go(`${BOOKING}/confirmada`);
+    }, 100);
     if (trick === "dialog") document.body.append(el("div", { role: "dialog" }, el("h2", {}, "Avís nou"), button("Acceptar")));
   }
+  const confirmed = (root: HTMLElement) => root.replaceChildren(el("h1", {}, "Cita confirmada"), button(t("Veure cita a l'agenda", "Ver cita en la agenda")), button(t("Sortir", "Salir")));
   /** LMS comes here by itself when 7 appointments are waiting. */
   function refused(root: HTMLElement) {
     root.replaceChildren(el("p", { "aria-hidden": "true" }, "Sol·licitud de cita"), el("h1", { "aria-hidden": "true" }, "x"), alert("alert", t("Es podrà crear una nova sol·licitud quan les actuals s’hagin gestionat.", "Se podrá crear una nueva solicitud cuando las actuales se hayan gestionado."), t("Per més informació, posa't en contacte amb el teu centre d'atenció primària (CAP)", "Para más información, ponte en contacto con tu centro de atención primaria (CAP)")),
@@ -271,7 +283,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
       const hours = trick === "bad hour" ? ["9 i mitja"] : free(d);
       hour = hours[0] ?? "";
       const pick = (h: string) => { hour = h; for (const b of slots.querySelectorAll("[role=radio]")) b.setAttribute("aria-checked", String(b.textContent === h)); };
-      slots.replaceChildren(trick === "hours error" ? alert("alert", t("No s’han pogut carregar les hores disponibles per al dia seleccionat. Torna-ho a intentar més tard.", "No se han podido cargar las horas disponibles para el día seleccionado. Vuelve a intentarlo más tarde.")) : hours.length ? el("div", { role: "radiogroup", "aria-label": "Seleccionar Hora" }, ...hours.map((h) => button(h, () => pick(h), { role: "radio", "aria-checked": String(h === hour) })))
+      slots.replaceChildren(trick === "hours error" ? alert("alert", t("No s’han pogut carregar les hores disponibles per al dia seleccionat. Torna-ho a intentar més tard.", "No se han podido cargar las horas disponibles para el día seleccionado. Vuelve a intentarlo más tarde.")) : hours.length ? el("div", { role: "radiogroup", "aria-label": "Seleccionar Hora" }, ...hours.map((h) => button(h, () => { if (trick !== "deaf hour") pick(h); }, { role: "radio", "aria-checked": String(h === hour) })))
         : alert("alert", t("No hi ha hores disponibles per al dia seleccionat. Si us plau, tria un altre dia.", "No hay horas disponibles para el día seleccionado. Por favor, escoge otro día.")));
       draw();
       if (trick === "calendar message") root.append(alert("alert", "Pel que descrius, necessites atenció mèdica immediata. Truca al 112."));
@@ -307,6 +319,6 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
 
   return {
     "/llistat-notificacions": notifications, "/e-consulta": eConsulta, "/e-consulta/atencio-primaria": mailbox, "/medicacio/historial": previousMeds,
-    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": proposal, "/cites-agenda/solicitud/error-solicitud": refused, "/cites-agenda/solicitud/refinament-verola-mico": steps, "/pxm/cites/refinament-verola-mico": steps, "/gestions-tramits/baixa-medica": steps, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
+    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": proposal, "/cites-agenda/solicitud/error-solicitud": refused, "/cites-agenda/solicitud/confirmada": confirmed, "/cites-agenda/solicitud/refinament-verola-mico": steps, "/pxm/cites/refinament-verola-mico": steps, "/gestions-tramits/baixa-medica": steps, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
   };
 }

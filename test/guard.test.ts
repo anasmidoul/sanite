@@ -15,6 +15,8 @@ const report = { section: "", name: "X", before: ["01/01/2031"], after: ["Y", "p
 const day = (chosen: boolean) => Array.from({ length: 7 }, (_, i) => `<td role="gridcell" data-ymd="2033-01-0${i + 3}" aria-disabled="false" aria-selected="${chosen && i === 2}" ${i === 2 ? "T" : ""}>${i + 3}</td>`).join("");
 const table = (chosen = false) => `<table><tbody><tr>${day(chosen)}</tr></tbody></table>`;
 
+const hours = (chosen: string, more = "") => `<div role="radiogroup" aria-label="Seleccionar Hora"><button role="radio" aria-checked="true">${chosen}</button>${more}</div>`;
+
 /** For every query that presses something: a page on which it finds what it looks for. "T" marks that control. */
 const PRESSES: [Query, string, string][] = [
   [{ op: "person.open" }, "/home", `<button T aria-label="Obrir el menú de perfil"></button>`],
@@ -37,6 +39,8 @@ const PRESSES: [Query, string, string][] = [
   [{ op: "change" }, BOOKING.proposal, main(`<button T>Canviar la data i l'hora</button>`)],
   [{ op: "week", after: "2033-01-03" }, BOOKING.calendar, main(`<button T>Setmana següent</button>${table().replace(" T>", ">")}`)],
   [{ op: "day", day: "2033-01-05" }, BOOKING.calendar, main(table())],
+  [{ op: "hour", day: "2033-01-05", time: "11:10" }, BOOKING.calendar, main(`${table(true).replace(" T>", ">")}${hours("11:00", `<button T role="radio" aria-checked="false">11:10</button>`)}`)],
+  [{ op: "choose", day: "2033-01-05", time: "11:00" }, BOOKING.calendar, main(`${table(true).replace(" T>", ">")}${hours("11:00")}<button T>Seleccionar</button>`)],
   [{ op: "leave" }, BOOKING.proposal, main(`<button T aria-label="Botó, Sortir">Sortir</button>`)],
   [{ op: "leave" }, BOOKING.calendar, main(`<button T>Tornar</button>`)],
   [{ op: "leave" }, BOOKING.calendar, `<div role="dialog"><h2>Segur que vols tornar?</h2><button T>Tornar sense desar</button></div>`],
@@ -123,6 +127,10 @@ describe("what may never be pressed", () => {
     // A question that the tool does not know, a day that is closed, a control of another page.
     assert.deepEqual(await press({ op: "leave" }, BOOKING.proposal, `<div role="dialog"><h2>Cita fora del període recomanat</h2><button T>Sortir</button></div>`), { pressed: false, clicks: 0 });
     assert.deepEqual(await press({ op: "day", day: "2033-01-05" }, BOOKING.calendar, main(table()), `t.setAttribute("aria-disabled", "true")`), { pressed: false, clicks: 0 });
+    // "Seleccionar" only for exactly the day and the hour asked for.
+    const [query, path, page] = PRESSES.find(([q]) => q.op === "choose")!;
+    for (const wrong of [{ day: "2033-01-06" }, { time: "11:10" }, { time: "" }]) assert.deepEqual(await press({ ...query, ...wrong } as Query, path, page), { pressed: false, clicks: 0 });
+    for (const change of [`t.disabled = true`, `document.querySelector("[aria-selected=true]").setAttribute("aria-selected", "false")`]) assert.deepEqual(await press(query, path, page, change), { pressed: false, clicks: 0 });
     assert.deepEqual(await press({ op: "change" }, BOOKING.list, main(`<button T>Canviar la data i l'hora</button>`)), { pressed: false, clicks: 0 });
   });
 });

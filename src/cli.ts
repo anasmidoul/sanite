@@ -3,7 +3,7 @@ import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { ask } from "./ask.ts";
 import type { Options } from "./config.ts";
-import { type Command, isCommand, isList, isSlots, type LoginMessage, type Reply, type Status } from "./daemon.ts";
+import { type Command, isBook, isCommand, isList, isSlots, type LoginMessage, type Reply, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
 import type { Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
@@ -27,6 +27,9 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
   salud slots 4                the first free slot for reason number 4, and the free hours of that day
   salud slots 4 2027-01-14     the same, with the free hours of that day. Reserves nothing.
                                La Meva Salut receives the reason, and may record that you looked
+  salud book 4 2027-01-14 09:30
+                               puts exactly that slot on screen in the Chrome window. Only you can
+                               send it: the tool never presses the last button
   salud login --ai             as login, and an AI program may read this session through salud mcp
   salud mcp                    for AI programs: they start it themselves
   salud status                 whether a session is open
@@ -43,7 +46,7 @@ inside an AI assistant, that assistant's provider receives everything printed.`;
 
 /** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|slots|status|logout|inspect|mcp|help)\b)/g, `${typed} `);
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|slots|book|status|logout|inspect|mcp|help)\b)/g, `${typed} `);
 
 const say = (text: string) => process.stdout.write(`${text}\n`);
 const tell = (text: string) => process.stderr.write(`${text}\n`);
@@ -58,10 +61,10 @@ export async function main(args: string[], options: Options): Promise<number> {
     const asJson = args.at(-1) === "--json";
     const name = (asJson ? args.slice(0, -1) : args).join(" ");
     if (!isCommand(name) || (asJson && !isList(name) && !isSlots(name))) throw new SaludError("usage");
-    return await run(name, asJson, options);
+    return await (isBook(name) ? book(name, options) : run(name, asJson, options));
   } catch (error) {
     tell(`salud: ${named(messageOf(error))}`);
-    if (codeOf(error) === "no_link" && args[0] === "slots") tell("Your centre may not offer online booking in La Meva Salut.");
+    if (codeOf(error) === "no_link" && /^(slots|book)$/.test(args[0]!)) tell("Your centre may not offer online booking in La Meva Salut.");
     return ERRORS[codeOf(error)][0];
   }
 }
@@ -69,7 +72,7 @@ export async function main(args: string[], options: Options): Promise<number> {
 async function run(name: Command, asJson: boolean, options: Options): Promise<number> {
   const report = /^reports \d/.test(name);
   if (isList(name) || report || name.startsWith("inspect")) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
-  if (isSlots(name)) tell(`${name === "slots" ? "" : "La Meva Salut will receive the reason you chose. It may record that you looked at it.\n"}Reading La Meva Salut. This can take two minutes or more. Nothing is reserved or booked. Please leave the Chrome window alone.`);
+  if (isSlots(name)) tell(`${name === "slots" ? "" : `${SENDS}\n`}Reading La Meva Salut. This can take two minutes or more. Nothing is reserved or booked. Please leave the Chrome window alone.`);
   let data: unknown;
   try {
     data = await ask(name, options);
@@ -101,6 +104,67 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     say(detail ? `\n== First item, opened\n${outline(detail)}` : name === "inspect reports" ? "\n== No report was opened" : "\n== No item could be opened");
   }
   return 0;
+}
+
+const SENDS = "La Meva Salut will receive the reason you chose. It may record that you looked at it.";
+
+/** Prepares one booking, hands the window to the person, and then looks at the agenda. Only the person can send it. */
+async function book(name: Command, options: Options): Promise<number> {
+  const prepare = () => {
+    tell(`${SENDS}\nPreparing the booking. This can take three minutes or more. Nothing is sent. Please leave the Chrome window alone.`);
+    return ask(name, options) as Promise<Booking>;
+  };
+  let result: Booking;
+  try {
+    result = await prepare();
+  } catch (error) {
+    if (codeOf(error) !== "booking_open") throw error;
+    tell(`${named(messageOf(error))} Reading them now.`);
+    say(human((await ask("appointments", options)) as ReadResult));
+    const answer = await prompt('\nIs the earlier booking settled? It is if you see it in this list, or if you know that it was not booked.\nIf you are not sure, call your centre first. Type settled to go on, or press Enter to stop: ');
+    if (answer.trim().toLowerCase() !== "settled") throw error;
+    await ask("book settled", options);
+    result = await prepare();
+  }
+  say(booking(result, false));
+  if (result.outcome !== "ready") return ERRORS.slot_gone[0];
+  say(`
+NOTHING IS BOOKED YET. Check it in the Chrome window and press «Enviar sol·licitud» («Enviar solicitud» in Spanish) yourself.
+The session stays open while you read, but not longer than 60 minutes after login.
+`);
+  const { day, time } = { day: result.proposal!.date, time: result.proposal!.time };
+  const left = new AbortController();
+  try {
+    const lost = ask("book hold", options, left.signal).then(() => { throw new SaludError("session_closed"); });
+    lost.catch(() => {});
+    await prompt("Press Enter here after you pressed it, or if you decided not to: ", lost as Promise<never>);
+    left.abort();
+    tell("Reading your agenda. This can take a minute or more. Please leave the Chrome window alone.");
+    const visit = (await ask("book check", options)) as string[] | null;
+    if (!visit) throw new SaludError("booking_unknown");
+    say(`\nBOOKED: your agenda in La Meva Salut now shows a visit on ${day} at ${time} that was not there before.\n   ${visit.map((l) => clean(l).replaceAll("\n", " ")).join("\n   ")}`);
+    return 0;
+  } catch (error) {
+    // From here on nothing that fails may read like "not booked".
+    if (codeOf(error) !== "booking_unknown") tell(`\nsalud: ${named(messageOf(error))}`);
+    throw new SaludError("booking_unknown");
+  } finally {
+    left.abort();
+  }
+}
+
+/** One question at the terminal. "meanwhile" can end it. Ctrl-C and the end of the input do too. */
+async function prompt(text: string, meanwhile?: Promise<never>): Promise<string> {
+  if (process.stdin.readableEnded) throw new SaludError("cancelled");
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  const closed = new Promise<never>((_, reject) => { terminal.once("close", () => reject(new SaludError("cancelled"))); });
+  closed.catch(() => {});
+  try {
+    return await Promise.race([terminal.question(text), closed, ...(meanwhile ? [meanwhile] : [])]);
+  } finally {
+    terminal.removeAllListeners("close");
+    terminal.close();
+  }
 }
 
 const AI_NOTICE = `

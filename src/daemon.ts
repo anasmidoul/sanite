@@ -3,16 +3,17 @@ import { createServer, type Server, type Socket } from "node:net";
 import { Chrome } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { codeOf, type ErrorCode, SaludError } from "./errors.ts";
-import { claim, cleanLeftovers, destroy, socketPath } from "./files.ts";
+import { claim, cleanLeftovers, closeQuestion, destroy, hasQuestion, openQuestion, socketPath } from "./files.ts";
 import { INSPECTIONS, LISTS } from "./labels.ts";
 import { Lms, type OpenedReport, type Person, type Reader, type ReadResult } from "./lms.ts";
 
 /** The only things the socket accepts, written as the user types them. */
 type ListCommand = keyof typeof LISTS | `reports --from ${string}`;
-export type Command = "status" | "logout" | ListCommand | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} --window` | "slots" | `slots ${number}` | `slots ${number} ${string}`;
+export type Command = "status" | "logout" | ListCommand | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} --window` | "slots" | `slots ${number}` | `slots ${number} ${string}` | `book ${number} ${string}`;
 const REPORT = /^reports ([1-9]\d{0,3})( --window)?$/;
 const FROM = /^reports --from (\d{4}-\d{2}-\d{2})$/;
 const SLOTS = /^slots(?: ([1-9]\d?)(?: (\d{4}-\d{2}-\d{2}))?)?$/;
+const BOOK = /^book ([1-9]\d?) (\d{4}-\d{2}-\d{2}) ((?:[01]\d|2[0-3]):[0-5]\d)$/;
 const exists = (text: string) => { const day = new Date(`${text}T00:00:00Z`); return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === text; };
 /** Today where LMS is. */
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
@@ -22,7 +23,14 @@ const isDay = (text: string) => exists(text) && text >= "1990-01-01" && text <= 
 const isAhead = (text: string) => exists(text) && text >= today() && new Date(text).getUTCDay() % 6 !== 0;
 export const isList = (text: string): text is ListCommand => Object.hasOwn(LISTS, text) || isDay(FROM.exec(text)?.[1] ?? "");
 export const isSlots = (text: string) => { const [found, , day] = SLOTS.exec(text) ?? []; return found !== undefined && (day === undefined || isAhead(day)); };
-export const isCommand = (text: string): text is Command => text === "status" || text === "logout" || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text) || isSlots(text);
+export const isBook = (text: string) => isAhead(BOOK.exec(text)?.[2] ?? "");
+export const isCommand = (text: string): text is Command => text === "status" || text === "logout" || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text) || isSlots(text) || isBook(text);
+/**
+ * What "salud book" sends by itself after it handed over the window: it is still waiting for the person; look at the agenda; the person
+ * settled an earlier booking. Nobody can type them as a command, and an AI cannot ask for them.
+ */
+export type BookStep = "book hold" | "book check" | "book settled";
+const isBookStep = (text: string): text is BookStep => ["book hold", "book check", "book settled"].includes(text);
 /** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report and the status. */
 export type AiCommand = `ai ${"status" | ListCommand | `reports ${number}`}`;
 const isAiCommand = (text: string): text is AiCommand => /^ai (status|reports [1-9]\d{0,3})$/.test(text) || (text.startsWith("ai ") && isList(text.slice(3)));
@@ -50,6 +58,11 @@ export async function runDaemon(options: Options): Promise<void> {
   let state: Status["state"] = "waiting for login";
   /** Only the person at the terminal can set this, while logging in. */
   let aiAllowed = false;
+  /** The slot that the person has in the window to send, and the terminals that wait for them meanwhile. */
+  let handed: { day: string; time: string } | undefined;
+  const waiting = new Set<Socket>();
+  /** Whether the person has seen the agenda since the last booking was handed over. */
+  let agendaSeen = false;
   let running: Promise<unknown> | undefined;
   let ending: Promise<void> | undefined;
   let leaving: Promise<{ lmsLogout: boolean | null }> | undefined;
@@ -73,7 +86,7 @@ export async function runDaemon(options: Options): Promise<void> {
   process.on("unhandledRejection", () => void end());
 
   // Wall-clock time, so that time asleep counts too.
-  const overLimit = () => Date.now() - started > options.totalMs || (!running && Date.now() - lastUse > options.idleMs);
+  const overLimit = () => Date.now() - started > options.totalMs || (!running && !waiting.size && Date.now() - lastUse > options.idleMs);
 
   const reply = (message: Reply) => { if (process.connected) process.send!(message, () => {}); };
 
@@ -97,7 +110,7 @@ export async function runDaemon(options: Options): Promise<void> {
     }
   }
 
-  async function handle(command: Command | AiCommand, reader: Reader = "person"): Promise<unknown> {
+  async function handle(command: Command | AiCommand | BookStep, reader: Reader = "person"): Promise<unknown> {
     if (isAiCommand(command)) {
       const asked = command.slice(3) as Command;
       if (asked === "status") return handle(asked);
@@ -105,22 +118,51 @@ export async function runDaemon(options: Options): Promise<void> {
       return unnamed((await handle(asked, "ai")) as ReadResult | OpenedReport);
     }
     if (command === "status") {
-      const left = Math.min(options.idleMs - (running ? 0 : Date.now() - lastUse), options.totalMs - (Date.now() - started));
+      const left = Math.min(options.idleMs - (running || waiting.size ? 0 : Date.now() - lastUse), options.totalMs - (Date.now() - started));
       return { state, minutesLeft: Math.max(0, Math.ceil(left / 60_000)), ai: aiAllowed } satisfies Status;
     }
     if (command === "logout") return (leaving ??= logOut()); // A second logout waits for the first.
     if (leaving) throw new SaludError("session_closed");
     if (state === "waiting for login") throw new SaludError("login_unfinished");
+    // Any other command would take the page away while the person is about to send it.
+    if (waiting.size && command !== "book check") throw new SaludError("busy");
     const inspected = INSPECTIONS.find((s) => command === `inspect ${s}`);
     if (inspected) return exclusive((l) => l.inspect(inspected));
     const confirmed = person;
     if (!confirmed) throw new SaludError("person_unclear");
+    if (command === "book settled") {
+      if (!agendaSeen) throw new SaludError("booking_open");
+      return closeQuestion(options.base);
+    }
+    if (command === "book check") {
+      if (!handed) throw new SaludError("booking_unknown");
+      const { day, time } = handed;
+      handed = undefined;
+      const visit = await exclusive((l) => l.visitAt(day, time, confirmed));
+      if (visit) closeQuestion(options.base);
+      return visit;
+    }
+    const [, number, day, time] = BOOK.exec(command) ?? [];
+    if (day && time) {
+      if (hasQuestion(options.base)) throw new SaludError("booking_open");
+      return exclusive(async (l) => {
+        const booking = await l.booking({ number: Number(number), day, time }, confirmed, reader);
+        if (booking.outcome !== "ready") return booking;
+        openQuestion(options.base); // Before the window is theirs: whatever happens next, it is remembered.
+        agendaSeen = false;
+        handed = { day, time };
+        await l.showWindow();
+        return booking;
+      });
+    }
     const report = REPORT.exec(command);
     if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed, reader));
     const slots = SLOTS.exec(command);
     if (slots) return exclusive((l) => l.booking({ number: Number(slots[1] ?? 0), day: slots[2] }, confirmed, reader));
     const from = FROM.exec(command)?.[1];
-    return exclusive((l) => l.read(from ? "reports" : LISTS[command as keyof typeof LISTS], confirmed, reader, from));
+    const answer = await exclusive((l) => l.read(from ? "reports" : LISTS[command as keyof typeof LISTS], confirmed, reader, from));
+    if (command === "appointments" && reader === "person") agendaSeen = true;
+    return answer;
   }
 
   async function logOut(): Promise<{ lmsLogout: boolean | null }> {
@@ -146,7 +188,14 @@ export async function runDaemon(options: Options): Promise<void> {
       if (!input.endsWith("\n")) return;
       socket.removeAllListeners("data").resume();
       const command = input.slice(0, -1);
-      if (!isCommand(command) && !isAiCommand(command)) return socket.destroy();
+      if (!isCommand(command) && !isAiCommand(command) && !isBookStep(command)) return socket.destroy();
+      if (command === "book hold") {
+        // Never answered. It lasts as long as the terminal waits, and only then the idle time counts again.
+        if (!handed) return socket.destroy();
+        waiting.add(socket);
+        socket.once("close", () => { waiting.delete(socket); lastUse = Date.now(); });
+        return;
+      }
       owns = !running && command !== "status" && command !== "ai status" && command !== "logout";
       let result: Reply;
       try {
