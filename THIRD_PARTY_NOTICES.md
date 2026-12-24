@@ -13,3 +13,11 @@ guess a character or skip a damaged part.
 
 `pdfjs-dist` also carries fonts and WebAssembly modules under other licences (`standard_fonts/LICENSE_*`, `wasm/LICENSE_*`). The
 tool does not use them.
+
+## MCP TypeScript SDK (`@modelcontextprotocol/server` 2.6.0)
+
+Copyright the Model Context Protocol contributors. Apache License 2.0, older parts MIT; the full text is in
+`node_modules/@modelcontextprotocol/server/LICENSE`. <https://github.com/modelcontextprotocol/typescript-sdk>
+
+It brings `@modelcontextprotocol/core` (the same licence), `zod` (MIT) and `@opentelemetry/api` (Apache-2.0). The last one is
+only an interface: with nothing connected to it, as here, it records and sends nothing.

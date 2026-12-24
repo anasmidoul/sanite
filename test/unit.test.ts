@@ -11,6 +11,7 @@ import { checkSocket, claim, cleanLeftovers, sessionDir, socketPath } from "../s
 import type { Chrome } from "../src/chrome.ts";
 import { LABELS } from "../src/labels.ts";
 import { isShape, Lms, LOGIN_PATHS, placeOf } from "../src/lms.ts";
+import { fit } from "../src/mcp.ts";
 import { clean, human, json, opened, outline } from "../src/render.ts";
 import { processes, until } from "./harness.ts";
 
@@ -65,6 +66,17 @@ test("inspect accepts numbers only, and prints only its own words", () => {
   assert.ok(isShape([0, -1, -2, 3, 0, [[1, 2, -1, -1, 2, []]]]));
   for (const bad of ["x", [0, 0, 0, "Maria", 0, []], [0, 0, 0, 0, 0, ["Maria"]], [9999, 0, 0, 0, 0, []], [0, 0, 0, 0, 0.5, []], [0, 0, 0, 0, 0, [], "Maria"], [0, 0, 0, 0, 0]]) assert.ok(!isShape(bad), JSON.stringify(bad));
   assert.equal(outline([-2, -2, -2, -2, 1, []]), "other-element role=other label=(hidden) (text hidden) [frame, same site]");
+});
+
+test("an answer for an AI is cut only between items, and says so", () => {
+  const items = Array.from({ length: 5 }, (_, i) => ({ n: i, text: "x".repeat(10_000) }));
+  const { nextStart, warning, items: shown } = fit(items, 2);
+  assert.deepEqual([shown, nextStart], [items.slice(1, 3), 4]);
+  assert.match(warning!, /^PARTIAL: this answer holds 2 to 3 of 5\./);
+  assert.deepEqual(fit(items, 4), { total: 5, items: items.slice(3) });
+  assert.match(fit(items, 6).warning!, /no number 6/);
+  assert.deepEqual(fit([], 1), { total: 0, items: [] });
+  assert.throws(() => fit([{ text: "x".repeat(40_000) }], 1), fails("too_long"));
 });
 
 test("every error has its own exit code, and none can be read as an empty list", () => {

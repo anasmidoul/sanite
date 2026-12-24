@@ -17,6 +17,7 @@ in your terminal. It only reads. It never asks for your password, and it cannot 
   your access if you break the terms. That risk falls on you, the patient. Read them and decide for yourself.
 - **Don't run it inside an AI assistant unless you mean to share the result.** If you run `salud` from Claude Code,
   Cursor, Codex or a similar tool, everything it prints is sent to that AI provider. Use a separate terminal app.
+  To let an AI read on purpose, see [Use with an AI assistant](#use-with-an-ai-assistant).
 - **Use it only for a record you are allowed to see**: your own, or one La Meva Salut lets you open as a representative.
 - **It has only been tried briefly on a real account.** No real prescription, appointment or report has been checked
   field by field yet. See [What was tested](#what-was-tested).
@@ -58,6 +59,7 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud reports [--json]` | Number, date, title, centre and service of each report, whether it has a PDF or an image, and the period searched. It opens none of them |
 | `salud reports 3` | The text of report number 3, laid out as on its pages. If it cannot be read for certain, it shows no values and says why |
 | `salud reports 3 --window` | Opens the original of report number 3 in a new tab of the Chrome window |
+| `salud login --ai` | The same as `login`, and for this session an AI program may read your record. See [below](#use-with-an-ai-assistant) |
 | `salud status` | Whether a session is open. Shows no health data |
 | `salud logout` | Presses La Meva Salut's own "Tancar sessió" and accepts its question, closes Chrome and deletes the profile |
 | `salud inspect meds` | The structure of a page without your data, to [report a problem](#reporting-a-problem). Also for `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications`, `messages` and `booking` |
@@ -107,6 +109,8 @@ Every failure has its own message on the error output and its own exit code, and
 | 18 | The Chrome window was closed |
 | 20 / 21 / 22 | No report with that number / it has no document / the list changed, so the number may mean another report |
 | 23 / 24 / 25 | The report is a picture / cannot be read for certain / is damaged, locked or too large. No values are shown |
+| 26 | La Meva Salut shows no link to that page |
+| 27 / 28 | Only for AI programs: you have not allowed access in this session / the answer is too long |
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
@@ -118,6 +122,55 @@ recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool re
 (the account holder, when the record is somebody else's), `status` (`ok` or `empty`), `allPagesRead`, `lmsNotices`,
 `limits` and `items`. For reports there is also `period`, with `from` and `to` as La Meva Salut writes them. A field that was not found is `null`, and its name is listed in
 that item's `notFound`. If the command fails, nothing is printed on the standard output, so check the exit code.
+
+## Use with an AI assistant
+
+`salud mcp` lets an AI program on your Mac read your record through the [Model Context Protocol](https://modelcontextprotocol.io).
+It is **off** until you allow it, and only for one session at a time:
+
+```sh
+salud login --ai     # log in as usual, confirm the person, read the notice, type yes
+salud logout         # ends the session, and the AI's access with it
+```
+
+- **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms. The AI program
+  may also keep the conversation on your disk. `salud` cannot take anything back.
+- The AI can ask for the session status, your prescriptions, your appointments, your list of reports and the text of a report.
+  It cannot log in, choose the person, turn its access on, open the window, log out, or change anything.
+- The session process checks this, not the AI program: without your yes it answers no question.
+- The lists leave out your name and the name of the person you represent. **The text of a report can hold your name and
+  identity numbers**, and notes or comments can too.
+- Every answer carries today's date, the warnings, the period and whether anything is missing. An AI can still leave them
+  out or get a value wrong. Compare anything important with La Meva Salut.
+- Text on the site could try to give the AI orders. The tool marks it as data and offers nothing that changes your record, but it
+  cannot control what the AI does with its other tools.
+- **An AI that can use your terminal does not need this switch.** Claude Code or Codex, for example, could run `salud meds` in any
+  open session, just like you. Their own permission question is what stops them, so read it before you accept.
+
+Add it once to your AI program. If `which salud` prints nothing, run `npm link` first.
+
+**Claude Code**
+
+```sh
+claude mcp add --transport stdio --scope user salud -- salud mcp
+```
+
+**Claude Desktop**: open Settings > Developer > Edit Config, add this, then quit and reopen the app. It does not know your terminal's
+folders, so write the full paths that `which node` prints and where this folder is.
+
+```json
+{ "mcpServers": { "salud": { "command": "/full/path/to/node", "args": ["/full/path/to/salud-cli/dist/main.js", "mcp"] } } }
+```
+
+**Codex**: add this to `~/.codex/config.toml`. It asks you before each reading, and waits long enough.
+
+```toml
+[mcp_servers.salud]
+command = "salud"
+args = ["mcp"]
+tool_timeout_sec = 300
+default_tools_approval_mode = "prompt"
+```
 
 ## Known limits
 
@@ -185,6 +238,7 @@ for `salud inspect` alone; `meds`, `appointments` and `reports` refuse to work.
 | `inspect reports` | yes | yes, same day |
 | `inspect` for the other pages, and `inspect page` | yes | **not yet** |
 | The list of reports, and reading one | yes, with invented PDFs | **not yet** |
+| `salud mcp`, with a real MCP client | yes | **not yet**, and not tried inside Claude Code, Claude Desktop or Codex |
 | Logout, including the site's own question | yes | yes, same day |
 | Session expiry, waiting room, old screens, Spanish | yes | **not yet** |
 

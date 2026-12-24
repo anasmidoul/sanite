@@ -5,19 +5,26 @@ import type { Options } from "./config.ts";
 import { codeOf, type ErrorCode, SaludError } from "./errors.ts";
 import { claim, cleanLeftovers, destroy, socketPath } from "./files.ts";
 import { INSPECTIONS, type Screen, SCREENS } from "./labels.ts";
-import { Lms, type Person } from "./lms.ts";
+import { Lms, type OpenedReport, type Person, type ReadResult } from "./lms.ts";
 
 /** With INSPECTIONS and one report by its number, the only things the socket accepts. */
 export const COMMANDS = ["status", ...SCREENS, "logout"] as const;
 export type Command = (typeof COMMANDS)[number] | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} window`;
 const REPORT = /^reports ([1-9]\d{0,3})( window)?$/;
 export const isCommand = (text: string): text is Command => (COMMANDS as readonly string[]).includes(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text);
+/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report and the status. */
+export type AiCommand = `ai ${"status" | Screen | `reports ${number}`}`;
+const isAiCommand = (text: string): text is AiCommand => /^ai (status|reports [1-9]\d{0,3})$/.test(text) || SCREENS.some((s) => text === `ai ${s}`);
 
 /** What "salud login" sends over its private channel to the process it started. */
-export type LoginMessage = "attach" | "confirm" | "keep";
+export type LoginMessage = "attach" | "confirm" | "confirm ai" | "keep";
 export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode; count?: number };
 
-export interface Status { state: "waiting for login" | "not confirmed" | "open"; minutesLeft: number }
+export interface Status { state: "waiting for login" | "not confirmed" | "open"; minutesLeft: number; ai: boolean }
+
+/** What an AI gets: no name. Only whether the record is the account holder's own. */
+export type Unnamed<T extends { person: Person }> = Omit<T, "person"> & { ownRecord: boolean };
+const unnamed = <T extends { person: Person }>({ person, ...rest }: T): Unnamed<T> => ({ ...rest, ownRecord: person.representedBy === null });
 
 /** The background process: owns Chrome, the profile and the socket, for one login. */
 export async function runDaemon(options: Options): Promise<void> {
@@ -30,6 +37,8 @@ export async function runDaemon(options: Options): Promise<void> {
   let server: Server | undefined;
   let person: Person | undefined;
   let state: Status["state"] = "waiting for login";
+  /** Only the person at the terminal can set this, while logging in. */
+  let aiAllowed = false;
   let running: Promise<unknown> | undefined;
   let ending: Promise<void> | undefined;
   let leaving: Promise<{ lmsLogout: boolean | null }> | undefined;
@@ -59,6 +68,7 @@ export async function runDaemon(options: Options): Promise<void> {
 
   /** One command at a time. The caller going away stops it. */
   async function exclusive<T>(job: (lms: Lms) => Promise<T>): Promise<T> {
+    while (running && lms?.cancelled) await new Promise((r) => { setTimeout(r, 50); }); // It is about to end.
     if (running) throw new SaludError("busy");
     if (!lms || ending) throw new SaludError("not_logged_in");
     const active = lms;
@@ -76,10 +86,16 @@ export async function runDaemon(options: Options): Promise<void> {
     }
   }
 
-  async function handle(command: Command): Promise<unknown> {
+  async function handle(command: Command | AiCommand): Promise<unknown> {
+    if (isAiCommand(command)) {
+      const asked = command.slice(3) as Command;
+      if (asked === "status") return handle(asked);
+      if (!aiAllowed) throw new SaludError(person ? "ai_off" : "login_unfinished");
+      return unnamed((await handle(asked)) as ReadResult | OpenedReport);
+    }
     if (command === "status") {
       const left = Math.min(options.idleMs - (running ? 0 : Date.now() - lastUse), options.totalMs - (Date.now() - started));
-      return { state, minutesLeft: Math.max(0, Math.ceil(left / 60_000)) } satisfies Status;
+      return { state, minutesLeft: Math.max(0, Math.ceil(left / 60_000)), ai: aiAllowed } satisfies Status;
     }
     if (command === "logout") return (leaving ??= logOut()); // A second logout waits for the first.
     if (leaving) throw new SaludError("session_closed");
@@ -116,8 +132,8 @@ export async function runDaemon(options: Options): Promise<void> {
       if (!input.endsWith("\n")) return;
       socket.removeAllListeners("data").resume();
       const command = input.slice(0, -1);
-      if (!isCommand(command)) return socket.destroy();
-      owns = !running && command !== "status" && command !== "logout";
+      if (!isCommand(command) && !isAiCommand(command)) return socket.destroy();
+      owns = !running && command !== "status" && command !== "ai status" && command !== "logout";
       let result: Reply;
       try {
         if (overLimit()) throw new SaludError("session_closed"); // After a sleep, this can come before the timer.
@@ -179,8 +195,8 @@ export async function runDaemon(options: Options): Promise<void> {
         const code = codeOf(error);
         reply({ ok: false, error: code === "session_expired" ? "login_unfinished" : code });
       }
-    } else if ((message === "confirm" && candidate) || (message === "keep" && state === "not confirmed")) {
-      if (message === "confirm") { person = candidate; state = "open"; }
+    } else if ((message.startsWith("confirm") && candidate) || (message === "keep" && state === "not confirmed")) {
+      if (message !== "keep") { person = candidate; state = "open"; aiAllowed = message === "confirm ai"; }
       settled = true;
       reply({ ok: true });
     } else {
