@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { describe, test } from "node:test";
+import { SECRET } from "./portal.ts";
+import { processes, sleep, until, World } from "./harness.ts";
+
+const secrets = Object.values(SECRET);
+const left = (w: World) => (existsSync(w.base) ? readdirSync(w.base) : []);
+const daemons = (w: World) => processes(`daemon-entry.ts ${w.config}`);
+async function gone(w: World) {
+  await until(() => !w.chromes().length && !daemons(w).length && !left(w).length, 15_000, () => `left: ${left(w)} ${w.chromes()} ${daemons(w)}`);
+}
+const inWorld = (name: string, body: (w: World) => Promise<void>, options = {}, scenario = {}) =>
+  test(name, async () => {
+    const w = await World.create(scenario, options);
+    try { await body(w); } finally { await w.close(); }
+  });
+
+describe("lifecycle", { concurrency: 3 }, () => {
+  inWorld("no secret is written by the tool, and nothing is left after logout", async (w) => {
+    await w.login();
+    for (const args of [["meds"], ["appointments"], ["inspect", "meds"]]) assert.equal((await w.run(...args)).code, 0);
+    const session = `${w.base}/session`;
+    assert.deepEqual(readdirSync(session).sort(), ["downloads", "owner.json", "profile", "socket"]);
+    for (const [path, mode] of [[w.base, 0o700], [session, 0o700], [`${session}/profile`, 0o700], [`${session}/downloads`, 0o700], [`${session}/socket`, 0o600], [`${session}/owner.json`, 0o600]] as const) assert.equal(lstatSync(path).mode & 0o777, mode, path);
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(`${session}/owner.json`, "utf8"))), ["tool", "pid", "started"]);
+    const preferences = JSON.parse(readFileSync(`${session}/profile/Default/Preferences`, "utf8"));
+    assert.equal(preferences.credentials_enable_service, false);
+    assert.equal(preferences.profile.password_manager_enabled, false);
+    assert.equal(preferences.download.default_directory, `${session}/downloads`);
+    // Nobody but this test (the portal) listens on a port: no debugging port is open.
+    const listening = execFileSync("/usr/sbin/lsof", ["-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-t", "-p", [process.pid, ...w.chromes(), ...daemons(w)].join(",")], { encoding: "utf8" });
+    assert.equal(listening.trim(), String(process.pid));
+    for (const secret of [SECRET.token, SECRET.code, SECRET.password, SECRET.api, SECRET.attribute]) assert.ok(!w.printed.includes(secret));
+    await w.run("logout");
+    await gone(w);
+    for (const secret of secrets) {
+      const hits = execFileSync("/bin/sh", ["-c", 'grep -rlaF -- "$1" "$2" || true', "sh", secret, w.root], { encoding: "utf8" });
+      assert.equal(hits, "", secret);
+    }
+  });
+
+  inWorld("the background process is killed: Chrome exits by itself, the next command cleans up", async (w) => {
+    await w.login();
+    process.kill(w.owner().pid, "SIGKILL");
+    await until(() => !w.chromes().length);
+    assert.deepEqual(left(w), ["session"]);
+    assert.equal((await w.run("status")).out, "No session is open.\n");
+    await gone(w);
+    assert.equal((await w.run("meds")).code, 3);
+  });
+
+  inWorld("Chrome is killed: everything is removed", async (w) => {
+    await w.login();
+    execFileSync("/bin/kill", ["-9", ...w.chromes().map(String)]);
+    await gone(w);
+    assert.equal((await w.run("meds")).code, 3);
+  });
+
+  inWorld("the background process is told to stop: everything is removed", async (w) => {
+    await w.login();
+    process.kill(w.owner().pid, "SIGTERM");
+    await gone(w);
+  });
+
+  inWorld("the login command is killed before the person is confirmed: everything is removed", async (w) => {
+    const login = await w.openLogin();
+    await w.userLogsIn();
+    await login.type("");
+    await login.sees("right person?");
+    login.child.kill("SIGKILL");
+    await gone(w);
+  });
+
+  inWorld("one session and one command at a time", async (w) => {
+    w.portal.scenario.delay = 500;
+    await w.login();
+    const first = w.run("meds");
+    await until(() => w.portal.clicks.length > 0);
+    const [second, status, again] = await Promise.all([w.run("appointments"), w.run("status"), w.finish(w.spawn("login"))]);
+    assert.equal(second.code, 11);
+    assert.equal(status.code, 0);
+    assert.equal(again.code, 13);
+    assert.equal((await first).code, 0);
+    assert.equal((await w.run("appointments")).code, 0);
+  });
+
+  inWorld("two logins at the same moment: exactly one opens", async (w) => {
+    const [a, b] = [w.spawn("login"), w.spawn("login")];
+    const texts = ["", ""];
+    [a, b].forEach((c, i) => { c.stdout!.on("data", (d) => { texts[i] += d; }); c.stderr!.on("data", (d) => { texts[i] += d; }); });
+    await until(() => texts.some((t) => t.includes("Press Enter")) && texts.some((t) => t.includes("already open")), 15_000, () => texts.join("\n---\n"));
+    a.kill(); b.kill();
+    await gone(w);
+  });
+
+  inWorld("a command that is interrupted stops the read, and the next one works", async (w) => {
+    w.portal.scenario.delay = 800;
+    await w.login();
+    const child = w.spawn("meds");
+    const done = w.finish(child);
+    await until(() => w.portal.clicks.length > 0);
+    child.kill("SIGINT");
+    assert.equal((await done).out, "");
+    await sleep(1500);
+    assert.ok(!w.portal.clicks.includes("card 2"));
+    w.portal.scenario.delay = 50;
+    assert.equal((await w.run("meds")).code, 0);
+  });
+
+  inWorld("logout stops a running read", async (w) => {
+    w.portal.scenario.delay = 800;
+    await w.login();
+    const reading = w.run("meds");
+    await until(() => w.portal.clicks.length > 0);
+    assert.equal((await w.run("logout")).code, 0);
+    const r = await reading;
+    assert.ok([15, 18].includes(r.code!), String(r.code));
+    assert.equal(r.out, "");
+    await gone(w);
+  });
+
+  inWorld("an unused session closes by itself", async (w) => { await w.login(); await gone(w); }, { idleMs: 5_000 });
+  inWorld("a session closes at its total limit even if used", async (w) => {
+    await w.login();
+    for (const end = Date.now() + 9_000; Date.now() < end && left(w).length; await sleep(300)) await w.run("status");
+    await gone(w);
+  }, { totalMs: 7_000, idleMs: 4_000_000 / 1000 * 2 });
+
+  inWorld("without Chrome, login says so and leaves nothing", async (w) => {
+    assert.equal((await w.finish(w.spawn("login"))).code, 14);
+    await gone(w);
+  }, { chrome: ["/nonexistent/chrome"] });
+
+  inWorld("wrong commands do nothing", async (w) => {
+    for (const args of [["reports"], ["status", "--json"], ["meds", "--verbose"], ["inspect"], ["eval", "1"]]) assert.equal((await w.run(...args)).code, 2, args.join(" "));
+    assert.match((await w.run()).out, /Unofficial/);
+    assert.ok(!existsSync(w.base));
+  });
+});

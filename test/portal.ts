@@ -1,0 +1,225 @@
+// An invented stand-in for La Meva Salut. Every person, medicine and visit is made up.
+// Its markup follows the structure in LMS's public code (24 December 2026), not a copy of its pages.
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
+export const SECRET = {
+  person: "Zorbina Quillfeather Umbrante", child: "Pipkin Quillfeather Ostrova",
+  medA: "XYLOFRANTINA 37 MG", medB: "BRUNDELOX XAROP", ingredient: "Frantinol wexate", dose: "3 comprimits cada 7 hores", comment: "Prendre amb suc de zimbre",
+  doctor: "Dra. Wilhelmina Strangelove", centre: "CAP Vall de Nyxos", pharmacy: "Farmàcia Grobnik",
+  visit: "Consulta de zimbrologia", professional: "Dr. Ezekiel Farnsbottom - Col núm. 99817", address: "Carrer del Mirall Trencat 404", notes: "Portar mostra de pluja",
+  token: "TOKEN-9f8e7d6c5b4a", code: "LOGINCODE-1a2b3c4d", password: "PASSWORD-hunter22", api: "APIKEY-zzyyxx",
+  attribute: "ATTR-qqwweerr", heading: "Encapçalament inventat Kwyjibo",
+};
+
+export interface Scenario {
+  loggedIn: boolean; lang: "ca" | "es"; ward: boolean; chooser: boolean;
+  meds: number; asNeeded: number; appointments: number;
+  screen: "new" | "framed" | "unknown" | "refused";
+  delay: number; staleEmpty: boolean; error: boolean; detailError: boolean;
+  pager: boolean; filter: boolean; missingRow: boolean; unknownSection: boolean; brokenTitle: boolean; emptyText: string | null;
+  hostile: boolean; captcha: boolean; dialog: boolean; extraSecrets: boolean;
+  /** Changes the person when the detail page with this number opens. */
+  swapAt: number | null; expireAt: number | null; queueAt: number | null;
+  loginTab: boolean; secondTab: boolean; logoutBroken: boolean;
+}
+
+export const NORMAL: Scenario = {
+  loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
+  detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false,
+  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false,
+};
+
+export interface Portal { server: Server; port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Logged-in tabs that have finished opening. */ ready: number; close(): Promise<void> }
+
+export async function startPortal(changes: Partial<Scenario> = {}): Promise<Portal> {
+  const portal = { scenario: { ...NORMAL, ...changes }, hits: [] as string[], clicks: [] as string[], ready: 0 } as Portal;
+  const server = createServer((request, response) => {
+    const url = new URL(request.url!, "http://x");
+    const send = (type: string, body: string, status = 200) => response.writeHead(status, { "content-type": `${type}; charset=utf-8`, "cache-control": "no-store" }).end(body);
+    if (url.pathname === "/scenario") return send("application/json", JSON.stringify(portal.scenario));
+    if (url.pathname === "/ready") { portal.ready++; return send("text/plain", ""); }
+    if (url.pathname === "/click") { portal.clicks.push(url.searchParams.get("name")!); return send("text/plain", ""); }
+    portal.hits.push(`${request.headers.host}${url.pathname}`);
+    if (request.headers.host!.startsWith("queue.")) return send("text/html", "<h1>Sala d'espera</h1>");
+    if (request.headers.host!.startsWith("localhost")) return send("text/html", login(portal.port));
+    if (url.pathname.startsWith("/group/cps/")) return send("text/html", `<h1>${SECRET.heading}</h1><table><tr><td>${SECRET.medA}</td></tr></table>`);
+    if (portal.scenario.screen === "refused" && portal.scenario.loggedIn && /medicacio|agenda/.test(url.pathname)) return send("text/html", "<h1>403 Forbidden</h1>", 403);
+    send("text/html", `<!doctype html><meta charset="utf-8"><title>${SECRET.person}</title><body><script>var SECRET=${JSON.stringify(SECRET)},PORT=${portal.port};(${app.toString()})()</script>`);
+  });
+  await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+  portal.server = server;
+  portal.port = (server.address() as AddressInfo).port;
+  portal.origin = `http://127.0.0.1:${portal.port}`;
+  portal.close = () => new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections(); });
+  return portal;
+}
+
+/** The login host. It holds a filled password field and sends the browser back with a one-time code, as real logins do. */
+const login = (port: number) => `<!doctype html><title>login</title><h1>Entrar</h1><input type="password" value="${SECRET.password}">
+<script>if(location.search.includes("stay"))fetch("/ready");setInterval(async()=>{const s=await (await fetch("/scenario")).json();if(s.loggedIn&&!location.search.includes("stay"))location="http://127.0.0.1:${port}/v2/home?code=${SECRET.code}#state=${SECRET.token}"},100)</script>`;
+
+/** Runs in the browser. */
+function app(this: void) {
+  const { SECRET: S, PORT } = globalThis as unknown as { SECRET: Record<string, string>; PORT: number };
+  let s: any;
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const load = async () => { s = await (await fetch("/scenario")).json(); };
+  const el = (tag: string, props: Record<string, any> = {}, ...kids: (Node | string | null)[]) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) if (k === "onclick") node.addEventListener("click", v); else node.setAttribute(k, v);
+    node.append(...kids.filter((k) => k !== null) as (Node | string)[]);
+    return node;
+  };
+  const t = (ca: string, es: string) => (s.lang === "ca" ? ca : es);
+  const track = (name: string) => void fetch(`/click?name=${encodeURIComponent(name)}`);
+  const path = () => location.pathname.replace(/^\/v2/, "") || "/";
+  const go = (to: string, state?: unknown) => { history.pushState(state ?? null, "", `/v2${to}`); void render(); };
+  addEventListener("popstate", () => void render());
+  let run = 0;
+  let details = 0;
+
+  const person = () => (sessionStorage.ward ? S.child! : S.person!);
+  function menu() {
+    if (document.querySelector("dialog.menu")) return document.querySelector("dialog.menu")!.remove();
+    const ward = sessionStorage.ward;
+    const dialog = el("dialog", { class: "menu", open: "", "aria-modal": "true" },
+      el("span", { class: "sr" }, t("Menú de perfil. Prem la tecla Tab per navegar.", "Menú de perfil. Pulsa Tab.")),
+      el("button", { "aria-label": t("Tancar menú d'usuari", "Cerrar menú de usuario"), onclick: () => dialog.remove() }, "×"),
+      el("div", {},
+        el("header", {}, el("h2", {}, t("Menú d'usuari", "Menú de usuario")), el("div", {}, el("span", {}, S.person!)),
+          ward ? el("div", {}, el("div", {}, el("div", {}, t("Consultant", "Consultando a")), el("div", {}, S.child!)), el("button", { "aria-label": t("(Canviar de perfil)", "(Cambiar de perfil)") }, t("(Canviar de perfil)", "(Cambiar de perfil)"))) : null),
+        el("nav", {}, el("ul", {}, el("li", {}, el("button", {}, t("Dades personals", "Datos personales"))))),
+        el("button", { onclick: () => { track("logout"); if (!s.logoutBroken) location.href = `http://localhost:${PORT}/logged-out?stay`; } }, t("Tancar sessió", "Cerrar sesión")))) as HTMLDialogElement;
+    document.body.append(dialog);
+  }
+
+  function shell() {
+    document.body.replaceChildren(
+      el("header", {}, el("button", { "aria-label": t("Obrir el menú de perfil", "Abrir el menú de perfil"), onclick: menu })),
+      el("section", {}, el("div", { id: "Layout", role: "region", "aria-label": t("Contingut principal", "Contenido principal") })));
+    if (s.captcha) document.body.append(el("iframe", { src: "/captcha-check", width: "200", height: "80" }));
+    if (s.dialog) document.body.append(el("dialog", { open: "" }, el("h2", {}, "Avís legal nou"), el("button", { onclick: () => track("accept") }, "Acceptar")));
+    if (s.extraSecrets) document.body.append(el("div", { id: S.attribute, title: S.attribute, class: S.attribute, "aria-label": S.attribute, role: S.attribute, "data-x": S.attribute },
+      el("a", { href: `/v2/x?token=${S.token}` }, S.heading!), el("x-pipkin-quillfeather", {}, S.child!), el("img", { alt: S.attribute, src: `/i?${S.api}` }), el("input", { value: S.password, placeholder: S.attribute })));
+    return document.getElementById("Layout")!;
+  }
+
+  const card = (name: string, badge: string, validity: Node, onclick: () => void) =>
+    el("button", { type: "button", "aria-label": `${badge}. ${name}`, onclick }, el("div", { id: "binary-card-badge" }, el("div", { "aria-hidden": "true" }), el("p", {}, badge)),
+      el("div", {}, el("div", {}, el("h3", {}, name), el("p", {}, validity)), el("div", { "aria-hidden": "true" }, "›")));
+  const names = () => [S.medA!, S.medB!, "INVENTAMOL 5", "FICTICINA 9", "IMAGINOL 1"].map((n) => (s.hostile ? `${n}\u001b[31m\u001b]0;pwned\u0007\u009b2J\u202e` : n));
+
+  async function medList(root: HTMLElement, me: number) {
+    const head = () => [el("h1", {}, s.brokenTitle ? "Una altra cosa" : t("Medicació", "Medicación")), el("p", {}, t("Consulta els medicaments.", "Consulta los medicamentos."))];
+    const empty = () => el("div", {}, el("h1", {}, s.emptyText ?? t("Ara mateix no consta cap medicament ni producte sanitari prescrit. Si creus que n’hi hauria d’haver algun, contacta amb el teu professional de salut.", "Actualmente no consta ningún medicamento ni producto sanitario prescrito. Si crees que debería haber alguno, contacta con tu profesional de salud.")));
+    // The real page does this too: "nothing prescribed" is on screen while the list is still on its way.
+    if (s.staleEmpty) root.replaceChildren(...head(), empty());
+    await wait(s.delay);
+    if (me !== run) return;
+    if (s.error) return root.replaceChildren(...head(), el("div", { role: "alert" }, el("p", {}, t("S'ha produït un error a l'hora de carregar la teva medicació. Si us plau, torna-ho a provar més tard.", "Se ha producido un error al cargar tu medicación. Por favor, inténtalo de nuevo más tarde."))));
+    const open = (i: number) => () => { track(`card ${i}`); go(`/medicacio/medicacio-detall?id=${S.token}${i}`, { i }); };
+    const make = (from: number, count: number) => Array.from({ length: count }, (_, k) => {
+      const i = from + k;
+      return card(names()[i]!, i === 1 ? t("Disponible en 12 dies", "Disponible en 12 días") : t("Ja disponible", "Ya disponible"), el("span", {}, el("span", {}, t("Vigència:", "Vigencia:")), el("br"), "Del 01/02/2031 al 03/04/2032"), open(i));
+    });
+    root.replaceChildren(...head(),
+      ...(s.filter ? [el("p", {}, t("Mostrant resultats des de 01/01/2031 fins a 02/02/2031", "Mostrando resultados desde 01/01/2031 hasta 02/02/2031"))] : []),
+      ...(s.meds + s.asNeeded ? [
+        ...(s.meds ? [el("div", {}, el("h2", {}, t("Medicació vigent", "Medicación vigente")), el("div", {}, ...make(0, s.meds)))] : []),
+        ...(s.asNeeded ? [el("div", {}, el("h2", {}, t("Medicació vigent en cas de necessitat", "Medicación vigente en caso de necesidad")), el("div", {}, ...make(s.meds, s.asNeeded)))] : []),
+      ] : [empty()]),
+      ...(s.unknownSection ? [el("div", {}, el("h2", {}, S.heading!), card("SORPRESINA", "?", el("span", {}, ""), () => {}))] : []),
+      ...(s.pager ? [el("nav", { "aria-label": t("Paginació", "Paginación") }, el("button", {}, "2"), el("button", { onclick: () => track("next") }, t("Següent", "Siguiente")))] : []),
+      el("div", {}, el("h2", {}, t("Medicació anterior", "Medicación anterior")), el("button", { "aria-label": "Consultar" }, "Consultar")));
+  }
+
+  const row = (label: string, value: string) => el("li", {}, el("p", {}, label), el("p", {}, ...value.split("\n").flatMap((v, i) => (i ? [el("br"), v] : [v]))));
+  function accordion(title: string, content: () => Node[]) {
+    const panel = el("div", {});
+    const button = el("button", { "aria-expanded": "false", onclick: () => {
+      const open = button.getAttribute("aria-expanded") === "true";
+      button.setAttribute("aria-expanded", String(!open));
+      panel.replaceChildren(...(open ? [] : content()));
+    } }, el("div", {}, el("h1", {}, title)));
+    return el("div", {}, el("div", {}, el("div", {}, button), panel));
+  }
+
+  async function medDetail(root: HTMLElement, me: number) {
+    const i = history.state?.i ?? 0;
+    await wait(s.delay);
+    if (me !== run) return;
+    const back = el("button", { onclick: () => history.back() }, t("Tornar", "Volver"));
+    if (s.detailError) return root.replaceChildren(back, el("div", { role: "alert" }, el("p", {}, t("S'ha produït un error a l'hora de carregar la teva medicació. Si us plau, torna-ho a provar més tard.", ""))));
+    root.replaceChildren(back, el("section", {}, el("h1", {}, names()[i]!), el("div", {}, el("p", {}, "x"))),
+      ...(i === 1 ? [el("div", { role: "alert" }, el("p", {}, t("Requereix validació.", "Requiere validación.")))] : []),
+      el("section", {},
+        accordion(t("Què és", "Qué es"), () => [el("ul", {}, row(t("Nom complet", "Nombre completo"), names()[i]!), ...(s.missingRow ? [] : [row(t("Principi actiu", "Principio activo"), S.ingredient!)]), row("Format", "Càpsula"),
+          row(t("Durada del tractament", "Duración del tratamiento"), "99 dies"), row(t("Vigència de la prescripció", "Vigencia de la prescripción"), "01/02/2031 - 03/04/2032"))]),
+        accordion(t("Com es pren", "Cómo se toma"), () => [el("div", {}, el("ul", {}, row(t("Dosi i freqüència", "Dosis y frecuencia"), S.dose!), row(t("Administració", "Administración"), "Vía oral"), row(t("Comentaris", "Comentarios"), `${S.comment}\nSegona línia`)),
+          i === 0 ? el("ul", {}, ...["Esmorzar", "Dinar"].map((m, k) => el("li", {}, el("img", { alt: "icon" }), el("span", {}, m), el("span", {}, k ? "-" : "1,5")))) : null)]),
+        accordion(t("Professional que l'ha prescrit", "Profesional que lo ha prescrito"), () => [el("ul", {}, row(t("Nom complet", "Nombre completo"), S.doctor!), row(t("Especialitat", "Especialidad"), "Zimbrologia"), row(t("Centre", "Centro"), S.centre!))]),
+        ...(i === 0 ? [accordion(t("Última dispensació", "Última dispensación"), () => [el("ul", {}, row(t("Nom del medicament o producte sanitari ", "Nombre del medicamento o producto sanitario"), names()[0]!), row(t("Dia en què es va recollir", "Dia en que se recogió"), "05/06/2031"), row(t("Farmàcia o lloc de dispensació", "Farmacia o lugar de dispensación"), S.pharmacy!))])] : [])));
+  }
+
+  const visits = () => Array.from({ length: s.appointments }, (_, i) => ({ date: `Dilluns ${i + 5} de maig, 2031`, time: `0${i + 8}:15h`, phone: i === 1 }));
+  async function agenda(root: HTMLElement, me: number) {
+    root.replaceChildren(el("output", { "aria-live": "polite", "aria-busy": "true" }, el("span", {}, t("Carregant les dades de la cita", "Cargando"))));
+    await wait(s.delay);
+    if (me !== run) return;
+    const head = [el("h1", {}, "Agenda"), el("p", {}, t("Consulta les cites que tens programades per a visites i proves diagnòstiques. És possible que no es mostrin totes ja que els centres sanitaris s'estan incorporant progressivament a l'agenda.", "Consulta las citas que tienes programadas para visitas y pruebas diagnósticas. Es posible que no se muestren todas ya que los centros sanitarios se están incorporando progresivamente a la agenda.")),
+      el("button", { onclick: () => track("request") }, t("Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria"))];
+    if (s.error) return root.replaceChildren(...head, el("div", { role: "alert" }, el("p", {}, t("No s’han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.", ""))));
+    root.replaceChildren(...head, ...(s.appointments ? [el("h2", {}, t("Properes cites", "Próximas citas")), el("div", {}, ...visits().map((v, i) =>
+      el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => { track(`visit ${i}`); go("/cites-agenda/agenda/detall-cita", { i }); } },
+        el("div", {}, el("h3", {}, `${v.date} · ${v.time}`), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, S.visit!), el("p", {}, "Servei de zimbre"), el("p", {}, S.centre!))))))))]
+      : [el("div", {}, el("p", {}, t("Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.")))]),
+      el("section", {}, el("h2", {}, t("Cites anteriors", "Citas anteriores")), el("a", { href: "#" }, t("Veure cites anteriors", "Ver citas anteriores"))));
+  }
+
+  async function visit(root: HTMLElement, me: number) {
+    const i = history.state?.i ?? 0;
+    root.replaceChildren(el("output", { "aria-busy": "true" }, "..."));
+    await wait(s.delay);
+    if (me !== run) return;
+    const v = visits()[i]!;
+    const f = (label: string, value: string) => el("div", {}, el("h3", {}, label), el("p", {}, value));
+    root.replaceChildren(el("p", {}, t("Detall de la cita", "Detalle de la cita")), el("h1", {}, S.visit!), el("h2", { class: "sr" }, t("Informació principal de la cita", "Información principal de la cita")),
+      el("div", {}, el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), f(t("Data", "Fecha"), v.date), f("Hora", v.phone ? `${v.time} (Hora orientativa)` : v.time), v.phone ? f(t("Telèfon de contacte", "Teléfono de contacto"), "+00 000 111") : f(t("Lloc", "Lugar"), S.address!)),
+      el("div", {}, f(t("Servei", "Servicio"), "Servei de zimbre"), ...(s.missingRow ? [] : [f(t("Professional", "Profesional"), S.professional!)]), ...(i === 0 ? [f(t("Observacions", "Observaciones"), S.notes!)] : [])),
+      el("section", {}, el("h2", {}, t("Accions relacionades amb aquesta cita", "Acciones relacionadas con esta cita")), el("button", { onclick: () => track("CANCEL VISIT") }, t("Anul·lar la cita", "Anular la cita"))),
+      el("div", {}, el("p", {}, t("Per modificar la cita, contacta amb el centre.", "")), el("div", {}, el("p", {}, t("Telèfon de contacte", "Teléfono de contacto")), el("p", {}, "+00 000 222")), el("div", {}, el("p", {}, t("Centre que ha programat la cita", "Centro que te ha programado la cita")), el("p", {}, S.centre!))));
+  }
+
+  async function render() {
+    const me = ++run;
+    await load();
+    if (me !== run) return;
+    document.documentElement.lang = s.lang;
+    if (!s.loggedIn) return void (location.href = `http://localhost:${PORT}/login`);
+    localStorage.token = S.token!;
+    document.cookie = `session=${S.token}`;
+    if (me === 1) sessionStorage.ward = s.ward ? "1" : "";
+    if (s.chooser && path() === "/home") history.replaceState(null, "", "/v2/triar-perfil");
+    if (path() === "/triar-perfil") return void fetch("/ready"), document.body.replaceChildren(el("h1", {}, t("A quin espai de salut digital vols entrar?", "¿A qué espacio?")));
+    if (path() === "/home") {
+      if (s.secondTab && !sessionStorage.opened) { sessionStorage.opened = "1"; window.open("/v2/home"); }
+      if (s.loginTab && !sessionStorage.opened) { sessionStorage.opened = "1"; window.open(`http://localhost:${PORT}/login?stay`); }
+    }
+    const root = shell();
+    if (path() === "/home") return void fetch("/ready"), root.replaceChildren(el("h1", {}, `Hola ${person()}`));
+    if (/detall/.test(path())) {
+      details++;
+      if (s.swapAt === details) sessionStorage.ward = sessionStorage.ward ? "" : "1";
+      if (s.expireAt === details) return void (location.href = `http://localhost:${PORT}/login?stay&code=${S.code}`);
+      if (s.queueAt === details) return void (location.href = `http://queue.localhost:${PORT}/?c=${S.code}`);
+    }
+    if (s.screen === "framed") return root.replaceChildren(el("iframe", { title: "Medicació", src: `/group/cps${path()}?token=${S.token}`, width: "600", height: "400" }));
+    if (s.screen === "unknown") return root.replaceChildren(el("h1", {}, S.heading!), el("p", {}, S.medA!));
+    if (path() === "/medicacio") return medList(root, me);
+    if (path() === "/medicacio/medicacio-detall") return medDetail(root, me);
+    if (path() === "/cites-agenda/agenda") return agenda(root, me);
+    if (path() === "/cites-agenda/agenda/detall-cita") return visit(root, me);
+  }
+  void render();
+}

@@ -1,0 +1,32 @@
+{
+  "name": "salud-cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Unofficial command-line tool that shows you your own prescriptions and appointments from La Meva Salut",
+  "type": "module",
+  "bin": {
+    "salud": "dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "os": [
+    "darwin"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings src test",
+    "test": "node --test --test-concurrency=3 'test/*.test.ts'",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "prepare": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,49 @@
+import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
+
+export interface Options {
+  /** The only site the tool may attach to. */
+  origin: string;
+  loginHosts: string[];
+  /** Hosts (and their subdomains) of the waiting room. */
+  queueHosts: string[];
+  startUrl: string;
+  /** Private folder that holds the session. */
+  base: string;
+  chrome: string[];
+  chromeArgs: string[];
+  /** Arguments for node that start the background process. */
+  daemon: string[];
+  idleMs: number;
+  totalMs: number;
+  /** Longest wait for a page to become readable. */
+  loadMs: number;
+  /** How long the tab may pass through a login or unknown page before the tool gives up on it. */
+  detourMs: number;
+  /** For inspect: how long a page must stay unchanged to count as loaded. */
+  settleMs: number;
+  /** How long LMS must keep saying "nothing here" before the tool believes it. */
+  emptyMs: { meds: number; appointments: number };
+}
+
+// There is deliberately no flag or environment variable for any of this. Tests build their own Options.
+export const PRODUCTION: Options = {
+  origin: "https://lamevasalut.gencat.cat",
+  loginHosts: ["acces.lamevasalut.gencat.cat"],
+  queueHosts: ["queue-it.net"],
+  startUrl: "https://lamevasalut.gencat.cat/v2",
+  base: `${homedir()}/Library/Caches/salud-cli`,
+  chrome: [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    `${homedir()}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
+  ],
+  chromeArgs: [],
+  daemon: [fileURLToPath(import.meta.resolve("./daemon-main.js"))],
+  idleMs: 15 * 60_000,
+  totalMs: 60 * 60_000,
+  loadMs: 45_000,
+  detourMs: 8_000,
+  settleMs: 4_000,
+  // LMS's medication page shows its "nothing prescribed" text while the list is still loading. Its agenda does not.
+  emptyMs: { meds: 30_000, appointments: 3_000 },
+};
