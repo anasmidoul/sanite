@@ -1,0 +1,36 @@
+name: Something does not work
+description: An error, a page that is not recognised, or a value that is wrong or missing
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public. Never paste health data.** No output of `salud meds`, `appointments`, `reports` or similar, no names, dates, centres, medicines or results, and no screenshots.
+  - type: input
+    id: command
+    attributes: { label: Command, placeholder: salud reports }
+    validations: { required: true }
+  - type: input
+    id: code
+    attributes: { label: Error message and exit code, description: "The messages of the tool never contain your data. To see the exit code, run: echo $?" }
+    validations: { required: true }
+  - type: dropdown
+    id: language
+    attributes: { label: Language of La Meva Salut, options: [Catalan, Spanish, Another one] }
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes: { label: "Versions of macOS, Node.js and Chrome" }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: "What did you expect, and what happened?", description: "For a wrong value, describe it with invented words and numbers." }
+    validations: { required: true }
+  - type: textarea
+    id: structure
+    attributes: { label: "Output of salud inspect (optional)", description: "It hides your data, but the number of blocks can show how many items you have. Read it first.", render: text }
+  - type: checkboxes
+    id: sure
+    attributes:
+      label: Before you send it
+      options:
+        - { label: "I read everything above and it contains no health data and nothing that identifies a person.", required: true }

@@ -1,0 +1,16 @@
+name: An idea
+description: Something the tool could do
+body:
+  - type: markdown
+    attributes:
+      value: "**This page is public. Never paste health data.** The tool only reads, and only what La Meva Salut shows on screen."
+  - type: textarea
+    id: idea
+    attributes: { label: "What would you like to do, and why?" }
+    validations: { required: true }
+  - type: checkboxes
+    id: sure
+    attributes:
+      label: Before you send it
+      options:
+        - { label: "It contains no health data and nothing that identifies a person.", required: true }
