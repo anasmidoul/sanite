@@ -100,7 +100,7 @@ describe("AI access", { concurrency: 3 }, () => {
 
   test("cannot reach anything else, and stdout carries only the protocol", () => world({}, async (w) => {
     await w.login("yes");
-    for (const line of ["ai logout", "ai inspect meds", "ai inspect page", "ai reports 1 --window", "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
+    for (const line of ["ai logout", "ai inspect meds", "ai inspect page", "ai reports 1 --window", "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai slots", "ai slots 4", "ai slots 4 2033-01-05", "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
     assert.equal((await w.run("ai", "meds")).code, 2);
     await client(w, async (call) => {
       for (const input of [{}, { number: 0 }, { number: "1 window" }, { number: 1.5 }, { number: 1, window: true }]) assert.ok((await call("read_report", input)).isError, JSON.stringify(input));

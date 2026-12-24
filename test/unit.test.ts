@@ -10,7 +10,7 @@ import { ERRORS, SaludError } from "../src/errors.ts";
 import { checkSocket, claim, cleanLeftovers, sessionDir, socketPath } from "../src/files.ts";
 import type { Chrome } from "../src/chrome.ts";
 import { LABELS } from "../src/labels.ts";
-import { isShape, Lms, LOGIN_PATHS, placeOf } from "../src/lms.ts";
+import { isShape, Lms, LOGIN_PATHS, placeOf, toDay } from "../src/lms.ts";
 import { fit } from "../src/mcp.ts";
 import { clean, human, json, opened, outline } from "../src/render.ts";
 import { processes, until } from "./harness.ts";
@@ -34,6 +34,12 @@ test("only logged-in LMS pages count as LMS", () => {
     "https://xlamevasalut.gencat.cat/v2/home", "https://notqueue-it.net/", "https://lamevasalut.gencat.cat/v2/unauthorized", "https://lamevasalut.gencat.cat/group/cps/x", "about:blank", "chrome-error://chromewebdata/",
   ]) assert.equal(at(url), "other", url);
   assert.equal(at(""), "moving");
+});
+
+test("a date in words is read in Catalan and Spanish, or not at all", () => {
+  const months = [["de gener", "de febrer", "de març", "d'abril", "de maig", "de juny", "de juliol", "d’agost", "de setembre", "d'octubre", "de novembre", "de desembre"], ["de enero", "de febrero", "de marzo", "de abril", "de mayo", "de junio", "de julio", "de agosto", "de septiembre", "de octubre", "de noviembre", "de diciembre"]];
+  for (const names of months) names.forEach((name, i) => assert.equal(toDay(`Dimecres 3 ${name}, 2027`), `2027-${String(i + 1).padStart(2, "0")}-03`, name));
+  for (const text of ["", "Sense informació", "Dimarts 29 de febrer, 2027", "Dimarts 31 d'abril, 2027", "3 de gener, 2027", "Dimarts 3 de gener", "Dimarts 3 de gener, 27", "Dimarts 3 de brumari, 2027", "Dimarts 3 de gener, 2027 o més tard"]) assert.equal(toDay(text), null, text);
 });
 
 test("terminal control characters never reach the terminal", () => {
