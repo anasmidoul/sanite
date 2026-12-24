@@ -5,7 +5,7 @@ Thank you. Two rules come before everything else.
 1. **No health data, ever.** Not in issues, pull requests, tests, commits or screenshots: no output of `salud`, no real names, dates,
    centres or medicines, no real report. Tests use an invented portal with invented people. `salud inspect` prints structure without
    your data, but read it before you share it.
-2. **The tool only reads.** It never presses anything that changes a record. It does not hide that it is a program, get around a
+2. **The tool never changes a record.** It reads, and it can put a booking on screen that only the person can send. It does not hide that it is a program, get around a
    block, store a login, keep a session alive or call the site's private interface. A change that needs one of these is refused.
 
 ## Before you write code
@@ -20,7 +20,7 @@ You need macOS, Node.js 24 and Google Chrome.
 
 ```sh
 npm ci
-npm run check    # types, lint and all tests, with real Chrome windows that you do not see
+npm run check    # types, lint and all tests, with real Chrome windows that you do not see. About ten minutes
 ```
 
 - `src/agent.ts` runs inside the page. `src/lms.ts` decides what to open and when to trust it. `src/daemon.ts` owns the session.

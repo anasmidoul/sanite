@@ -3,7 +3,7 @@ description: Something the tool could do
 body:
   - type: markdown
     attributes:
-      value: "**This page is public. Never paste health data.** The tool only reads, and only what La Meva Salut shows on screen."
+      value: "**This page is public. Never paste health data.** The tool reads only what La Meva Salut shows on screen, and never changes a record."
   - type: textarea
     id: idea
     attributes: { label: "What would you like to do, and why?" }
