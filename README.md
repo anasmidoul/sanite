@@ -138,7 +138,8 @@ for `salud inspect` alone; `meds` and `appointments` refuse to work.
 | Login by hand, then finding the tab and the person | yes | yes, 24 December 2026, one account, in Catalan |
 | Opening both screens and `inspect` | yes | yes, same day. That account has the new version of both |
 | Reading a prescription or an appointment, field by field | yes | **not yet** |
-| Logout, session expiry, waiting room, old screens, Spanish | yes | **not yet** |
+| Logout, including the site's own question | yes | yes, same day |
+| Session expiry, waiting room, old screens, Spanish | yes | **not yet** |
 
 The parts that read a single prescription or appointment were written from La Meva Salut's public page code. Until somebody
 has compared them with a real record, check what the tool prints against the site.
