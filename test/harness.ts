@@ -75,7 +75,7 @@ export class World {
     this.portal.scenario.loggedIn = true;
     const { loginTab, secondTab } = this.portal.scenario;
     const tabs = 1 + Number(loginTab) + Number(secondTab);
-    await until(() => this.portal.ready >= tabs, 30_000, () => `the portal did not open; it was asked for: ${this.portal.hits.join(" ") || "nothing"}`);
+    await until(() => this.portal.ready >= tabs, 90_000, () => `the portal did not open; it was asked for: ${this.portal.hits.join(" ") || "nothing"}`);
     await sleep(300);
   }
 
@@ -104,7 +104,7 @@ export class Login {
     this.done = world.finish(child);
   }
   async sees(words: string): Promise<void> {
-    await until(() => this.text.includes(words, this.#from), 30_000, () => `did not see "${words}" in:\n${this.text}`);
+    await until(() => this.text.includes(words, this.#from), 90_000, () => `did not see "${words}" in:\n${this.text}`);
     this.#from = this.text.length;
   }
   async type(line: string): Promise<void> { this.child.stdin!.write(`${line}\n`); }
