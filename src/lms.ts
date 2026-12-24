@@ -457,19 +457,25 @@ export class Lms {
   /** Structure only. See "shape" in agent.ts: nothing but list positions ever leaves the page. */
   async inspect(what: Inspection): Promise<Outline> {
     const shape = async (menuOnly = false) => {
-      return (await this.#until<unknown>({ op: "inspect", menuOnly, labels: INSPECT_LABELS, tags: INSPECT_TAGS, roles: INSPECT_ROLES }, isShape, () => new SaludError("temporary"))) as Shape;
+      return (await this.#until<unknown>({ op: "inspect", menuOnly, labels: INSPECT_LABELS, tags: INSPECT_TAGS, roles: INSPECT_ROLES }, (s) => {
+        if ((s as { telling?: boolean }).telling) throw new SaludError("telling_page");
+        return isShape(s);
+      }, () => new SaludError("temporary"))) as Shape;
     };
     if (what === "page") {
       await this.findTab(); // The user may have moved to another tab and closed the first.
-      await this.#settle(false);
+      await this.#settle({ needsHeader: false });
       return { menu: null, list: await shape(), detail: null }; // Nothing is pressed here, not even the profile menu.
     }
     const linked = what in LABELS.links ? (what as LinkedPage) : null;
-    await this.#goTo(LABELS[linked ? LABELS.links[linked].from : (what as Exclude<typeof what, LinkedPage>)].path);
+    const { path } = LABELS[linked ? LABELS.links[linked].from : (what as Exclude<typeof what, LinkedPage>)];
+    await this.#goTo(path);
     await this.#settle();
     if (linked) {
-      if (!(await this.#once<{ pressed: boolean }>({ op: "follow", to: linked }))?.pressed) throw new SaludError("no_link");
-      await this.#settle();
+      const { dialog } = await this.#until<{ pressed: boolean; dialog?: boolean }>({ op: "follow", to: linked }, (r) => r.pressed || r.dialog === true,
+        (last) => new SaludError(last ? "no_link" : "temporary"), this.#options.detourMs);
+      if (dialog) throw new SaludError("blocked");
+      await this.#settle({ from: path });
     }
     // The new screens are shown as they open. Pressing a notification would mark it as read.
     if (what !== "meds" && what !== "appointments" && what !== "reports") return { menu: null, list: await shape(), detail: null };
@@ -490,16 +496,16 @@ export class Lms {
   }
 
   /** For inspect, which must also work on pages nobody has described yet: wait until the page stops changing. */
-  async #settle(needsHeader = true): Promise<void> {
+  async #settle({ needsHeader = true, from }: { needsHeader?: boolean; from?: string } = {}): Promise<void> {
     let held = "";
     let since = Date.now();
-    await this.#until<Stillness>({ op: "still" }, (s) => {
+    await this.#until<Stillness>({ op: "still", from }, (s) => {
       if (s.expired) throw new SaludError("session_expired");
       if (s.captcha) throw new SaludError("blocked");
       const now = JSON.stringify(s);
       if (now !== held) { held = now; since = Date.now(); }
-      return (s.header || !needsHeader) && !s.busy && Date.now() - since > this.#options.settleMs;
-    }, (last) => new SaludError(needsHeader && last && !last.header ? "blocked" : "temporary"));
+      return s.left && (s.header || !needsHeader) && !s.busy && Date.now() - since > this.#options.settleMs;
+    }, (last) => new SaludError(needsHeader && last && !last.header ? "blocked" : "temporary"), 2 * this.#options.loadMs); // Past appointments alone can take over 30 seconds.
   }
 
   /** Presses LMS's own logout and accepts its question. Returns whether LMS then said the session is closed. */
@@ -553,5 +559,5 @@ export function isShape(value: unknown): value is Shape {
   const [tag, role, label, text, frame, kids] = value;
   const index = (n: unknown, size: number) => Number.isInteger(n) && (n as number) >= -2 && (n as number) < size;
   return index(tag, INSPECT_TAGS.length) && index(role, INSPECT_ROLES.length) && index(label, INSPECT_LABELS.length) && index(text, INSPECT_LABELS.length) &&
-    index(frame, 3) && Array.isArray(kids) && kids.every(isShape);
+    index(frame, 4) && Array.isArray(kids) && kids.every(isShape);
 }

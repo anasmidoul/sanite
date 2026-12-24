@@ -20,7 +20,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     await wait(s.delay);
     if (!current()) return;
     const items = Array.from({ length: s.notifications }, (_, i) => {
-      const [date, title, body] = [`0${i + 1}/12/2031`, nasty(`${S.notice} ${i + 1}`), S.noticeBody!];
+      const [date, title, body] = [`0${i + 1}/12/2031`, s.labelTitle && !i ? "eConsulta" : nasty(`${S.notice} ${i + 1}`), S.noticeBody!];
       return el("li", {}, el("div", { role: "button", tabindex: "0", "aria-label": `Notificación: ${title}. ${body}. ${i ? "Leída" : "No leída"}. Fecha: ${date}`, onclick: () => track("MARK READ") },
         el("span", { "aria-hidden": "true" }), el("div", {}, el("span", {}, date), el("span", {}, title), el("span", {}, body)), el("span", { "aria-hidden": "true" })));
     });
@@ -77,6 +77,13 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
         ...line(t("Lloc", "Lugar"), "proposal-place-value", S.address!), ...line("Professional", "proposal-professional-value", S.professional!)),
       el("h2", {}, t("Comentaris addicionals", "Comentarios adicionales")), el("textarea", { id: "comments-textarea" }, S.comment!), el("button", { id: "submit-button", onclick: () => track("BOOK") }, t("Enviar sol·licitud", "Enviar solicitud")));
   }
+  /** No slot: only a request. LMS shows this for very few reasons, so its structure alone tells which. */
+  function requestOnly(root: HTMLElement) {
+    root.replaceChildren(el("h1", {}, S.reason!), el("section", {}, el("h2", {}, t("Destinatari de la sol·licitud", "Destinatario de la solicitud"))), el("button", { onclick: () => track("BOOK") }, t("Enviar sol·licitud", "Enviar solicitud")));
+  }
+  function steps(root: HTMLElement) {
+    root.replaceChildren(el("h1", {}, S.reason!), el("div", {}, ...["A", "B", "C"].map((c) => el("label", {}, c))), el("button", {}, "Continuar"));
+  }
   function calendar(root: HTMLElement) {
     const day = (n: number) => el("td", { role: "gridcell", "data-ymd": `2032-01-${n}`, "aria-label": `Dimarts, ${n} de gener de 2032` }, String(n));
     root.replaceChildren(el("button", {}, t("Tornar", "Volver")), el("h1", {}, S.reason!),
@@ -87,6 +94,6 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
 
   return {
     "/llistat-notificacions": notifications, "/e-consulta": eConsulta, "/e-consulta/atencio-primaria": mailbox, "/medicacio/historial": previousMeds,
-    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": proposal, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
+    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": s.booking ? proposal : requestOnly, "/cites-agenda/solicitud/refinament-verola-mico": steps, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
   };
 }

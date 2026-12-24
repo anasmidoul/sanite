@@ -103,8 +103,6 @@ export const LABELS = {
       "Si no encuentras algún informe o archivo de imagen, ponte en contacto con el centro donde te atendieron.",
     ],
   },
-  notifications: { path: "/llistat-notificacions" },
-  messages: { path: "/e-consulta" },
   reportDocument: ["Document", "Documento"],
   reportImage: ["Imatge", "Imagen"],
 
@@ -115,9 +113,16 @@ export const LABELS = {
   links: {
     "previous-meds": { from: "meds" as const, under: ["Medicació anterior", "Medicación anterior"], link: ["Consultar"] },
     "past-appointments": { from: "appointments" as const, under: ["Cites anteriors", "Citas anteriores"], link: ["Veure cites anteriors", "Ver citas anteriores"] },
+    // The bell, wherever it is. LMS has it only with the new page of notifications; the address can also open the old one.
+    notifications: {
+      from: "appointments" as const, under: [],
+      link: ["Tens notificacions pendents de llegir.", "Tienes notificaciones pendientes de leer.", "No tens notificacions pendents de llegir.", "No tienes notificaciones pendientes de leer."],
+    },
     // LMS shows it only where its own online booking is in use.
     booking: { from: "appointments" as const, under: null, link: ["Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria"] },
   },
+
+  proposal: ["Proposta de cita", "Propuesta de cita"],
 
   // LMS uses this as the title of a visit that has none.
   appointmentUntitled: ["Detall de la cita", "Detalle de la cita"],
@@ -142,7 +147,7 @@ export type ItemScreen = Exclude<Screen, "reports">;
 export type LinkedPage = keyof Labels["links"];
 
 /** What "salud inspect" can show. "page" is whatever the user has open. */
-export const INSPECTIONS = ["meds", "previous-meds", "appointments", "past-appointments", "reports", "notifications", "messages", "booking", "page"] as const;
+export const INSPECTIONS = ["meds", "previous-meds", "appointments", "past-appointments", "reports", "notifications", "booking", "page"] as const;
 export type Inspection = (typeof INSPECTIONS)[number];
 
 // What "salud inspect" may print. Structure words only: values that describe a person's care
@@ -152,7 +157,8 @@ export const INSPECT_LABELS: string[] = [
   ...LABELS.main, ...LABELS.profileButton, ...LABELS.profileMenu, ...LABELS.profileMenuClose, ...LABELS.consulting,
   ...LABELS.changeProfile, ...LABELS.logout, ...LABELS.expired, ...LABELS.pager, ...LABELS.pagerRegion,
   ...LABELS.meds.title, ...Object.values(LABELS.meds.sections).flat(), ...LABELS.meds.otherSections, ...LABELS.meds.errors, ...LABELS.meds.validity,
-  ...Object.values(LABELS.medDetail).flat(), ...Object.values(LABELS.medRows).flat(),
+  // "Administració" is also what LMS calls a service.
+  ...Object.values(LABELS.medDetail).flat(), ...Object.entries(LABELS.medRows).flatMap(([key, labels]) => (key === "route" ? [] : labels)),
   ...LABELS.appointments.title, ...Object.values(LABELS.appointments.sections).flat(), ...LABELS.appointments.otherSections,
   ...LABELS.appointments.errors, ...LABELS.appointments.notices, ...LABELS.appointmentInfo,
   ...Object.values(LABELS.appointmentRows).flat(), ...LABELS.appointmentCentre,
@@ -166,18 +172,18 @@ export const INSPECT_LABELS: string[] = [
   "Anul·lar la cita", "Anular la cita", "Afegir al calendari", "Añadir al calendario", "Veure el justificant", "Ver el justificante",
   "Saltar al contingut principal", "Saltar al contenido principal", "Navegació de perfil", "Navegación de perfil",
   // Notifications, eConsulta, previous medication and past appointments.
-  "Notificacions", "Notificaciones", "Llistat de notificacions", "Listado de notificaciones", "Marcar totes com a llegides", "Marcar todas como leídas",
-  "Gestions relacionades", "Gestiones relacionadas", "Preferències de notificacions", "Preferencias de notificaciones", "Carregant el contingut", "Cargando el contenido",
+  "Notificacions", "Notificaciones", "Llistat de notificacions", "Listado de notificaciones",
+  "Gestions relacionades", "Gestiones relacionadas", "Preferències de notificacions", "Preferencias de notificaciones",
   "eConsulta", "eConsulta d'atenció primària", "eConsulta de atención primaria", "eConsulta d'altres especialitats", "eConsulta de otras especialidades",
-  "Llistat de cites anteriors", "Listado de citas anteriores", "Carregant les dades de la cita", "Cargando los datos de la cita", "Lista de navegación",
+  "Llistat de cites anteriors", "Listado de citas anteriores", "Lista de navegación",
   // Booking. No reason, day, hour, place or outcome.
   "Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria", "Sol·licitud de cites i consultes", "Solicitud de citas y consultas",
   "Cites i consultes d'atenció primària", "Accedir", "Acceder", "Cerca assistida", "Búsqueda asistida", "Cerca directa", "Búsqueda directa",
   "Destacats", "Destacados", "Símptomes i cures", "Síntomas y curas", "Medicació i vacunes", "Medicación y vacunas", "Seguiment i control", "Seguimiento y control",
   "Altres consultes de salut", "Otras consultas de salud", "Sol·licitar cita o gestió", "Solicitar cita o gestión", "Assistent digital", "Asistente digital",
-  "Sortir", "Salir", "Botó, Sortir", "Botón, Salir", "Proposta de cita", "Propuesta de cita", "Destinatari de la sol·licitud", "Destinatario de la solicitud",
+  "Sortir", "Salir", "Botó, Sortir", "Botón, Salir", ...LABELS.proposal,
   "Canviar la data i l'hora", "Cambiar la fecha y la hora", "Canviar la data i hora de la proposta de cita", "Cambiar la fecha y hora de la propuesta de cita",
-  "Comentaris addicionals", "Comentarios adicionales", "Enviar sol·licitud", "Enviar solicitud", "Continuar", "Seleccionar", "Seleccionar Hora", "Carregant franjas horàries",
+  "Enviar sol·licitud", "Enviar solicitud", "Seleccionar", "Seleccionar Hora",
   "Navegació de la setmana", "Navegación de la semana", "Setmana anterior", "Semana anterior", "Setmana següent", "Semana siguiente",
   // The date filter of the reports.
   "Navegació del mes", "Mes anterior", "Mes següent",
