@@ -3,6 +3,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { at, pdf, picture, TABLE } from "./pdfs.ts";
+import { screens } from "./screens.ts";
 
 export const SECRET = {
   person: "Zorbina Quillfeather Umbrante", child: "Pipkin Quillfeather Ostrova",
@@ -10,6 +11,7 @@ export const SECRET = {
   doctor: "Dra. Wilhelmina Strangelove", centre: "CAP Vall de Nyxos", pharmacy: "Farmàcia Grobnik",
   visit: "Consulta de zimbrologia", professional: "Dr. Ezekiel Farnsbottom - Col núm. 99817", address: "Carrer del Mirall Trencat 404", notes: "Portar mostra de pluja",
   token: "TOKEN-9f8e7d6c5b4a", code: "LOGINCODE-1a2b3c4d", password: "PASSWORD-hunter22", api: "APIKEY-zzyyxx",
+  notice: "Recordatori Grumblewick", noticeBody: "Truca al Doctor Plimsoll", reason: "Picor de zimbre crònica",
   report: "Analítica de zimbre congelat", laboratory: "Laboratori Fluxbane",
   attribute: "ATTR-qqwweerr", heading: "Encapçalament inventat Kwyjibo",
 };
@@ -50,6 +52,9 @@ export interface Scenario {
   file: keyof typeof FILES | "none"; fileDelay: number;
   /** Reports 2 and 3 look the same; a new report arrived on top; LMS shows its login page while the document is on its way. */
   twins: boolean; onTop: boolean; signsOut: boolean;
+  notifications: number; /** Finished prescriptions, past visits. */ finished: number; past: number;
+  /** Whether the agenda offers online booking. */ booking: boolean;
+  /** Where the invented user goes by hand once a page is open. */ byHand: string | null;
   /** Another person's record opens while the document is on its way. */
   swapAtFile: boolean;
 }
@@ -57,7 +62,7 @@ export interface Scenario {
 export const NORMAL: Scenario = {
   loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
-  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
+  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, finished: 2, past: 2, booking: true, byHand: null, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
 };
 
 const FILES = {
@@ -65,7 +70,7 @@ const FILES = {
   scan: pdf([picture(0, 0, 595, 842)]), broken: Buffer.from("%PDF-1.4 trencat"), unclear: pdf([TABLE + at(250, 180, "7,35", 10, "F3")]),
 };
 /** The rules LMS's own pages set for themselves (24 December 2026), as far as they matter here. */
-const RULES = "default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; style-src 'unsafe-inline' https:; frame-src 'self' blob:; object-src blob:";
+const RULES = "default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; style-src 'unsafe-inline' https:; frame-src 'self' blob: http://localhost:*; object-src blob:";
 
 export interface Portal { server: Server; port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Logged-in tabs that have finished opening. */ ready: number; close(): Promise<void> }
 
@@ -91,7 +96,7 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
     if (portal.scenario.stalled && /medicacio|agenda|informes/.test(url.pathname)) return;
     if (url.pathname.startsWith("/group/cps/")) return send("text/html", `<h1>${SECRET.heading}</h1><table><tr><td>${SECRET.medA}</td></tr></table>`);
     if (portal.scenario.screen === "refused" && portal.scenario.loggedIn && /medicacio|agenda|informes/.test(url.pathname)) return send("text/html", "<h1>403 Forbidden</h1>", 403);
-    send("text/html", `<!doctype html><meta charset="utf-8"><title>${SECRET.person}</title><body><script>var SECRET=${JSON.stringify(SECRET)},PORT=${portal.port};(${app.toString()})()</script>`);
+    send("text/html", `<!doctype html><meta charset="utf-8"><title>${SECRET.person}</title><body><script>var SECRET=${JSON.stringify(SECRET)},PORT=${portal.port};${screens.toString()};(${app.toString()})()</script>`);
   });
   await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
   portal.server = server;
@@ -215,7 +220,7 @@ function app(this: void) {
       ...(s.unknownSection ? [el("div", {}, el("h2", {}, S.heading!), card("SORPRESINA", "?", el("span", {}, ""), () => {}))] : []),
       ...(s.counter ? [el("p", {}, t("S'han trobat un total de 12 resultats. Mostrant de l'1 al 1", "Se han encontrado un total de 12 resultados. Mostrando del 1 al 1"))] : []),
       ...(s.pager ? [el("nav", { "aria-label": t("Paginació", "Paginación") }, el("button", {}, "2"), el("button", { onclick: () => track("next") }, t("Següent", "Siguiente")))] : []),
-      el("div", {}, el("h2", {}, t("Medicació anterior", "Medicación anterior")), el("button", { "aria-label": "Consultar" }, "Consultar")));
+      el("div", {}, el("h2", {}, t("Medicació anterior", "Medicación anterior")), el("a", { "aria-label": "Consultar", tabindex: "0", onclick: () => go("/medicacio/historial") }, "Consultar")));
   }
 
   const row = (label: string, value: string) => el("li", {}, el("p", {}, label), el("p", {}, ...value.split("\n").flatMap((v, i) => (i ? [el("br"), v] : [v]))));
@@ -255,13 +260,13 @@ function app(this: void) {
     await wait(s.delay);
     if (me !== run) return;
     const head = [el("h1", {}, "Agenda"), el("p", {}, t("Consulta les cites que tens programades per a visites i proves diagnòstiques. És possible que no es mostrin totes ja que els centres sanitaris s'estan incorporant progressivament a l'agenda.", "Consulta las citas que tienes programadas para visitas y pruebas diagnósticas. Es posible que no se muestren todas ya que los centros sanitarios se están incorporando progresivamente a la agenda.")),
-      el("button", { onclick: () => track("request") }, t("Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria"))];
+      s.booking ? el("button", { onclick: () => { track("request"); go("/cites-agenda/solicitud"); } }, t("Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria")) : null].filter((k) => k !== null);
     if (s.error) return root.replaceChildren(...head, el("div", { role: "alert" }, el("p", {}, t("No s’han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.", ""))));
     root.replaceChildren(...head, ...(s.appointments ? [el("h2", {}, t("Properes cites", "Próximas citas")), ...(s.action ? [el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}, "Anul·lar la cita")), el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}), el("p", {}, "Anul·lar la cita"))] : []), el("div", {}, ...visits().map((v, i) =>
       el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => { track(`visit ${i}`); go("/cites-agenda/agenda/detall-cita", { i }); } },
         el("div", {}, el("h3", {}, v.date ? `${v.date} · ${v.time}` : ""), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, nasty(S.visit!)), el("p", {}, "Servei de zimbre"), el("p", {}, S.centre!))))))))]
       : [el("div", {}, el("p", {}, t("Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.")))]),
-      el("section", {}, el("h2", {}, t("Cites anteriors", "Citas anteriores")), el("a", { href: "#" }, t("Veure cites anteriors", "Ver citas anteriores"))));
+      el("section", {}, el("h2", {}, t("Cites anteriors", "Citas anteriores")), ...(s.past ? [el("a", { href: "/v2/cites-agenda/agenda/cites-anteriors", onclick: (e: Event) => { e.preventDefault(); go("/cites-agenda/agenda/cites-anteriors"); } }, t("Veure cites anteriors", "Ver citas anteriores"))] : [])));
   }
 
   async function visit(root: HTMLElement, me: number) {
@@ -340,6 +345,7 @@ function app(this: void) {
       if (s.secondTab && !sessionStorage.opened) { sessionStorage.opened = "1"; window.open("/v2/home"); }
       if (s.loginTab && !sessionStorage.opened) { sessionStorage.opened = "1"; window.open(`http://localhost:${PORT}/login?stay`); }
     }
+    if (s.byHand && path() !== s.byHand) setTimeout(() => go(s.byHand), 100);
     const root = shell();
     if (path() === "/home") return void fetch("/ready"), root.replaceChildren(el("h1", {}, `Hola ${person()}`));
     if (/detall/.test(path())) {
@@ -355,6 +361,10 @@ function app(this: void) {
     if (path() === "/informacio-clinica/informes") return reportList(root, me);
     if (path() === "/cites-agenda/agenda") return agenda(root, me);
     if (path() === "/cites-agenda/agenda/detall-cita") return visit(root, me);
+    const more = screens({ S, s, t, nasty, el, wait, go, track, current: () => me === run })[path()];
+    if (more) return more(root);
+    // What LMS does with an address that this account does not have.
+    history.replaceState(null, "", "/v2/ajuda/entrar");
   }
   void render();
 }

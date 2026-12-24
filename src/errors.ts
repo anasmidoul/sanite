@@ -24,6 +24,7 @@ export const ERRORS = {
   pdf_picture: [23, "This report is a picture, not text, so no values are shown. To see the original in the Chrome window, repeat the command with --window at the end."],
   pdf_unclear: [24, "The text of this report cannot be read for certain, so no values are shown. To see the original in the Chrome window, repeat the command with --window at the end."],
   pdf_broken: [25, "This report is damaged, locked or larger than 20 MB, so no values are shown. To try the original in the Chrome window, repeat the command with --window at the end."],
+  no_link: [26, "There is no link to that page here. Your centre or your record may not have it, or the screen may be the old version. This does NOT mean there is nothing to see."],
   unsupported: [19, "This version only works on macOS."],
 } as const satisfies Record<string, readonly [number, string]>;
 

@@ -103,8 +103,21 @@ export const LABELS = {
       "Si no encuentras algún informe o archivo de imagen, ponte en contacto con el centro donde te atendieron.",
     ],
   },
+  notifications: { path: "/llistat-notificacions" },
+  messages: { path: "/e-consulta" },
   reportDocument: ["Document", "Documento"],
   reportImage: ["Imatge", "Imagen"],
+
+  /**
+   * Links on one screen that open another one. Pressing them changes nothing. Without them, going straight to the address
+   * of a page that an account does not have ends on the login help page, which looks like an ended session.
+   */
+  links: {
+    "previous-meds": { from: "meds" as const, under: ["Medicació anterior", "Medicación anterior"], link: ["Consultar"] },
+    "past-appointments": { from: "appointments" as const, under: ["Cites anteriors", "Citas anteriores"], link: ["Veure cites anteriors", "Ver citas anteriores"] },
+    // LMS shows it only where its own online booking is in use.
+    booking: { from: "appointments" as const, under: null, link: ["Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria"] },
+  },
 
   // LMS uses this as the title of a visit that has none.
   appointmentUntitled: ["Detall de la cita", "Detalle de la cita"],
@@ -126,6 +139,12 @@ export type Screen = (typeof SCREENS)[number];
 /** Screens whose items open on a page of their own. */
 export type ItemScreen = Exclude<Screen, "reports">;
 
+export type LinkedPage = keyof Labels["links"];
+
+/** What "salud inspect" can show. "page" is whatever the user has open. */
+export const INSPECTIONS = ["meds", "previous-meds", "appointments", "past-appointments", "reports", "notifications", "messages", "booking", "page"] as const;
+export type Inspection = (typeof INSPECTIONS)[number];
+
 // What "salud inspect" may print. Structure words only: values that describe a person's care
 // (visit type, phone or in person and the place label that gives it away, ready to collect, "no appointments")
 // are left out on purpose.
@@ -146,6 +165,22 @@ export const INSPECT_LABELS: string[] = [
   "Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria", "Accions relacionades amb aquesta cita", "Acciones relacionadas con esta cita",
   "Anul·lar la cita", "Anular la cita", "Afegir al calendari", "Añadir al calendario", "Veure el justificant", "Ver el justificante",
   "Saltar al contingut principal", "Saltar al contenido principal", "Navegació de perfil", "Navegación de perfil",
+  // Notifications, eConsulta, previous medication and past appointments.
+  "Notificacions", "Notificaciones", "Llistat de notificacions", "Listado de notificaciones", "Marcar totes com a llegides", "Marcar todas como leídas",
+  "Gestions relacionades", "Gestiones relacionadas", "Preferències de notificacions", "Preferencias de notificaciones", "Carregant el contingut", "Cargando el contenido",
+  "eConsulta", "eConsulta d'atenció primària", "eConsulta de atención primaria", "eConsulta d'altres especialitats", "eConsulta de otras especialidades",
+  "Llistat de cites anteriors", "Listado de citas anteriores", "Carregant les dades de la cita", "Cargando los datos de la cita", "Lista de navegación",
+  // Booking. No reason, day, hour, place or outcome.
+  "Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria", "Sol·licitud de cites i consultes", "Solicitud de citas y consultas",
+  "Cites i consultes d'atenció primària", "Accedir", "Acceder", "Cerca assistida", "Búsqueda asistida", "Cerca directa", "Búsqueda directa",
+  "Destacats", "Destacados", "Símptomes i cures", "Síntomas y curas", "Medicació i vacunes", "Medicación y vacunas", "Seguiment i control", "Seguimiento y control",
+  "Altres consultes de salut", "Otras consultas de salud", "Sol·licitar cita o gestió", "Solicitar cita o gestión", "Assistent digital", "Asistente digital",
+  "Sortir", "Salir", "Botó, Sortir", "Botón, Salir", "Proposta de cita", "Propuesta de cita", "Destinatari de la sol·licitud", "Destinatario de la solicitud",
+  "Canviar la data i l'hora", "Cambiar la fecha y la hora", "Canviar la data i hora de la proposta de cita", "Cambiar la fecha y hora de la propuesta de cita",
+  "Comentaris addicionals", "Comentarios adicionales", "Enviar sol·licitud", "Enviar solicitud", "Continuar", "Seleccionar", "Seleccionar Hora", "Carregant franjas horàries",
+  "Navegació de la setmana", "Navegación de la semana", "Setmana anterior", "Semana anterior", "Setmana següent", "Semana siguiente",
+  // The date filter of the reports.
+  "Navegació del mes", "Mes anterior", "Mes següent",
   "Dades personals", "Datos personales", "Inici", "Inicio", "Informació clínica", "Información clínica", "Cites i agenda", "Citas y agenda",
 ];
 

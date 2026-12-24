@@ -1,4 +1,4 @@
-import type { ItemScreen, Labels, Screen } from "./labels.ts";
+import type { ItemScreen, Labels, LinkedPage, Screen } from "./labels.ts";
 
 export type Query =
   | { op: "person.open"; despiteDialog?: boolean }
@@ -9,6 +9,8 @@ export type Query =
   | { op: "file"; index: number; signature: string }
   | { op: "detail"; screen: ItemScreen }
   | { op: "expand" }
+  | { op: "follow"; to: LinkedPage }
+  | { op: "still" }
   | { op: "inspect.open"; screen: ItemScreen }
   | { op: "inspect"; menuOnly: boolean; labels: string[]; tags: string[]; roles: string[] };
 
@@ -31,6 +33,9 @@ export interface DetailState {
   ready: boolean; modality: string[]; rows: Row[]; contact: Row[];
 }
 
+/** Whether any page is ready. The size only serves to notice that it still changes. */
+export interface Stillness { header: boolean; busy: boolean; captcha: boolean; expired: boolean; size: number }
+
 /** [tag, role, label, own text, frame, children]: numbers only, so no page text can cross. -1 is absent, -2 is "something else". */
 export type Shape = [number, number, number, number, number, Shape[]];
 
@@ -48,6 +53,8 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
   const seen = (el: Element) => el.checkVisibility({ checkVisibilityCSS: true }) && !el.closest('[aria-hidden="true"],[inert]');
   const text = (el: Element | null | undefined) => (el instanceof HTMLElement ? el.innerText.trim() : "");
   const all = (root: ParentNode | null, selector: string) => (root ? [...root.querySelectorAll(selector)].filter(seen) : []);
+  const header = () => all(document, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), L.profileButton));
+  const captcha = () => all(document, 'iframe[src*="captcha" i],iframe[src*="turnstile" i],iframe[src*="challenges." i]').length > 0;
   const labelled = (el: Element, labels: string[]) => is(el.getAttribute("aria-label"), labels) || is(text(el), labels);
   const onPath = (path: string) => location.pathname.replace(/\/$/, "") === `/v2${path}`;
 
@@ -156,11 +163,11 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     const error = said(S.errors).length > 0;
     return {
       onPath: onPath(S.path),
-      header: all(document, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), L.profileButton)),
+      header: header(),
       busy: busy(),
       titled: all(main, "h1").some((h) => is(text(h), S.title)),
       framed: all(main, "iframe").length > 0,
-      captcha: all(document, 'iframe[src*="captcha" i],iframe[src*="turnstile" i],iframe[src*="challenges." i]').length > 0,
+      captcha: captcha(),
       expired: expired(),
       dialog: otherDialog(),
       error,
@@ -263,6 +270,13 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       const { found } = reports();
       return press(!otherDialog() && JSON.stringify(found.map((f) => f.card)) === q.signature ? found[q.index]?.el : undefined);
     }
+    case "follow": {
+      const { under, link } = L.links[q.to];
+      const place = under ? all(main, "h2").find((h) => is(text(h), under))?.parentElement : main;
+      return press(otherDialog() || !place ? undefined : all(place, "a,button").find((el) => is(text(el), link)));
+    }
+    case "still":
+      return { header: header(), busy: all(document, '[role="progressbar"],[aria-busy="true"]').length > 0, captcha: captcha(), expired: expired(), size: document.body.innerText.length + document.querySelectorAll("*").length };
     case "inspect.open":
       return press(otherDialog() ? undefined : cards(q.screen).found[0]?.el);
     case "detail":

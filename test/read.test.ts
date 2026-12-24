@@ -25,6 +25,13 @@ function failed(r: { code: number | null; out: string; err: string }, code: numb
   for (const secret of Object.values(SECRET)) assert.ok(!r.err.includes(secret));
 }
 
+/** No invented value, in whole or in part, and nothing that tells what care somebody has. */
+function structureOnly(out: string) {
+  for (const [key, secret] of Object.entries(SECRET))
+    for (const word of [secret, ...secret.split(/[\s.-]+/).filter((x) => x.length > 4 && !["Prendre", "Portar", "Consulta", "Farmàcia"].includes(x))]) assert.ok(!out.toLowerCase().includes(word.toLowerCase()), `${key}: ${word}`);
+  assert.doesNotMatch(out, /https?:|127\.0|localhost|Presencial|Telef[òo]nica\b|dispon|"Lloc"|\d{2}\/\d{2}|\d{2}:\d{2}|pendent|finali[tz]|Agenda.*\d{4}/i);
+}
+
 describe("reading", { concurrency: 3 }, () => {
   test("prescriptions: every field, in Catalan and Spanish", () => session(async (go, w) => {
     for (const lang of ["ca", "es"] as const) {
@@ -203,13 +210,46 @@ describe("reading", { concurrency: 3 }, () => {
       for (const screen of ["meds", "appointments", "reports"]) {
         const r = await go({ ...change, extraSecrets: true }, "inspect", screen);
         assert.equal(r.code, 0, r.err);
-        for (const [key, secret] of Object.entries(SECRET))
-          for (const word of [secret, ...secret.split(/[\s.-]+/).filter((x) => x.length > 4 && !["Prendre", "Portar", "Consulta", "Farmàcia"].includes(x))]) assert.ok(!r.out.toLowerCase().includes(word.toLowerCase()), `${key}: ${word}`);
-        assert.doesNotMatch(r.out, /https?:|127\.0|Presencial|Telef[òo]nica\b|dispon|"Lloc"|\d{2}\/\d{2}|Agenda.*\d{4}/i);
+        structureOnly(r.out);
         assert.match(r.out, /== Profile menu\ndialog/);
         if ("screen" in change && change.screen === "framed") assert.match(r.out, /iframe .*\[frame, same site\]\n\s+body\n\s+h1 \(text hidden\)/);
         if (!("screen" in change)) assert.match(r.out, screen === "reports" ? /a label=\(hidden\)\n\s+div\n\s+span "Descarregar"[^]*label="Pàgina següent"[^]*== No report was opened/ : /== First item, opened/);
         if (screen === "reports") assert.deepEqual(w.portal.clicks, []);
       }
+  }));
+
+  test("inspect shows the new pages, and opens nothing on them", () => session(async (go, w) => {
+    for (const lang of ["ca", "es"] as const)
+      for (const [page, seen] of [
+        ["notifications", /h2 "(Llistat de notificacions|Listado de notificaciones)"\n\s+button\n\s+span \(text hidden\)\n\s+ul\n\s+li x2\n\s+div role=button label=\(hidden\)/],
+        ["messages", /h1 "eConsulta"[^]*button[^]*h1 "eConsulta (d'atenció|de atención) prim[àa]ria"/],
+        ["previous-meds", /button "(Tornar|Volver)"[^]*h1 "Medicació[nó]? ?anterior"[^]*button label=\(hidden\)[^]*h3 \(text hidden\)/],
+        ["past-appointments", /h1 "(Cites anteriors|Citas anteriores)"[^]*ul label="Lista de navegación"[^]*h3 \(text hidden\)/],
+        ["booking", /h1 "(Sol·licitud de cites d'atenció|Solicitud de citas de atención) prim[àa]ria"[^]*role=link label=\(hidden\)/],
+      ] as const) {
+        const r = await go({ lang, extraSecrets: true }, "inspect", page);
+        assert.equal(r.code, 0, `${page}: ${r.err}`);
+        structureOnly(r.out);
+        assert.match(r.out, seen);
+        assert.doesNotMatch(r.out, /== (List|Profile|First)/);
+        assert.deepEqual(w.portal.clicks, page === "booking" ? ["request"] : []);
+      }
+    // A link that is missing says nothing about what the page would show.
+    for (const [change, page] of [[{ booking: false }, "booking"], [{ past: 0 }, "past-appointments"], [{ screen: "framed" }, "previous-meds"]] as const) failed(await go(change, "inspect", page), 26);
+  }));
+
+  test("inspect page shows whatever the user has open, and presses nothing", () => session(async (go, w) => {
+    for (const [byHand, seen] of [
+      ["/cites-agenda/solicitud/proposta", /button label="Botó, Sortir" "Sortir"[^]*h1 \(text hidden\)[^]*h2 "Proposta de cita"[^]*button "Enviar sol·licitud"/],
+      ["/cites-agenda/solicitud/proposta/modificar-data", /table role=grid[^]*td role=gridcell label=\(hidden\) \(text hidden\) x7[^]*role=radiogroup label="Seleccionar Hora"/],
+      ["/e-consulta/atencio-primaria", /iframe \[frame, other site, not readable\]/],
+    ] as const) {
+      await go({ byHand }, "inspect", "messages");
+      const r = await go({ extraSecrets: true }, "inspect", "page");
+      assert.equal(r.code, 0, `${byHand}: ${r.err}`);
+      structureOnly(r.out);
+      assert.match(r.out, seen);
+      assert.deepEqual(w.portal.clicks, []);
+    }
   }));
 });

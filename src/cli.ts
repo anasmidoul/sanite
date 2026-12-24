@@ -23,9 +23,10 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
   salud reports 3 --window     the original of report number 3, in the Chrome window
   salud status                 whether a session is open
   salud logout                 log out of La Meva Salut, close Chrome, delete its data
-  salud inspect meds           page structure only, without your data, to report a problem
-  salud inspect appointments
-  salud inspect reports
+  salud inspect meds           page structure only, without your data, to report a problem. Also for:
+                               previous-meds, appointments, past-appointments, reports,
+                               notifications, messages, booking
+  salud inspect page           the same for the page you have open; presses nothing
 
 Your health data is printed on this screen and saved nowhere by this tool. If you run it
 inside an AI assistant, that assistant's provider receives everything printed.`;
@@ -80,7 +81,9 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     say((asJson ? json : human)(data as ReadResult));
   } else {
     const { menu, list, detail } = data as Outline;
-    say(`Structure of "${name.slice(8)}". Text that is not on a fixed list of labels is hidden.\nThe number of similar blocks (x3) can show how many items you have. Read it before you share it.\n\n${menu ? `== Profile menu\n${outline(menu)}` : "== The profile menu could not be opened"}\n\n== List\n${outline(list)}`);
+    say(`Structure of "${name.slice(8)}". Text that is not on a fixed list of labels is hidden.\nThe number of similar blocks (x3) can show how many items you have. Read it before you share it.\n`);
+    if (!["inspect meds", "inspect appointments", "inspect reports"].includes(name)) return say(`== Page\n${outline(list)}`), 0;
+    say(`${menu ? `== Profile menu\n${outline(menu)}` : "== The profile menu could not be opened"}\n\n== List\n${outline(list)}`);
     say(detail ? `\n== First item, opened\n${outline(detail)}` : name === "inspect reports" ? "\n== No report was opened" : "\n== No item could be opened");
   }
   return 0;
