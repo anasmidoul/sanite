@@ -84,7 +84,7 @@ describe("finished prescriptions and past appointments", { concurrency: 3 }, () 
 
   test("an ended login is said, also while the link is looked for", async () => {
     // Each needs a session of its own, because it ends it.
-    for (const [change, args] of [[{ laterHelp: true }, PREVIOUS], [{ laterHelp: true }, PAST], [{ pastLink: false, leaveAfter: 600 }, PAST]] as const)
+    for (const [change, args] of [[{ laterHelp: true }, PREVIOUS], [{ laterHelp: true }, PAST], [{ pastLink: false, leaveAfter: 1_700 }, PAST]] as const)
       await session(async (go) => {
         failed(await go(change, ...args), 4);
         failed(await go({}, "meds"), 3);
