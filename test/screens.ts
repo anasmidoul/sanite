@@ -28,6 +28,11 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     await wait(s.laterDelay ?? s.delay);
     if (!current()) return;
     if (trick === "blank") return root.replaceChildren();
+    if (trick === "false menu") {
+      const profile = t("Obrir el menú de perfil", "Abrir el menú de perfil");
+      document.querySelector(`header [aria-label="${profile}"]`)!.remove();
+      setTimeout(() => root.querySelector("main")!.prepend(el("button", { "aria-label": profile, onclick: () => track("PRESSED IN LIST") })));
+    }
     const failed = s.laterError;
     const total = failed || s.laterText !== null ? 0 : s.notifications;
     const isUnread = (i: number) => i < s.unread;

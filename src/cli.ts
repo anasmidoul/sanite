@@ -24,7 +24,7 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
                                the same, from that day on (written like this, 1990-01-01 up to today)
   salud reports 3              the text of report number 3 of the list you last saw, as it is written
   salud reports 3 --window     the original of report number 3, in the Chrome window
-  salud notifications          your notifications, with their whole text (opens none, marks none as read)
+  salud notifications          your notifications, with their whole text (opens none of them)
   salud status                 whether a session is open
   salud logout                 log out of La Meva Salut, close Chrome, delete its data
   salud inspect meds           page structure only, without your data, to report a problem. Also for:

@@ -340,8 +340,8 @@ export class Lms {
   /** The list has the whole text, so none is opened: that would mark it as read. */
   async #notifications(expected: Person): Promise<ReadResult> {
     // By the bell, never by address: that can load LMS's old page, and what that one marks as read is not known.
+    // The page it is on may still be loading, or may fail.
     await this.#visit(LABELS.links.notifications.from, expected);
-    await this.#settle(); // Whether that page could show its own list does not matter here.
     await this.#follow("notifications");
     const first = await this.#list("notifications");
     const cards: Card[] = [];
@@ -578,7 +578,7 @@ export class Lms {
     return { menu, list, detail: await shape() };
   }
 
-  /** For a page nobody has described yet, or whose content does not matter: wait until it stops changing. */
+  /** For inspect, which must also work on pages nobody has described yet: wait until the page stops changing. */
   async #settle({ needsHeader = true, from }: { needsHeader?: boolean; from?: string } = {}): Promise<void> {
     let held = "";
     let since = Date.now();

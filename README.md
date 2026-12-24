@@ -161,7 +161,8 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
 - **Notifications**: listing them marks nothing as read, as far as La Meva Salut's public page code shows. There, a notification
   is marked only when it is pressed, or with the button that marks them all. The tool presses neither: in the content of that page its code can press only the button for
   the next page. What La Meva Salut's server notes of the visit, beyond its usual access log, is not known.
-- The list of notifications gives the day but not the hour. It shows a link only if it leads outside La Meva Salut, and never its address.
+- The list of notifications gives the day but not the hour. It shows a link only if it leads outside La Meva Salut, and
+  prints what La Meva Salut writes for it, which can be the address itself.
   How far back it goes is not known. The tool gets there with the bell. An account without a bell has the old page, which is not read (exit code 26 or 9).
 - What you read is recorded by La Meva Salut as your own visit, like any other.
 
