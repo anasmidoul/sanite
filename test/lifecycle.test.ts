@@ -193,7 +193,7 @@ describe("lifecycle", { concurrency: 3 }, () => {
   }, { chrome: ["/nonexistent/chrome"] });
 
   inWorld("wrong commands do nothing", async (w) => {
-    for (const args of [["reports"], ["status", "--json"], ["meds", "--verbose"], ["inspect"], ["eval", "1"]]) assert.equal((await w.run(...args)).code, 2, args.join(" "));
+    for (const args of [["reports", "3"], ["status", "--json"], ["meds", "--verbose"], ["inspect"], ["eval", "1"]]) assert.equal((await w.run(...args)).code, 2, args.join(" "));
     assert.match((await w.run()).out, /Unofficial/);
     assert.ok(!existsSync(w.base));
   });

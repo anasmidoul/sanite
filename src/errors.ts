@@ -8,7 +8,7 @@ export const ERRORS = {
   person_changed: [6, "The record now open is not the person you confirmed at login. Nothing is shown. Choose that person again in the Chrome window, or run salud logout and then salud login."],
   blocked: [7, "La Meva Salut is showing a page that needs you: a waiting room, a check, a notice, a refusal, or the site in a language other than Catalan or Spanish. Look at the Chrome window. The tool stopped and will not work around it."],
   page_changed: [8, "The page does not look as expected, so nothing is shown. This does NOT mean the list is empty. Check it in the Chrome window."],
-  old_screen: [9, "Your account has the old version of this screen, which this tool cannot read yet. This does NOT mean the list is empty. You can run: salud inspect meds (or appointments)"],
+  old_screen: [9, "Your account has the old version of this screen, which this tool cannot read yet. This does NOT mean the list is empty. You can run: salud inspect meds (or appointments, or reports)"],
   temporary: [10, "La Meva Salut did not answer properly. This does NOT mean the list is empty. Try again in a few minutes."],
   busy: [11, "Another salud command is still running. Wait for it to finish."],
   unsafe_session: [12, "The session folder does not belong to you or is open to others. The tool will not use it."],

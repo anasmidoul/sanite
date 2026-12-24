@@ -1,13 +1,14 @@
-import type { Labels, Screen } from "./labels.ts";
+import type { ItemScreen, Labels, Screen } from "./labels.ts";
 
 export type Query =
   | { op: "person.open"; despiteDialog?: boolean }
   | { op: "person.read" | "person.close" | "logout" | "logout.confirm" | "back" }
   | { op: "list"; screen: Screen }
-  | { op: "open"; screen: Screen; index: number; signature: string }
-  | { op: "detail"; screen: Screen }
+  | { op: "open"; screen: ItemScreen; index: number; signature: string }
+  | { op: "next"; page: number }
+  | { op: "detail"; screen: ItemScreen }
   | { op: "expand" }
-  | { op: "inspect.open"; screen: Screen }
+  | { op: "inspect.open"; screen: ItemScreen }
   | { op: "inspect"; menuOnly: boolean; labels: string[]; tags: string[]; roles: string[] };
 
 export interface Card { section: string; name: string; before: string[]; after: string[] }
@@ -15,6 +16,8 @@ export interface Card { section: string; name: string; before: string[]; after: 
 export interface ListState {
   onPath: boolean; header: boolean; busy: boolean; titled: boolean; framed: boolean; captcha: boolean; expired: boolean; dialog: boolean;
   error: boolean; empty: boolean; odd: boolean; pager: boolean; notices: string[]; cards: Card[];
+  /** LMS's page control under the reports: the page shown, whether another follows, and how many reports there are. */
+  page: { number: number; next: boolean; total: number | null } | null;
 }
 
 export type Row = [label: string, value: string];
@@ -78,7 +81,31 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
 
   const isPager = (el: Element) => labelled(el, L.pager) || /^\d{1,3}$/.test(text(el));
 
-  function cards(screen: Screen) {
+  /** Reports have no heading or link of their own: a date, a title and a line with centre and service, in that order, and nothing else. */
+  function reports() {
+    const found = all(main, "span").flatMap((date) => {
+      const box = date.parentElement!;
+      const [first, title, place, ...rest] = [...box.children];
+      if (first !== date || title?.tagName !== "P" || place?.tagName !== "P" || rest.length) return [];
+      const files = all(box.parentElement, "button").map((b) => b.getAttribute("aria-label") ?? "");
+      const offers = (labels: string[]) => files.some((f) => labels.some((l) => norm(f).startsWith(`${norm(l)} - `)));
+      const after = [text(place), ...(offers(L.reportDocument) ? ["pdf"] : []), ...(offers(L.reportImage) ? ["image"] : [])];
+      return [{ el: date, card: { section: "", name: text(title), before: [text(date)], after } }];
+    });
+    return { found, odd: false };
+  }
+
+  const nextPage = () => all(main, "button").find((b) => labelled(b, L.nextPage)) as HTMLButtonElement | undefined;
+
+  function page(): ListState["page"] {
+    const next = nextPage();
+    const number = all(next?.parentElement ?? null, "p").map(text).find((t) => /^\d+$/.test(t));
+    if (!next || !number) return null;
+    const total = all(main, "p").map((p) => /^\(Mostran[dt]o? \d+ de (\d+)\)$/.exec(text(p))?.[1]).find(Boolean);
+    return { number: Number(number), next: !next.disabled, total: total ? Number(total) : null };
+  }
+
+  function cards(screen: ItemScreen) {
     const S = L[screen];
     let section: string | null = null;
     const found: { el: Element; card: Card }[] = [];
@@ -118,7 +145,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
 
   function list(screen: Screen): ListState {
     const S = L[screen];
-    const { found, odd } = cards(screen);
+    const { found, odd } = screen === "reports" ? reports() : cards(screen);
     const blocks = all(main, "h1,h2,h3,p,span,div").filter((el) => !el.closest("button,a"));
     const said = (labels: string[]) => blocks.filter((el) => is(text(el), labels));
     const shown = alerts();
@@ -143,6 +170,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
         all(main, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), L.pagerRegion)),
       notices: [...new Set([...said(S.notices).map(text), ...counters, ...starting(L.filter), ...shown])],
       cards: found.map((f) => f.card),
+      page: page(),
     };
   }
 
@@ -159,7 +187,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       return key ? [{ key, button }] : [];
     });
 
-  function detail(screen: Screen): DetailState {
+  function detail(screen: ItemScreen): DetailState {
     const S = L[screen];
     const state: DetailState = {
       onPath: onPath(S.detailPath), busy: busy(), expired: expired(), error: all(main, "p").some((p) => is(text(p), S.errors)),
@@ -226,6 +254,9 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       const { found } = cards(q.screen);
       return JSON.stringify(found.map((f) => f.card)) === q.signature ? press(found[q.index]?.el) : { pressed: false };
     }
+    case "next":
+      // Pressing twice must not skip a page.
+      return press(page()?.number === q.page && !otherDialog() ? nextPage() : undefined);
     case "inspect.open":
       return press(otherDialog() ? undefined : cards(q.screen).found[0]?.el);
     case "detail":

@@ -7,27 +7,31 @@ import type { Options } from "./config.ts";
 import { type Command, COMMANDS, type LoginMessage, type Reply, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, SaludError } from "./errors.ts";
 import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts";
+import { SCREENS } from "./labels.ts";
 import type { Outline, Person, ReadResult } from "./lms.ts";
 import { clean, human, json, outline } from "./render.ts";
 
-const HELP = `salud - see your own prescriptions and appointments from La Meva Salut
+const HELP = `salud - see your own prescriptions, appointments and reports from La Meva Salut
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
 
   salud login                  open a Chrome window; you log in, then press Enter here
   salud meds [--json]          active prescriptions
   salud appointments [--json]  upcoming appointments
+  salud reports [--json]       list of reports and lab results (it opens none of them)
   salud status                 whether a session is open
   salud logout                 log out of La Meva Salut, close Chrome, delete its data
   salud inspect meds           page structure only, without your data, to report a problem
   salud inspect appointments
+  salud inspect reports
 
 Your health data is printed on this screen and saved nowhere by this tool. If you run it
 inside an AI assistant, that assistant's provider receives everything printed.`;
 
 /** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|status|logout|inspect|help)\b)/g, `${typed} `);
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|status|logout|inspect|help)\b)/g, `${typed} `);
 
+const isScreen = (name: string) => (SCREENS as readonly string[]).includes(name);
 const say = (text: string) => process.stdout.write(`${text}\n`);
 const tell = (text: string) => process.stderr.write(`${text}\n`);
 
@@ -39,7 +43,7 @@ export async function main(args: string[], options: Options): Promise<number> {
     if (command === "login") return await login(options);
     const asJson = args.at(-1) === "--json";
     const name = (asJson ? args.slice(0, -1) : args).join(" ") as Command;
-    if (!COMMANDS.includes(name) || (asJson && name !== "meds" && name !== "appointments")) throw new SaludError("usage");
+    if (!COMMANDS.includes(name) || (asJson && !isScreen(name))) throw new SaludError("usage");
     return await run(name, asJson, options);
   } catch (error) {
     const [exit, message] = ERRORS[codeOf(error)];
@@ -49,7 +53,7 @@ export async function main(args: string[], options: Options): Promise<number> {
 }
 
 async function run(name: Command, asJson: boolean, options: Options): Promise<number> {
-  if (name === "meds" || name === "appointments" || name.startsWith("inspect")) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
+  if (isScreen(name) || name.startsWith("inspect")) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
   let data: unknown;
   try {
     data = await ask(name, options);
@@ -65,12 +69,12 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     const { lmsLogout } = data as { lmsLogout: boolean | null };
     if (lmsLogout === false) say("La Meva Salut's own logout could not be confirmed.");
     say("Chrome is closed and its temporary data is deleted.");
-  } else if (name === "meds" || name === "appointments") {
+  } else if (isScreen(name)) {
     say((asJson ? json : human)(data as ReadResult));
   } else {
     const { menu, list, detail } = data as Outline;
     say(`Structure of "${name.slice(8)}". Text that is not on a fixed list of labels is hidden.\nThe number of similar blocks (x3) can show how many items you have. Read it before you share it.\n\n${menu ? `== Profile menu\n${outline(menu)}` : "== The profile menu could not be opened"}\n\n== List\n${outline(list)}`);
-    say(detail ? `\n== First item, opened\n${outline(detail)}` : "\n== No item could be opened");
+    say(detail ? `\n== First item, opened\n${outline(detail)}` : name === "inspect reports" ? "\n== No report was opened" : "\n== No item could be opened");
   }
   return 0;
 }
@@ -140,7 +144,7 @@ Keep only one tab open, and don't use the window while a command is running.
         const answer = await question("Is this the right person? Type y or n: ");
         if (/^(y|yes|s|si|sí)$/i.test(answer.trim())) {
           await exchange(daemon, "confirm");
-          say(named("\nReady. Try: salud meds   or   salud appointments\nWhen you finish: salud logout"));
+          say(named("\nReady. Try: salud meds, salud appointments or salud reports\nWhen you finish: salud logout"));
           return 0;
         }
         say("\nChoose the right person in the Chrome window (profile menu, change profile).");

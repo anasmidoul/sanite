@@ -4,10 +4,11 @@ import { Chrome } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { codeOf, type ErrorCode, SaludError } from "./errors.ts";
 import { claim, cleanLeftovers, destroy, socketPath } from "./files.ts";
+import { type Screen, SCREENS } from "./labels.ts";
 import { Lms, type Person } from "./lms.ts";
 
 /** The only things the socket accepts. */
-export const COMMANDS = ["status", "meds", "appointments", "inspect meds", "inspect appointments", "logout"] as const;
+export const COMMANDS = ["status", ...SCREENS, "inspect meds", "inspect appointments", "inspect reports", "logout"] as const;
 export type Command = (typeof COMMANDS)[number];
 
 /** What "salud login" sends over its private channel to the process it started. */
@@ -81,10 +82,11 @@ export async function runDaemon(options: Options): Promise<void> {
     if (command === "logout") return (leaving ??= logOut()); // A second logout waits for the first.
     if (leaving) throw new SaludError("session_closed");
     if (state === "waiting for login") throw new SaludError("login_unfinished");
-    if (command === "inspect meds" || command === "inspect appointments") return exclusive((l) => l.inspect(command === "inspect meds" ? "meds" : "appointments"));
+    const inspected = SCREENS.find((s) => command === `inspect ${s}`);
+    if (inspected) return exclusive((l) => l.inspect(inspected));
     const confirmed = person;
     if (!confirmed) throw new SaludError("person_unclear");
-    return exclusive((l) => l.read(command, confirmed));
+    return exclusive((l) => l.read(command as Screen, confirmed));
   }
 
   async function logOut(): Promise<{ lmsLogout: boolean | null }> {

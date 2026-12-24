@@ -2,7 +2,7 @@ import { agent, type Card, type DetailState, type ListState, type Query, type Ro
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { SaludError } from "./errors.ts";
-import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, LABELS, type Screen } from "./labels.ts";
+import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type ItemScreen, LABELS, type Screen } from "./labels.ts";
 
 /** Whose record is open. "representedBy" is the account holder when it is somebody else's record, as LMS marks it. */
 export interface Person { name: string; representedBy: string | null }
@@ -21,8 +21,17 @@ export interface Appointment {
   notices: string[]; notFound: string[];
 }
 
+export interface Report {
+  number: number; date: string | null; title: string | null;
+  /** LMS joins the two in one line, "centre - service", and nothing tells where one ends if a name has a dash too. */
+  centreAndService: string | null;
+  pdf: boolean; image: boolean; notFound: string[];
+}
+
 export interface ReadResult {
-  screen: Screen; readAt: string; person: Person; items: (Medication | Appointment)[]; allPagesRead: boolean; lmsNotices: string[];
+  screen: Screen; readAt: string; person: Person; items: (Medication | Appointment | Report)[]; allPagesRead: boolean; lmsNotices: string[];
+  /** Reports only: the dates LMS says it searched. */
+  period?: { from: string; to: string } | null;
 }
 
 export interface Outline { menu: Shape | null; list: Shape; detail: Shape | null }
@@ -215,22 +224,24 @@ export class Lms {
   }
 
   /** Waits until the list has settled into cards or LMS's own empty message. Everything else is an error. */
-  async #list(screen: Screen): Promise<ListState> {
+  async #list(screen: Screen, page = 1): Promise<ListState> {
     let held = "";
     let since = 0;
     // LMS shows the medication title once its requests are on their way. No request running after that means they all ended.
     const loaded = () => (this.#chrome.idle.get(this.#document) ?? 0) > (this.#opened ?? Infinity);
-    const needed = (s: ListState) => (s.cards.length ? (loaded() ? 600 : this.#options.settleMs) : s.empty ? this.#options.emptyMs[screen] : 3_000);
+    const needed = (s: ListState) => (s.cards.length ? (screen === "reports" || loaded() ? 600 : this.#options.settleMs) : s.empty ? this.#options.emptyMs[screen] : 3_000);
     const state = await this.#until<ListState>({ op: "list", screen }, (s) => {
       if (s.expired) throw new SaludError("session_expired");
       if (s.captcha) throw new SaludError("blocked");
       const now = JSON.stringify(s);
       if (now !== held) { held = now; since = Date.now(); }
       this.#appeared(s);
+      // Its reports show a loading sign too.
       // LMS's medication page says "nothing prescribed" while the list is still on its way. Believe it only
       // once the page is loaded. Time alone would turn a slow list into an empty one. Its agenda shows a loading
       // sign and no title until every answer is in, so there the signal can come too early and is not needed.
       if (s.empty && screen === "meds" && !loaded()) return false;
+      if (screen === "reports" && s.page && s.page.number !== page) return false;
       if (!s.onPath || s.busy || !(s.error || s.odd || s.empty || s.cards.length || s.framed)) return false;
       return Date.now() - since >= needed(s);
     }, (last) => {
@@ -249,6 +260,7 @@ export class Lms {
     await this.#watch(screen);
     await this.#check(expected);
     const list = await this.#list(screen);
+    if (screen === "reports") return this.#reports(list, expected);
     const signature = JSON.stringify(list.cards);
     const items: ReadResult["items"] = [];
     for (const [index, card] of list.cards.entries()) {
@@ -261,7 +273,34 @@ export class Lms {
     return { screen, readAt: new Date().toISOString(), person: expected, items, allPagesRead: !list.pager, lmsNotices: list.notices };
   }
 
-  async #detail(screen: Screen, ready: (state: DetailState) => boolean): Promise<DetailState> {
+  /** Everything LMS shows about a report is on the list itself. No report is opened. */
+  async #reports(first: ListState, expected: Person): Promise<ReadResult> {
+    const cards = [...first.cards];
+    for (let list = first; list.page?.next; cards.push(...list.cards)) {
+      const { number, total } = list.page;
+      await this.#press({ op: "next", page: number }, "page_changed");
+      list = await this.#list("reports", number + 1);
+      // A list that grew or shrank meanwhile would show a report twice, or not at all.
+      if (!list.page || list.page.total !== total || !list.cards.length) throw new SaludError("temporary");
+    }
+    await this.#check(expected);
+    const items = cards.map((card, i): Report => {
+      const notFound: string[] = [];
+      const get = (field: string, value: string | undefined) => value || (notFound.push(field), null);
+      const [place, ...files] = card.after;
+      return { number: i + 1, date: get("date", card.before[0]), title: get("title", card.name), centreAndService: get("centreAndService", place), pdf: files.includes("pdf"), image: files.includes("image"), notFound };
+    });
+    const isFilter = (s: string) => LABELS.filter.some((l) => s.startsWith(l));
+    const dates = first.notices.find(isFilter)?.match(/\d{2}\/\d{2}\/\d{4}/g) ?? [];
+    return {
+      screen: "reports", readAt: new Date().toISOString(), person: expected, items,
+      period: dates.length === 2 ? { from: dates[0]!, to: dates[1]! } : null,
+      allPagesRead: !cards.length || first.page?.total === cards.length,
+      lmsNotices: first.notices.filter((s) => !isFilter(s)),
+    };
+  }
+
+  async #detail(screen: ItemScreen, ready: (state: DetailState) => boolean): Promise<DetailState> {
     return this.#until<DetailState>({ op: "detail", screen }, (s) => {
       if (s.expired) throw new SaludError("session_expired");
       if (s.error) throw new SaludError("temporary");
@@ -357,6 +396,7 @@ export class Lms {
       await sleep(500);
     }
     const list = await shape();
+    if (screen === "reports") return { menu, list, detail: null }; // Its only buttons save a file.
     const opened = await this.#once<{ pressed: boolean }>({ op: "inspect.open", screen });
     if (!opened?.pressed) return { menu, list, detail: null };
     await settled();

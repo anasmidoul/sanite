@@ -1,7 +1,7 @@
 # salud
 
-A command-line tool for macOS that shows you **your own** active prescriptions and upcoming appointments
-from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
+A command-line tool for macOS that shows you **your own** active prescriptions, upcoming appointments and list
+of reports from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
 
 You log in yourself, in a normal Chrome window. The tool then reads what the site shows on screen and prints it
 in your terminal. It only reads. It never asks for your password, and it cannot book, change or cancel anything.
@@ -18,8 +18,8 @@ in your terminal. It only reads. It never asks for your password, and it cannot 
 - **Don't run it inside an AI assistant unless you mean to share the result.** If you run `salud` from Claude Code,
   Cursor, Codex or a similar tool, everything it prints is sent to that AI provider. Use a separate terminal app.
 - **Use it only for a record you are allowed to see**: your own, or one La Meva Salut lets you open as a representative.
-- **It has only been tried briefly on a real account.** No real prescription or appointment has been checked field by field
-  yet. See [What was tested](#what-was-tested).
+- **It has only been tried briefly on a real account.** No real prescription, appointment or report has been checked
+  field by field yet. See [What was tested](#what-was-tested).
 
 ## Install
 
@@ -39,6 +39,7 @@ If you skip `npm link`, write `node dist/main.js` wherever this page says `salud
 salud login          # opens Chrome. Log in, wait for the home page, come back and press Enter
 salud meds           # active prescriptions
 salud appointments   # upcoming appointments
+salud reports        # list of reports and lab results
 salud logout         # logs out, closes Chrome, deletes its data
 ```
 
@@ -53,9 +54,10 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud login` | Opens a new Chrome window and starts a session |
 | `salud meds [--json]` | Name, active ingredient, dose, route, duration, validity, comments, prescriber, last dispensing, availability |
 | `salud appointments [--json]` | Date, time, type, centre, place, service, professional, notes |
+| `salud reports [--json]` | Number, date, title, centre and service of each report, whether it has a PDF or an image, and the period searched. It opens none of them |
 | `salud status` | Whether a session is open. Shows no health data |
 | `salud logout` | Presses La Meva Salut's own "Tancar sessió" and accepts its question, closes Chrome and deletes the profile |
-| `salud inspect meds`<br>`salud inspect appointments` | The structure of the page without your data, to [report a problem](#reporting-a-problem) |
+| `salud inspect meds`<br>`salud inspect appointments`<br>`salud inspect reports` | The structure of the page without your data, to [report a problem](#reporting-a-problem) |
 
 While a command runs, leave the Chrome window alone. The session closes by itself after 15 minutes without a
 command, or 60 minutes in total. Then you log in again. The tool never logs in for you or keeps a session alive.
@@ -91,7 +93,7 @@ recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool re
 
 `--json` prints one object: `schemaVersion`, `source`, `kind`, `readAt`, `person`, `representedBy`
 (the account holder, when the record is somebody else's), `status` (`ok` or `empty`), `allPagesRead`, `lmsNotices`,
-`limits` and `items`. A field that was not found is `null`, and its name is listed in
+`limits` and `items`. For reports there is also `period`, with `from` and `to` as La Meva Salut writes them. A field that was not found is `null`, and its name is listed in
 that item's `notFound`. If the command fails, nothing is printed on the standard output, so check the exit code.
 
 ## Known limits
@@ -101,8 +103,13 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
 - La Meva Salut can show its "nothing prescribed" message while prescriptions are still loading. The tool believes it
   only after the page has stopped loading and the message has stayed for 30 seconds. If the page never settles, you
   get a temporary fault (exit code 10), not an empty list. Still, if you expected something, check the window.
-- Old screens shown inside a frame and the Aranese version of the site are not read. For a list with several pages, only
-  the first page is read, with a warning.
+- **Older reports may be missing.** La Meva Salut starts with the reports of the last two years, and the tool does not change
+  that. It prints the period every time. For older ones, change the first date in the Chrome window and look there.
+- La Meva Salut writes the centre and the service of a report as one text, and calls the report by its description or, if
+  it has none, by its type. The tool prints both as they are and does not split or sort them.
+- Old screens shown inside a frame and the Aranese version of the site are not read. If prescriptions
+  or appointments come on several pages, only the first is read, with a warning. All pages of reports are read, and counted
+  against La Meva Salut's own total.
 - What you read is recorded by La Meva Salut as your own visit, like any other.
 
 ## Your privacy
@@ -125,11 +132,12 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
 ## Reporting a problem
 
 `salud inspect meds` prints only tag names, roles, counts and labels from a fixed list in the tool's own code. All
-other text becomes `(text hidden)`. Counts can still show how many prescriptions or appointments you have, and
-whether the first one has notes or a last dispensing. Read the report before you share it, and never share the output of `meds` or `appointments`.
+other text becomes `(text hidden)`. Counts can still show how many prescriptions, appointments or reports you have,
+whether the first one has notes or a last dispensing, and which reports have an image. Read the report before you share it, and never share the output of
+`meds`, `appointments` or `reports`.
 
 If `login` cannot recognise the page at all, type `inspect` instead of only pressing Enter. The window then stays open
-for `salud inspect` alone; `meds` and `appointments` refuse to work.
+for `salud inspect` alone; `meds`, `appointments` and `reports` refuse to work.
 
 ## What was tested
 
@@ -138,11 +146,12 @@ for `salud inspect` alone; `meds` and `appointments` refuse to work.
 | Login by hand, then finding the tab and the person | yes | yes, 24 December 2026, one account, in Catalan |
 | Opening both screens and `inspect` | yes | yes, same day. That account has the new version of both |
 | Reading a prescription or an appointment, field by field | yes | **not yet** |
+| The list of reports, and `inspect reports` | yes | **not yet** |
 | Logout, including the site's own question | yes | yes, same day |
 | Session expiry, waiting room, old screens, Spanish | yes | **not yet** |
 
-The parts that read a single prescription or appointment were written from La Meva Salut's public page code. Until somebody
-has compared them with a real record, check what the tool prints against the site.
+The parts that read a single prescription or appointment, and the list of reports, were written from La Meva Salut's public page
+code. Until somebody has compared them with a real record, check what the tool prints against the site.
 
 ## Development
 

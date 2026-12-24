@@ -18,8 +18,10 @@ export const LABELS = {
   // No pager is known on these screens. Finding one means there is more than the tool reads.
   pager: [
     "Següent", "Siguiente", "Pàgina següent", "Página siguiente", "Pàgina anterior", "Página anterior", "Anar a la pàgina següent", "Ir a la página siguiente",
+    "Primera pàgina", "Primera página", "Última pàgina", "Última página",
     "Veure més", "Ver más", "Mostrar més", "Mostrar más", "Mostra'n més", "Carregar més", "Cargar más", "Carrega'n més",
   ],
+  nextPage: ["Pàgina següent", "Página siguiente"],
   pagerRegion: ["Paginació", "Paginación", "Navegació per pàgines", "Navegación por páginas"],
   // Beginnings of LMS's result counter ("... 12 resultats. Mostrant de l'1 al 10") and of its date filter.
   counter: ["S'han trobat un total de", "Se han encontrado un total de"],
@@ -88,6 +90,22 @@ export const LABELS = {
       "Consulta las citas que tienes programadas para visitas y pruebas diagnósticas. Es posible que no se muestren todas ya que los centros sanitarios se están incorporando progresivamente a la agenda.",
     ],
   },
+  reports: {
+    path: "/informacio-clinica/informes",
+    title: ["Informes i resultats", "Informes y resultados"],
+    empty: [
+      "Actualment, no consta cap informe clínic ni cap arxiu de prova diagnòstica d'imatge a la teva història clínica.",
+      "Actualmente, no consta ningún informe clínico ni ningún archivo de prueba diagnóstica de imagen en tu historia clínica.",
+    ],
+    errors: ["Error de comunicació amb el sistema.", "Error de comunicación con el sistema."],
+    notices: [
+      "Si trobes a faltar algun informe o arxiu d'imatge, posa't en contacte amb el centre on et van atendre.",
+      "Si no encuentras algún informe o archivo de imagen, ponte en contacto con el centro donde te atendieron.",
+    ],
+  },
+  reportDocument: ["Document", "Documento"],
+  reportImage: ["Imatge", "Imagen"],
+
   // LMS uses this as the title of a visit that has none.
   appointmentUntitled: ["Detall de la cita", "Detalle de la cita"],
   appointmentInfo: ["Informació principal de la cita", "Información principal de la cita"],
@@ -103,7 +121,10 @@ export const LABELS = {
 };
 
 export type Labels = typeof LABELS;
-export type Screen = "meds" | "appointments";
+export const SCREENS = ["meds", "appointments", "reports"] as const;
+export type Screen = (typeof SCREENS)[number];
+/** Screens whose items open on a page of their own. */
+export type ItemScreen = Exclude<Screen, "reports">;
 
 // What "salud inspect" may print. Structure words only: values that describe a person's care
 // (visit type, phone or in person and the place label that gives it away, ready to collect, "no appointments")
@@ -116,6 +137,8 @@ export const INSPECT_LABELS: string[] = [
   ...LABELS.appointments.title, ...Object.values(LABELS.appointments.sections).flat(), ...LABELS.appointments.otherSections,
   ...LABELS.appointments.errors, ...LABELS.appointments.notices, ...LABELS.appointmentInfo,
   ...Object.values(LABELS.appointmentRows).flat(), ...LABELS.appointmentCentre,
+  ...LABELS.reports.title, ...LABELS.reports.errors, ...LABELS.reports.notices, ...LABELS.reportDocument, ...LABELS.reportImage,
+  "Filtres d'informes", "Des de", "Desde", "Fins a", "Hasta", "Tipus d'informe", "Tipo de informe", "Centre sanitari", "Centro sanitario", "Visualitzar", "Visualizar", "Compartir",
   "Format", "Formato", "Tipus de tractament", "Tipo de tratamiento", "Col·lectiu", "Colectivo", "Codi identificador", "Código identificador",
   "Esmorzar", "Desayuno", "Dinar", "Comida", "Berenar", "Merienda", "Sopar", "Cena", "Ressopó", "Resopón",
   "Prescripció vigent fins al", "Prescripción vigente hasta el", "Número de prescripció", "Número de prescripción",

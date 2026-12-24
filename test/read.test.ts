@@ -65,6 +65,43 @@ describe("reading", { concurrency: 3 }, () => {
     }
   }));
 
+  test("reports: every page, in Catalan and Spanish, and never a control that opens one", () => session(async (go, w) => {
+    for (const lang of ["ca", "es"] as const) {
+      const r = await go({ lang }, "reports", "--json");
+      assert.equal(r.code, 0, r.err);
+      const { items, kind, period, status, allPagesRead, limits, lmsNotices } = JSON.parse(r.out);
+      assert.deepEqual([kind, period, status, allPagesRead, items.length], ["reports", { from: "24/12/2029", to: "24/12/2031" }, "ok", true, 23]);
+      assert.match(limits[0], /OLDER REPORTS MAY BE MISSING/);
+      assert.match(lmsNotices.join(), /^Si trobes a faltar|^Si no encuentras/);
+      assert.deepEqual(items[0], { number: 1, date: "02/11/2031", title: `${SECRET.report} 1`, centreAndService: `${SECRET.centre} - ${SECRET.laboratory}`, pdf: true, image: false, notFound: [] });
+      assert.deepEqual(items.map((i: any) => [i.number, i.title]), Array.from({ length: 23 }, (_, i) => [i + 1, `${SECRET.report} ${i + 1}`]));
+      assert.deepEqual([items[2].pdf, items[2].image], [true, true]);
+      assert.deepEqual(w.portal.clicks, ["next page", "next page"]);
+    }
+    const { out } = await go({ reports: 1 }, "reports");
+    assert.match(out, /Period: 24\/12\/2029 to 24\/12\/2031[^]*\n1 report\n[^]*1\. 02\/11\/2031 {2}Anal[^]*Note: OLDER REPORTS MAY BE MISSING/);
+    assert.doesNotMatch(out, /WARNING/);
+    assert.deepEqual(w.portal.clicks, []);
+  }));
+
+  test("reports: a wrong count, a changed list, a missing field and an empty period are all said", () => session(async (go) => {
+    for (const change of [{ oddReport: true }, { uncounted: true }]) {
+      const r = await go({ ...change, reports: 12 }, "reports");
+      assert.equal(r.code, 0, r.err);
+      assert.match(r.out, /WARNING: .*may be PARTIAL/);
+    }
+    failed(await go({ newReport: true }, "reports"), 10);
+    failed(await go({ error: true }, "reports"), 10);
+    failed(await go({ brokenTitle: true }, "reports"), 8);
+    failed(await go({ reports: 0, emptyText: "No hi ha res." }, "reports"), 8);
+    failed(await go({ screen: "framed" }, "reports"), 9);
+    const bare = JSON.parse((await go({ bareReport: true, reports: 2 }, "reports", "--json")).out).items[1];
+    assert.deepEqual([bare.date, bare.centreAndService, bare.pdf, bare.notFound], [null, null, false, ["date", "centreAndService"]]);
+    assert.match((await go({ filter: true, reports: 1 }, "reports")).out, /Period: \(not found on the page\)/);
+    const none = await go({ reports: 0, delay: 1500 }, "reports");
+    assert.match(none.out, /La Meva Salut shows no reports for this period\.[^]*OLDER REPORTS MAY BE MISSING/);
+  }));
+
   test("an action that looks like a visit is never pressed", () => session(async (go, w) => {
     failed(await go({ action: true }, "appointments"), 8);
     assert.deepEqual(w.portal.clicks, []);
@@ -152,18 +189,18 @@ describe("reading", { concurrency: 3 }, () => {
   }));
 
   test("hostile page text cannot control the terminal", () => session(async (go) => {
-    for (const args of [["meds"], ["meds", "--json"], ["appointments"]]) {
+    for (const args of [["meds"], ["meds", "--json"], ["appointments"], ["reports"]]) {
       const r = await go({ hostile: true }, ...args);
       assert.equal(r.code, 0, r.err);
-      assert.ok(r.out.includes(args[0] === "meds" ? SECRET.medA : SECRET.visit));
+      assert.ok(r.out.includes(args[0] === "meds" ? SECRET.medA : args[0] === "reports" ? SECRET.report : SECRET.visit));
       // oxlint-disable-next-line no-control-regex
       assert.doesNotMatch(r.out, /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
     }
   }, { hostile: true }));
 
-  test("inspect shows structure and none of the invented values", () => session(async (go) => {
+  test("inspect shows structure and none of the invented values", () => session(async (go, w) => {
     for (const change of [{}, { screen: "framed" as const }, { screen: "unknown" as const }, { lang: "es" as const, ward: true }])
-      for (const screen of ["meds", "appointments"]) {
+      for (const screen of ["meds", "appointments", "reports"]) {
         const r = await go({ ...change, extraSecrets: true }, "inspect", screen);
         assert.equal(r.code, 0, r.err);
         for (const [key, secret] of Object.entries(SECRET))
@@ -171,7 +208,8 @@ describe("reading", { concurrency: 3 }, () => {
         assert.doesNotMatch(r.out, /https?:|127\.0|Presencial|Telef[òo]nica\b|dispon|"Lloc"|\d{2}\/\d{2}|Agenda.*\d{4}/i);
         assert.match(r.out, /== Profile menu\ndialog/);
         if ("screen" in change && change.screen === "framed") assert.match(r.out, /iframe .*\[frame, same site\]\n\s+body\n\s+h1 \(text hidden\)/);
-        if (!("screen" in change)) assert.match(r.out, /== First item, opened/);
+        if (!("screen" in change)) assert.match(r.out, screen === "reports" ? /button label=\(hidden\) "Descarregar"[^]*label="Pàgina següent"[^]*== No report was opened/ : /== First item, opened/);
+        if (screen === "reports") assert.deepEqual(w.portal.clicks, []);
       }
   }));
 });
