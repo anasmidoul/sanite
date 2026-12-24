@@ -4,10 +4,9 @@ import { connect } from "node:net";
 import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Options } from "./config.ts";
-import { type Command, isCommand, type LoginMessage, type Reply, type Status } from "./daemon.ts";
+import { type Command, isCommand, isList, type LoginMessage, type Reply, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts";
-import { SCREENS } from "./labels.ts";
 import type { OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
 import { clean, human, inWindow, json, opened, outline } from "./render.ts";
@@ -16,10 +15,14 @@ const HELP = `salud - see your own prescriptions, appointments and reports from 
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
 
   salud login                  open a Chrome window; you log in, then press Enter here
-  salud meds [--json]          active prescriptions
-  salud appointments [--json]  upcoming appointments
-  salud reports [--json]       list of reports and lab results (opens none of them)
-  salud reports 3              the text of report number 3, as it is written
+  salud meds                   active prescriptions
+  salud meds --previous        finished prescriptions: name and end date only
+  salud appointments           upcoming appointments
+  salud appointments --past    past appointments, as the list shows them
+  salud reports                list of reports and lab results of the last two years (opens none of them)
+  salud reports --from 2020-01-31
+                               the same, from that day on
+  salud reports 3              the text of report number 3 of the list you last saw, as it is written
   salud reports 3 --window     the original of report number 3, in the Chrome window
   salud status                 whether a session is open
   salud logout                 log out of La Meva Salut, close Chrome, delete its data
@@ -28,6 +31,8 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
                                notifications, messages, booking
   salud inspect page           the same for the page you have open; presses nothing
 
+The lists can also be printed as JSON: put --json at the end.
+
 Your health data is printed on this screen and saved nowhere by this tool. If you run it
 inside an AI assistant, that assistant's provider receives everything printed.`;
 
@@ -35,7 +40,6 @@ inside an AI assistant, that assistant's provider receives everything printed.`;
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
 const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|status|logout|inspect|help)\b)/g, `${typed} `);
 
-const isScreen = (name: string) => (SCREENS as readonly string[]).includes(name);
 const say = (text: string) => process.stdout.write(`${text}\n`);
 const tell = (text: string) => process.stderr.write(`${text}\n`);
 
@@ -46,8 +50,8 @@ export async function main(args: string[], options: Options): Promise<number> {
     if (["", "help", "--help", "-h"].includes(command)) return say(named(HELP)), 0;
     if (command === "login") return await login(options);
     const asJson = args.at(-1) === "--json";
-    const name = (asJson ? args.slice(0, -1) : args).join(" ").replace(/^(reports \S+) --window$/, "$1 window");
-    if (!isCommand(name) || (args.at(-1) === "window") || (asJson && !isScreen(name))) throw new SaludError("usage");
+    const name = (asJson ? args.slice(0, -1) : args).join(" ");
+    if (!isCommand(name) || (asJson && !isList(name))) throw new SaludError("usage");
     return await run(name, asJson, options);
   } catch (error) {
     tell(`salud: ${named(messageOf(error))}`);
@@ -56,8 +60,8 @@ export async function main(args: string[], options: Options): Promise<number> {
 }
 
 async function run(name: Command, asJson: boolean, options: Options): Promise<number> {
-  const report = name.startsWith("reports ");
-  if (isScreen(name) || report || name.startsWith("inspect")) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
+  const report = /^reports \d/.test(name);
+  if (isList(name) || report || name.startsWith("inspect")) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
   let data: unknown;
   try {
     data = await ask(name, options);
@@ -77,7 +81,7 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     const result = data as OpenedReport;
     if (result.pdf === null) return say(inWindow(result)), 0;
     say(opened(result, await readPdf(new Uint8Array(Buffer.from(result.pdf, "base64"))), process.stdout.columns || 80));
-  } else if (isScreen(name)) {
+  } else if (isList(name)) {
     say((asJson ? json : human)(data as ReadResult));
   } else {
     const { menu, list, detail } = data as Outline;

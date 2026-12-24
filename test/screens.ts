@@ -39,23 +39,38 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
 
   async function previousMeds(root: HTMLElement) {
     root.replaceChildren(spinner());
-    await wait(s.delay);
+    await wait(s.laterDelay ?? s.delay);
     if (!current()) return;
+    // The third has no end date, the fourth no name.
     const cards = Array.from({ length: s.finished }, (_, i) => {
-      const [name, end] = [nasty(i ? S.medB! : S.medA!), `${t("Finalitzat el", "Finalizado el")} 0${i + 1}/02/2030`];
+      const [name, end] = [i === 3 ? t("Prescripció sense nom", "Prescripción sin nombre") : nasty(i ? S.medB! : S.medA!), `${t("Finalitzat el", "Finalizado el")} ${i === 2 ? "" : `0${i + 1}/02/2030`}`];
       return el("button", { type: "button", "aria-label": `${name}. ${end}`, onclick: () => track(`finished ${i}`) }, el("div", {}, el("div", {}, el("h3", {}, name), el("p", {}, end)), el("div", { "aria-hidden": "true" }, "›")));
     });
-    root.replaceChildren(back("/medicacio"), el("div", {}, el("div", {}, el("h1", {}, t("Medicació anterior", "Medicación anterior")), el("p", {}, "x")), el("div", {}, ...cards)));
+    if (s.laterOdd) cards.push(el("button", {}, el("h3", {}, "SORPRESINA"), el("p", {}, "Vigència: sempre")));
+    const link = (label: string) => el("li", {}, el("a", { onclick: () => track("START REQUEST") }, label));
+    root.replaceChildren(back("/medicacio"), el("div", {},
+      el("div", {}, el("h1", {}, t("Medicació anterior", "Medicación anterior")), el("p", {}, t("Consulta els medicaments que t'han prescrit en el passat, amb informació sobre la dosi, la freqüència i la durada del tractament.", "Consulta los medicamentos que te han prescrito en el pasado, con información sobre la dosis, la frecuencia y la duración del tratamiento."))),
+      el("div", {}, ...(s.laterError ? [el("div", { role: "alert" }, el("div", {}), el("div", {}, el("p", {}, t("S'ha produït un error a l'hora de carregar la teva medicació. Si us plau, torna-ho a provar més tard.", "Se ha producido un error al cargar tu medicación. Por favor, inténtalo de nuevo más tarde."))))]
+        : cards.length ? cards : [el("div", {}, el("h1", {}, s.laterText ?? t("Ara mateix no consta cap medicament ni producte sanitari prescrit en els darrers 3 anys que ja no sigui vigent. Si creus que n'hi hauria d'haver algun, contacta amb el teu professional de salut.", "Actualmente no consta ningún medicamento ni producto sanitario prescrito en los últimos 3 años que ya no esté vigente. Si crees que debería haber alguno, contacta con tu profesional de salud.")))]),
+        s.pxm ? el("div", {}, el("div", {}), el("h2", {}, t("Accions relacionades", "Acciones relacionadas")), el("ul", {}, link(t("Dubtes sobre tractament o medicació", "Dudas sobre tratamiento o medicación")), link(t("Valoració de la renovació del pla de medicació", "Valoración de la renovación del plan de medicación")))) : null)));
   }
 
   async function pastVisits(root: HTMLElement) {
     root.replaceChildren(el("output", { "aria-live": "polite", "aria-busy": "true" }, el("span", {}, t("Carregant les dades de la cita", "Cargando los datos de la cita"))));
-    await wait(s.delay);
+    await wait(s.laterDelay ?? s.delay);
     if (!current()) return;
-    const cards = Array.from({ length: s.past }, (_, i) => el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => track(`past visit ${i}`) },
-      el("div", {}, el("h3", {}, `Dilluns ${i + 3} de març, 2030 · 09:30h`), el("div", {}, el("p", {}, "Presencial")), el("h3", {}, nasty(S.visit!)), el("p", {}, S.centre!)))))));
-    root.replaceChildren(back("/cites-agenda/agenda"), el("div", {}, el("div", {}, el("h1", {}, t("Cites anteriors", "Citas anteriores")), el("p", {}, "x")),
-      ...(cards.length ? [el("h2", { class: "sr" }, t("Llistat de cites anteriors", "Listado de citas anteriores")), el("div", {}, ...cards)] : [el("div", {}, el("p", {}, t("No consta cap cita registrada.", "No consta ninguna cita registrada.")))])));
+    // [kind, title, service, place]. LMS leaves out what it does not have, and names none of them.
+    const kinds = [["Presencial", S.visit!, "Servei de zimbre", S.centre!], [t("Telefònica", "Telefónica"), S.visit!, "Servei de zimbre", t("La visita es farà al telèfon que el centre té registrat.", "La visita se hará al teléfono que el centro tiene registrado.")],
+      ["", S.visit!, "", S.centre!], ["videoConsulta", "", "Servei de zimbre", ""]];
+    const cards = Array.from({ length: s.past }, (_, i) => {
+      const [kind, title, ...lines] = kinds[i]!.map((x) => x && nasty(x));
+      return el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => track(`past visit ${i}`) }, el("div", {}, el("div", {}, el("div", {},
+        el("h3", {}, `Dilluns ${i + 3} de març, 2030 · 09:30h`), kind ? el("div", {}, el("div", {}, el("p", {}, kind))) : null, title ? el("h3", {}, title) : null, ...lines.filter(Boolean).map((x) => el("p", {}, x!))))), el("div", { "aria-hidden": "true" }, "›")))));
+    });
+    if (s.laterOdd) cards.push(el("button", {}, el("h3", {}, "SORPRESINA")));
+    root.replaceChildren(back("/cites-agenda/agenda"), el("div", {}, el("div", {}, el("h1", {}, t("Cites anteriors", "Citas anteriores")), el("p", {}, t("Consulta la informació i els documents adjunts de les cites anteriors. Pot ser que no es mostrin totes les cites perquè alguns centres sanitaris encara s’estan incorporant a l’agenda.", "Consulta la información y los documentos adjuntos de las citas anteriores. Es posible que no se muestren todas las citas porque algunos centros sanitarios todavía se están incorporando a la agenda."))),
+      ...(s.laterError ? [el("div", { role: "alert" }, el("div", {}), el("div", {}, el("p", {}, t("No s’han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.", "No se han podido cargar las citas por un error técnico. La disponibilidad de citas no se puede confirmar en este momento."))))]
+        : cards.length ? [el("h2", { class: "sr" }, t("Llistat de cites anteriors", "Listado de citas anteriores")), el("div", {}, ...cards)] : [el("div", {}, el("p", {}, s.laterText ?? t("No consta cap cita registrada.", "No consta ninguna cita registrada.")))])));
   }
 
   const reason = (title: string, to: string) => el("div", { role: "link", tabindex: "0", "aria-label": `${t("Enllaç a", "Enlace a")} ${title}`, onclick: () => { track("CHOOSE REASON"); go(to, { title }); } }, el("p", {}, title), el("p", {}, "Acceder"));

@@ -1,6 +1,6 @@
 # salud
 
-A command-line tool for macOS that shows you **your own** active prescriptions, upcoming appointments and
+A command-line tool for macOS that shows you **your own** prescriptions, appointments and
 reports from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
 
 You log in yourself, in a normal Chrome window. The tool then reads what the site shows on screen and prints it
@@ -38,9 +38,12 @@ If you skip `npm link`, write `node dist/main.js` wherever this page says `salud
 ```sh
 salud login          # opens Chrome. Log in, wait for the home page, come back and press Enter
 salud meds           # active prescriptions
+salud meds --previous                 # finished prescriptions
 salud appointments   # upcoming appointments
-salud reports        # numbered list of reports and lab results
-salud reports 3      # the text of report number 3
+salud appointments --past             # past appointments
+salud reports        # numbered list of reports and lab results of the last two years
+salud reports --from 2020-01-31       # the same, from that day on
+salud reports 3      # the text of report number 3 of the list you last saw
 salud logout         # logs out, closes Chrome, deletes its data
 ```
 
@@ -54,8 +57,11 @@ If you can open several people's records, choose the person in the Chrome window
 |---|---|
 | `salud login` | Opens a new Chrome window and starts a session |
 | `salud meds [--json]` | Name, active ingredient, dose, route, duration, validity, comments, prescriber, last dispensing, availability |
+| `salud meds --previous [--json]` | Finished prescriptions: name and end date only. It opens none of them |
 | `salud appointments [--json]` | Date, time, type, centre, place, service, professional, notes |
+| `salud appointments --past [--json]` | Past appointments as the list shows them: date, time, title, kind of visit, and the lines with service and place. It opens none of them |
 | `salud reports [--json]` | Number, date, title, centre and service of each report, whether it has a PDF or an image, and the period searched. It opens none of them |
+| `salud reports --from 2020-01-31 [--json]` | The same, from that day on. The day must be written like this, from 1990-01-01 up to today |
 | `salud reports 3` | The text of report number 3, laid out as on its pages. If it cannot be read for certain, it shows no values and says why |
 | `salud reports 3 --window` | Opens the original of report number 3 in a new tab of the Chrome window |
 | `salud status` | Whether a session is open. Shows no health data |
@@ -88,7 +94,7 @@ pictures are not printed. Text that the page hides behind a shape or in white **
 
 ### When something goes wrong
 
-"No active prescriptions" or "no upcoming appointments" is printed **only** when La Meva Salut itself says so.
+"No active prescriptions", "no past appointments" and the like are printed **only** when La Meva Salut itself says so.
 Every failure has its own message on the error output and its own exit code, and prints no list.
 
 | Exit code | Meaning |
@@ -107,6 +113,7 @@ Every failure has its own message on the error output and its own exit code, and
 | 18 | The Chrome window was closed |
 | 20 / 21 / 22 | No report with that number / it has no document / the list changed, so the number may mean another report |
 | 23 / 24 / 25 | The report is a picture / cannot be read for certain / is damaged, locked or too large. No values are shown |
+| 26 | La Meva Salut shows no link to that page. It does not mean there is nothing to see |
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
@@ -116,24 +123,31 @@ recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool re
 
 `--json` prints one object: `schemaVersion`, `source`, `kind`, `readAt`, `person`, `representedBy`
 (the account holder, when the record is somebody else's), `status` (`ok` or `empty`), `allPagesRead`, `lmsNotices`,
-`limits` and `items`. For reports there is also `period`, with `from` and `to` as La Meva Salut writes them. A field that was not found is `null`, and its name is listed in
+`limits` and `items`. For reports there is also `period`, with `from` and `to` as La Meva Salut writes them. `kind` is `activePrescriptions`, `previousPrescriptions`, `upcomingAppointments`, `pastAppointments` or `reports`. A field that was not found is `null`, and its name is listed in
 that item's `notFound`. If the command fails, nothing is printed on the standard output, so check the exit code.
 
 ## Known limits
 
 - La Meva Salut may not show everything. Some centres are not connected to its agenda, and it can hide a
-  source of appointments that fails to load without saying so. Medicines dispensed by a hospital are not listed.
+  source of appointments, past or upcoming, that fails to load without saying so. Medicines dispensed by a hospital are not listed.
 - La Meva Salut can show its "nothing prescribed" message while prescriptions are still loading. The tool believes it
   only after the page has stopped loading and the message has stayed for 30 seconds. If the page never settles, you
   get a temporary fault (exit code 10), not an empty list. Still, if you expected something, check the window.
-- **Older reports may be missing.** La Meva Salut starts with the reports of the last two years, and the tool does not change
-  that. It prints the period every time. For older ones, change the first date in the Chrome window and look there.
+- **Older reports may be missing.** La Meva Salut starts with the reports of the last two years. `--from` sets the first day in
+  La Meva Salut's own calendar. That calendar has no weekends, so for a Saturday or a Sunday the tool takes the Friday before. The
+  period La Meva Salut states is printed every time. How far back its server really has reports is not known.
+- **Finished prescriptions**: only name and end date. When it has none to show, La Meva Salut speaks of the last 3 years only.
+- **Past appointments**: how far back they go is not known. The tool opens none, because La Meva Salut would fetch the attached
+  document at once. Service and place have no label in the list, and either can be missing, so they are printed as they stand.
+  La Meva Salut picks some titles itself, and a title can name another speciality than the visit had: trust the service line more.
+- Both are reached through La Meva Salut's own links. If the agenda shows no link to past appointments, you get exit code 26, which
+  does not mean there are none.
 - La Meva Salut writes the centre and the service of a report as one text, and calls the report by its description or, if
   it has none, by its type. The tool prints both as they are and does not split or sort them.
 - Old screens shown inside a frame and the Aranese version of the site are not read. If prescriptions
   or appointments come on several pages, only the first is read, with a warning. All pages of reports are read, and counted
   against La Meva Salut's own total.
-- A number means the report at that place in the list you last saw. If the list has changed, the tool opens nothing. Two
+- A number means the report at that place in the list you last saw, with or without `--from`. The tool sets the same first day again before it opens one. If the list has changed, the tool opens nothing. Two
   reports with the same date, title and centre can only be told apart by their place.
 - `salud reports 3` has no `--json`. A name that covers several lines, with its value at half height between two of them, is
   refused, even if a person would understand it.
@@ -182,9 +196,11 @@ for `salud inspect` alone; `meds`, `appointments` and `reports` refuse to work.
 | Login by hand, then finding the tab and the person | yes | yes, 24 December 2026, one account, in Catalan |
 | Opening both screens and `inspect` | yes | yes, same day. That account has the new version of both |
 | Reading a prescription or an appointment, field by field | yes | **not yet** |
+| Finished prescriptions and past appointments | yes | **not yet** |
 | `inspect reports` | yes | yes, same day |
 | `inspect` for the other pages, and `inspect page` | yes | **not yet** |
 | The list of reports, and reading one | yes, with invented PDFs | **not yet** |
+| Reports from an earlier day (`--from`) | yes | **not yet** |
 | Logout, including the site's own question | yes | yes, same day |
 | Session expiry, waiting room, old screens, Spanish | yes | **not yet** |
 
@@ -194,7 +210,7 @@ code. Until somebody has compared them with a real record, check what the tool p
 ## Development
 
 ```sh
-npm run check   # types, lint and tests. Needs Chrome; takes about two minutes
+npm run check   # types, lint and tests. Needs Chrome; takes four to six minutes
 ```
 
 The tests run the real commands and real Chrome against an invented portal with invented people

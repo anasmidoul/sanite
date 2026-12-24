@@ -1,29 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { NORMAL, type Scenario, SECRET } from "./portal.ts";
-import { World } from "./harness.ts";
-
-/** Runs several situations inside one login. Each starts from the normal portal. */
-async function session(steps: (go: (change: Partial<Scenario>, ...args: string[]) => ReturnType<World["run"]>, w: World) => Promise<void>, first: Partial<Scenario> = {}) {
-  const w = await World.create(first);
-  try {
-    await w.login();
-    await steps((change, ...args) => {
-      w.portal.scenario = { ...NORMAL, ...first, loggedIn: true, ...change };
-      w.portal.clicks.length = 0;
-      return w.run(...args);
-    }, w);
-  } finally { await w.close(); }
-}
-
-/** A failed read: its own exit code, a clear message, and nothing that looks like a list. */
-function failed(r: { code: number | null; out: string; err: string }, code: number) {
-  assert.equal(r.code, code, r.err + r.out);
-  assert.equal(r.out, "");
-  assert.match(r.err, /^salud: /m);
-  assert.doesNotMatch(r.err, /shows no active|shows no upcoming/);
-  for (const secret of Object.values(SECRET)) assert.ok(!r.err.includes(secret));
-}
+import { SECRET } from "./portal.ts";
+import { failed, session } from "./harness.ts";
 
 /** No invented value, in whole or in part, and nothing that tells what care somebody has. */
 function structureOnly(out: string) {
@@ -106,7 +84,7 @@ describe("reading", { concurrency: 3 }, () => {
     assert.deepEqual([bare.date, bare.centreAndService, bare.pdf, bare.notFound], [null, null, false, ["date", "centreAndService"]]);
     assert.match((await go({ filter: true, reports: 1 }, "reports")).out, /Period: \(not found on the page\)/);
     const none = await go({ reports: 0, delay: 1500 }, "reports");
-    assert.match(none.out, /La Meva Salut shows no reports for this period\.[^]*OLDER REPORTS MAY BE MISSING/);
+    assert.match(none.out, /La Meva Salut shows no reports between 24\/12\/2029 and 24\/12\/2031\.[^]*OLDER REPORTS MAY BE MISSING/);
   }));
 
   test("an action that looks like a visit is never pressed", () => session(async (go, w) => {
@@ -235,7 +213,7 @@ describe("reading", { concurrency: 3 }, () => {
         assert.deepEqual(w.portal.clicks, page === "booking" ? ["request"] : []);
       }
     // A link that is missing says nothing about what the page would show.
-    for (const [change, page] of [[{ booking: false }, "booking"], [{ past: 0 }, "past-appointments"], [{ screen: "framed" }, "previous-meds"]] as const) failed(await go(change, "inspect", page), 26);
+    for (const [change, page] of [[{ booking: false }, "booking"], [{ pastLink: false }, "past-appointments"], [{ screen: "framed" }, "previous-meds"]] as const) failed(await go(change, "inspect", page), 26);
   }));
 
   test("inspect page shows whatever the user has open, and presses nothing", () => session(async (go, w) => {

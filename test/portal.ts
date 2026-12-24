@@ -57,12 +57,19 @@ export interface Scenario {
   /** Where the invented user goes by hand once a page is open. */ byHand: string | null;
   /** Another person's record opens while the document is on its way. */
   swapAtFile: boolean;
+  /** Reports of March 2020, which the filter hides at first, and the first day it starts with. How long the old list stays under a new period. */
+  older: number; since: string; lag: number;
+  /** For what comes after a press: finished prescriptions, past visits, and the reports from another day. Slow, failed, a strange card, another empty text, another person. */
+  laterDelay: number | null; laterError: boolean; laterOdd: boolean; laterText: string | null; laterSwap: boolean;
+  /** LMS links to its own requests under the finished prescriptions. Whether the agenda links to the past visits. */
+  pxm: boolean; pastLink: boolean;
 }
 
 export const NORMAL: Scenario = {
   loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
   dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, finished: 2, past: 2, booking: true, byHand: null, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
+  older: 2, since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, pxm: false, pastLink: true,
 };
 
 const FILES = {
@@ -266,7 +273,7 @@ function app(this: void) {
       el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => { track(`visit ${i}`); go("/cites-agenda/agenda/detall-cita", { i }); } },
         el("div", {}, el("h3", {}, v.date ? `${v.date} · ${v.time}` : ""), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, nasty(S.visit!)), el("p", {}, "Servei de zimbre"), el("p", {}, S.centre!))))))))]
       : [el("div", {}, el("p", {}, t("Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.")))]),
-      el("section", {}, el("h2", {}, t("Cites anteriors", "Citas anteriores")), ...(s.past ? [el("a", { href: "/v2/cites-agenda/agenda/cites-anteriors", onclick: (e: Event) => { e.preventDefault(); go("/cites-agenda/agenda/cites-anteriors"); } }, t("Veure cites anteriors", "Ver citas anteriores"))] : [])));
+      el("section", {}, el("h2", {}, t("Cites anteriors", "Citas anteriores")), ...(s.pastLink ? [el("a", { href: "/v2/cites-agenda/agenda/cites-anteriors", onclick: (e: Event) => { e.preventDefault(); go("/cites-agenda/agenda/cites-anteriors"); } }, t("Veure cites anteriors", "Ver citas anteriores"))] : [])));
   }
 
   async function visit(root: HTMLElement, me: number) {
@@ -300,21 +307,68 @@ function app(this: void) {
     setTimeout(() => URL.revokeObjectURL(address), 6e4);
     track("saved");
   }
+  // The filter of the reports. Loading the page again resets it.
+  let since = "";
+  let shown: Node[] = [];
+  const slashed = (ymd: string) => ymd.split("-").reverse().join("/");
+  /** LMS's date field: it cannot be typed in. The calendar goes one month at a time, has no weekends, and is in Catalan whatever the language. */
+  function dateField(id: string, label: string, value: string, choose: (ymd: string) => void) {
+    const box = el("div", {});
+    const input = el("input", { id, type: "text", readonly: "", value: slashed(value), placeholder: "dd/mm/aaaa", "aria-haspopup": "dialog", "aria-expanded": "false" });
+    const close = () => { box.querySelector('[role="dialog"]')?.remove(); input.setAttribute("aria-expanded", "false"); };
+    const iso = (d: Date) => d.toISOString().slice(0, 10);
+    const draw = (month: Date) => {
+      close();
+      input.setAttribute("aria-expanded", "true");
+      const move = (n: number) => () => queueMicrotask(() => draw(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + n, 1))));
+      const title = new Intl.DateTimeFormat("ca", { month: "long", timeZone: "UTC" }).format(month) + ` ${month.getUTCFullYear()}`;
+      const first = new Date(month);
+      first.setUTCDate(1 - ((month.getUTCDay() + 6) % 7));
+      const weeks: Node[] = [];
+      for (const d = first; d < new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1)); )
+        weeks.push(el("tr", { role: "row" }, ...Array.from({ length: 7 }, () => {
+          const [ymd, inside, weekend] = [iso(d), d.getUTCMonth() === month.getUTCMonth(), d.getUTCDay() % 6 === 0];
+          const cell = el("td", { role: "gridcell", "data-ymd": ymd, "aria-selected": String(ymd === value), "aria-disabled": String(!inside || weekend), "aria-label": `Dia ${d.getUTCDate()}${!inside || weekend ? ", deshabilitat" : ""}`,
+            ...(inside ? {} : { "data-outside-month": "true", "aria-hidden": "true" }), onclick: () => { if (weekend) return track("weekend"); close(); choose(ymd); } }, el("span", {}, inside ? String(d.getUTCDate()) : ""));
+          d.setUTCDate(d.getUTCDate() + 1);
+          return cell;
+        })));
+      box.append(el("div", { role: "dialog", "aria-label": label, "data-testid": "calendar-popover" }, el("div", { role: "group", "aria-label": "Navegació del mes" },
+        el("button", { type: "button", "aria-label": "Mes anterior", onclick: move(-1) }), el("div", { "aria-live": "polite" }, title), el("button", { type: "button", "aria-label": "Mes següent", onclick: move(1) })),
+        el("table", { role: "grid", "aria-label": `Calendari ${title}` }, el("tbody", {}, ...weeks))));
+    };
+    input.addEventListener("click", () => (box.querySelector('[role="dialog"]') ? close() : draw(new Date(`${value.slice(0, 7)}-01T00:00:00Z`))));
+    box.append(el("div", {}, el("label", { for: id }, label), el("span", {}, input)));
+    return box;
+  }
   /** 10 to a page. Every page is asked for anew, with a loading sign meanwhile. */
   async function reportList(root: HTMLElement, me: number, at = 1) {
     const button = (label: string, name: string, to: number, off: boolean) => { const b = el("button", { type: "button", "aria-label": label, onclick: () => { track(name); void reportList(root, me, to); } }, "»") as HTMLButtonElement; b.disabled = off; return b; };
     const file = (kind: string, title: string, action: string) => el("div", {}, el("label", { "aria-label": `${kind} - ${title}` }, `${kind} - ${title}`),
       el("div", { tabindex: "-1" }, el("div", {}, el("p", {}, kind), el("div", {}, el("div", { onclick: () => track(action) }, el("a", { "aria-label": `${kind} - ${title}`, onclick: (e: Event) => { e.stopPropagation(); track(`${action} ${title}`); if (action === "Descarregar") void save(title); } }, el("div", {}, el("span", {}, action))))))));
-    const page = (...kids: Node[]) => root.replaceChildren(el("main", {}, el("h1", {}, s.brokenTitle ? "Una altra cosa" : t("Informes i resultats", "Informes y resultados")),
+    const changed = since !== "" && since !== s.since;
+    since ||= s.since;
+    const choose = async (ymd: string) => {
+      track(`since ${ymd}`);
+      if (s.laterSwap) sessionStorage.ward = "1";
+      if (ymd === since) return;
+      since = ymd;
+      page(...shown); // The new period stands over the old list for a moment.
+      await wait(s.lag);
+      if (me === run) void reportList(root, me);
+    };
+    const page = (...kids: Node[]) => (shown = kids, root.replaceChildren(el("main", {}, el("h1", {}, s.brokenTitle ? "Una altra cosa" : t("Informes i resultats", "Informes y resultados")),
       el("div", {}, el("p", {}, t("Consulta i descarrega els teus informes clínics.", "Consulta y descarga tus informes clínicos.")), el("div", { role: "status" }, el("p", {}, t("Recorda que la interpretació.", "Recuerda que la interpretación.")))),
-      el("section", { "aria-label": "Filtres d'informes" }, el("div", {}, el("label", {}, t("Des de", "Desde")), el("input", { value: "24/12/2029" }), el("button", { role: "combobox" }, t("Tipus d'informe", "Tipo de informe")))),
-      ...(s.filter ? [] : [el("p", {}, t("Mostrant resultats des de 24/12/2029 fins a 24/12/2031", "Mostrando resultados desde el 24/12/2029 hasta el 24/12/2031"))]),
-      ...kids, el("div", { role: "status" }, el("p", {}, t("Si trobes a faltar algun informe o arxiu d'imatge, posa't en contacte amb el centre on et van atendre.", "Si no encuentras algún informe o archivo de imagen, ponte en contacto con el centro donde te atendieron.")))));
+      el("section", { "aria-label": "Filtres d'informes" }, el("div", {}, el("div", {}, dateField("fecha-desde", t("Des de", "Desde"), since, choose), dateField("fecha-hasta", t("Fins a", "Hasta"), "2031-12-24", (ymd) => track(`UNTIL ${ymd}`))), el("button", { role: "combobox" }, t("Tipus d'informe", "Tipo de informe"))),
+        el("p", {}, t("Les opcions dels filtres varien segons les dates seleccionades.", "Las opciones de los filtros varía según las fechas seleccionadas."))),
+      ...(s.filter ? [] : [el("p", {}, t(`Mostrant resultats des de ${slashed(since)} fins a 24/12/2031`, `Mostrando resultados desde el ${slashed(since)} hasta el 24/12/2031`))]),
+      ...kids, el("div", { role: "status" }, el("p", {}, t("Si trobes a faltar algun informe o arxiu d'imatge, posa't en contacte amb el centre on et van atendre.", "Si no encuentras algún informe o archivo de imagen, ponte en contacto con el centro donde te atendieron."))))));
     page(el("div", { role: "progressbar" }));
-    await wait(s.delay);
+    await wait(changed ? s.laterDelay ?? s.delay : s.delay);
     if (me !== run) return;
-    if (s.error) return page(el("div", { role: "alert" }, el("p", {}, t("Error de comunicació amb el sistema.", "Error de comunicación con el sistema."))));
-    const total = s.reports + (s.newReport && at > 1 ? 1 : 0) + (s.onTop ? 1 : 0);
+    if (s.error || (changed && s.laterError)) return page(el("div", { role: "alert" }, el("p", {}, t("Error de comunicació amb el sistema.", "Error de comunicación con el sistema."))));
+    const recent = s.reports + (s.newReport && at > 1 ? 1 : 0) + (s.onTop ? 1 : 0);
+    const total = recent + (since <= "2020-03-02" ? s.older : 0);
     if (!total) return page(el("div", {}, el("h3", {}, s.emptyText ?? t("Actualment, no consta cap informe clínic ni cap arxiu de prova diagnòstica d'imatge a la teva història clínica.", "Actualmente, no consta ningún informe clínico ni ningún archivo de prueba diagnóstica de imagen en tu historia clínica.")), el("p", {})));
     const last = Math.ceil(total / 10);
     const cards = Array.from({ length: Math.min(10, total - (at - 1) * 10) }, (_, k) => {
@@ -323,7 +377,7 @@ function app(this: void) {
       const title = nasty(`${S.report} ${s.twins && was === 3 ? 2 : was}`);
       const bare = s.bareReport && n === 2;
       if (s.oddReport && n === 2) return el("div", {}, el("strong", {}, title));
-      return el("div", {}, el("div", {}, el("span", {}, bare ? "" : `0${1 + ((s.twins ? 2 : n) % 9)}/11/2031`), el("p", {}, title), el("p", {}, bare ? "" : `${S.centre} - ${S.laboratory}`)),
+      return el("div", {}, el("div", {}, el("span", {}, bare ? "" : n > recent ? "02/03/2020" : `0${1 + ((s.twins ? 2 : n) % 9)}/11/2031`), el("p", {}, title), el("p", {}, bare ? "" : `${S.centre} - ${S.laboratory}`)),
         el("div", {}, ...(bare ? [] : [file(t("Document", "Documento"), title, "Descarregar")]), ...(n === 3 ? [file(t("Imatge", "Imagen"), title, "Visualitzar")] : [])));
     });
     page(el("div", {}, ...cards), el("div", {}, el("div", {}, button("Primera pàgina", "first", 1, at === 1), button("Pàgina anterior", "previous", at - 1, at === 1), el("p", {}, String(at)), button("Pàgina següent", "next page", at + 1, at === last), button("Última pàgina", "last", last, at === last)),
@@ -347,6 +401,11 @@ function app(this: void) {
     }
     if (s.byHand && path() !== s.byHand) setTimeout(() => go(s.byHand), 100);
     const root = shell();
+    if (/\/(historial|cites-anteriors)$/.test(path())) {
+      // Straight to the address, LMS may not know the page yet and shows its login help.
+      if (me === 1) return history.replaceState(null, "", "/v2/ajuda/entrar");
+      if (s.laterSwap) sessionStorage.ward = "1";
+    }
     if (path() === "/home") return void fetch("/ready"), root.replaceChildren(el("h1", {}, `Hola ${person()}`));
     if (/detall/.test(path())) {
       details++;
