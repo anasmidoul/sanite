@@ -210,9 +210,9 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.deepEqual([first[1].title, first[1].date], [first[2].title, first[2].date]);
       assert.equal(read(await one("read_report", { id: first[0].id })).report.title, first[0].title);
       assert.equal(read(await two("read_report", { id: other[5].id })).report.title, other[5].title);
-      // A new report on top: number 3 is now what number 2 was, and looks just like it.
-      w.portal.scenario.onTop = true;
-      assert.equal(read(await two("list_reports")).items.length, 5);
+      // A new report on top, and the last one gone: number 3 is now what number 2 was, and looks just like it.
+      Object.assign(w.portal.scenario, { onTop: true, reports: 3 });
+      assert.equal(read(await two("list_reports")).items.length, 4);
       const { isError, content } = await one("read_report", { id: first[2].id });
       assert.ok(isError);
       assert.match(content[0]!.text, /not the one you saw before/);
