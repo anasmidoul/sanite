@@ -1,6 +1,6 @@
 import type { Shape } from "./agent.ts";
 import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Screen } from "./labels.ts";
-import type { Appointment, Finished, Medication, Notification, OpenedReport, PastVisit, Person, ReadResult, Report } from "./lms.ts";
+import type { Appointment, Booking, Finished, Medication, Notification, OpenedReport, Outcome, PastVisit, Person, ReadResult, Reason, Report } from "./lms.ts";
 import type { PdfPage } from "./pdf.ts";
 
 /** Page text is untrusted: drops terminal control characters, and characters that reorder or hide text. Keeps line breaks. */
@@ -101,6 +101,73 @@ export function opened({ person, readAt, report: r }: OpenedReport, pages: PdfPa
     out.push("");
   }
   out.push(...REPORT_NOTES.map((n) => `Note: ${n}`));
+  return out.join("\n");
+}
+
+const REASON_KINDS: Record<NonNullable<Reason["kind"]>, string> = {
+  slots: "slots", asks_questions_first: "asks questions first", request_only: "request only", other_list: "other list",
+};
+const BY_HAND = "The tool pressed nothing. The Chrome window shows the list: go on there yourself.";
+const SAID_OR_FAILED = "La Meva Salut shows the same when something fails on its side, so this is not certain.";
+/** One sentence for each answer, so that none can be taken for another. */
+const OUTCOMES: Record<Outcome, string> = {
+  reasons: "Reasons for a primary care visit that La Meva Salut lists",
+  slots: "La Meva Salut proposes a free slot. Nothing is reserved or booked.",
+  none_online: `La Meva Salut says it has no appointments online for this reason now. Your centre may still have some: call it. ${SAID_OR_FAILED}`,
+  professional_unavailable: `La Meva Salut says that your professional is not available, so it proposes nothing online. ${SAID_OR_FAILED} Try later, or call your centre.`,
+  callback_or_request_only: "There are no slots to choose for this reason. La Meva Salut only takes a written request, and your centre then contacts you. The tool writes and sends nothing: go on in the Chrome window yourself.",
+  document_request: "This reason is a request for a document, not an appointment. The tool sends nothing: go on in the Chrome window yourself.",
+  too_many_pending: "La Meva Salut takes no new request now, because you already have too many appointments or requests waiting. Its page code sets the limit at 7.",
+  not_available_here: "La Meva Salut is showing its old booking page now, which opens another application that this tool cannot read. This does NOT mean there are no slots. Look in the Chrome window, or call your centre.",
+  asks_questions_first: `La Meva Salut asks you questions before it proposes anything for this reason, and the tool never answers for you. ${BY_HAND}`,
+  other_list: `This reason opens another list of reasons, which this tool does not open. ${BY_HAND}`,
+  unknown_reason: `The tool does not know what this reason opens. ${BY_HAND}`,
+};
+const EMERGENCY = "This is not for emergencies. If you need help now, call 112, or 061 Salut Respon.";
+const REASON_NOTES = [
+  "These are the reasons that La Meva Salut's page lists, not what your centre offers. Only asking for one reason shows whether it has a free slot.",
+  "Asking for one sends the reason to La Meva Salut, which may record it. The tool asks only for reasons marked \"slots\". It never opens La Meva Salut's AI assistant, which can book by itself.",
+];
+const SLOT_NOTES = [
+  "A slot shown here is not reserved. It can be gone a minute later.",
+  "Some hours may be later than professionals recommend for this reason. La Meva Salut marks them only after you choose one, so the tool cannot tell which.",
+];
+const DAY = {
+  hours: "",
+  none: `La Meva Salut shows no hours for this day. ${SAID_OR_FAILED}`,
+  closed: `La Meva Salut does not let this day be chosen. This does NOT mean that it is full. ${SAID_OR_FAILED}`,
+  outside: "The tool did not look at this day. It looks from the first day that La Meva Salut proposes up to four weeks after that week. For other days, use the Chrome window.",
+};
+
+export function booking({ readAt, person, outcome, reasons, reason, proposal, day, lmsNotices, left }: Booking, asJson: boolean): string {
+  const listed = outcome === "reasons";
+  const goesOn = ["callback_or_request_only", "document_request", "asks_questions_first", "other_list", "unknown_reason"].includes(outcome);
+  const limits = [EMERGENCY, ...(listed ? REASON_NOTES : []), ...(proposal ? SLOT_NOTES : []), ...(left || goesOn ? [] : ["The tool could not leave the booking page by itself. Nothing was sent. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
+  if (asJson) {
+    const { name, representedBy } = person;
+    return JSON.stringify(deepClean({
+      schemaVersion: 1, source: "La Meva Salut", kind: listed ? "bookingReasons" : "freeSlots", readAt, person: name, representedBy, outcome, meaning: OUTCOMES[outcome], lmsNotices, limits,
+      ...(listed ? { items: reasons } : { reason, proposal, day: day && { ...day, ...(DAY[day.shown] ? { meaning: DAY[day.shown] } : {}) } }),
+    }), null, 2);
+  }
+  const out = [...heading(person, readAt), "", EMERGENCY, ""];
+  if (reason) out.push(`Reason ${reason.number}: ${line(reason.title)}`, "");
+  out.push(OUTCOMES[outcome], "");
+  let section = "";
+  for (const r of reasons) {
+    if (r.section !== section) out.push(line(section = r.section));
+    out.push(`   ${String(r.number).padStart(2)}. ${line(r.title)}  [${r.kind ? REASON_KINDS[r.kind] : "not known to this tool"}]`);
+  }
+  if (listed) out.push("");
+  if (proposal) {
+    out.push(
+      "First slot proposed", field("Date", `${proposal.date} (${line(proposal.dateText)})`), field("Time", proposal.time), field("How", proposal.modality), field("Professional", proposal.professional),
+      field("Service", proposal.service), field("Centre", proposal.centre), ...(proposal.place || proposal.notFound.includes("place") ? [field("Place", proposal.place)] : []), "",
+    );
+  }
+  if (day) out.push(`Hours shown for ${day.date}`, `   ${day.hours.length ? day.hours.map(line).join("  ") : DAY[day.shown]}`, "");
+  for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
+  for (const limit of limits.slice(1)) out.push(`Note: ${limit}`);
   return out.join("\n");
 }
 

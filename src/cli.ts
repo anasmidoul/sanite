@@ -3,13 +3,13 @@ import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { ask } from "./ask.ts";
 import type { Options } from "./config.ts";
-import { type Command, isCommand, isList, type LoginMessage, type Reply, type Status } from "./daemon.ts";
+import { type Command, isCommand, isList, isSlots, type LoginMessage, type Reply, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
-import type { OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
+import type { Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
-import { clean, human, inWindow, json, opened, outline } from "./render.ts";
+import { booking, clean, human, inWindow, json, opened, outline } from "./render.ts";
 
-const HELP = `salud - see your own prescriptions, appointments, reports and notifications from La Meva Salut
+const HELP = `salud - see your own prescriptions, appointments, reports, notifications and free slots from La Meva Salut
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
 
   salud login                  open a Chrome window; you log in, then press Enter here
@@ -23,6 +23,10 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
   salud reports 3              the text of report number 3 of the list you last saw, as it is written
   salud reports 3 --window     the original of report number 3, in the Chrome window
   salud notifications          your notifications, with their whole text (opens none of them)
+  salud slots                  the reasons for a primary care visit that La Meva Salut lists, numbered
+  salud slots 4                the first free slot for reason number 4, and the free hours of that day
+  salud slots 4 2027-01-14     the same, with the free hours of that day. Reserves nothing.
+                               La Meva Salut receives the reason, and may record that you looked
   salud login --ai             as login, and an AI program may read this session through salud mcp
   salud mcp                    for AI programs: they start it themselves
   salud status                 whether a session is open
@@ -32,14 +36,14 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
                                notifications, booking
   salud inspect page           the same for the page you have open; presses nothing
 
-The lists can also be printed as JSON: put --json at the end.
+The lists and slots can also be printed as JSON: put --json at the end.
 
 Your health data is printed on this screen and saved nowhere by this tool. If you run it
 inside an AI assistant, that assistant's provider receives everything printed.`;
 
 /** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|status|logout|inspect|mcp|help)\b)/g, `${typed} `);
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|slots|status|logout|inspect|mcp|help)\b)/g, `${typed} `);
 
 const say = (text: string) => process.stdout.write(`${text}\n`);
 const tell = (text: string) => process.stderr.write(`${text}\n`);
@@ -53,10 +57,11 @@ export async function main(args: string[], options: Options): Promise<number> {
     if (command === "mcp") return (await import("./mcp.ts")).serve(options), 0;
     const asJson = args.at(-1) === "--json";
     const name = (asJson ? args.slice(0, -1) : args).join(" ");
-    if (!isCommand(name) || (asJson && !isList(name))) throw new SaludError("usage");
+    if (!isCommand(name) || (asJson && !isList(name) && !isSlots(name))) throw new SaludError("usage");
     return await run(name, asJson, options);
   } catch (error) {
     tell(`salud: ${named(messageOf(error))}`);
+    if (codeOf(error) === "no_link" && args[0] === "slots") tell("Your centre may not offer online booking in La Meva Salut.");
     return ERRORS[codeOf(error)][0];
   }
 }
@@ -64,6 +69,7 @@ export async function main(args: string[], options: Options): Promise<number> {
 async function run(name: Command, asJson: boolean, options: Options): Promise<number> {
   const report = /^reports \d/.test(name);
   if (isList(name) || report || name.startsWith("inspect")) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
+  if (isSlots(name)) tell(`${name === "slots" ? "" : "La Meva Salut will receive the reason you chose. It may record that you looked at it.\n"}Reading La Meva Salut. This can take two minutes or more. Nothing is reserved or booked. Please leave the Chrome window alone.`);
   let data: unknown;
   try {
     data = await ask(name, options);
@@ -83,6 +89,8 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     const result = data as OpenedReport;
     if (result.pdf === null) return say(inWindow(result)), 0;
     say(opened(result, await readPdf(new Uint8Array(Buffer.from(result.pdf, "base64"))), process.stdout.columns || 80));
+  } else if (isSlots(name)) {
+    say(booking(data as Booking, asJson));
   } else if (isList(name)) {
     say((asJson ? json : human)(data as ReadResult));
   } else {

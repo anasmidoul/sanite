@@ -9,16 +9,20 @@ import { Lms, type OpenedReport, type Person, type Reader, type ReadResult } fro
 
 /** The only things the socket accepts, written as the user types them. */
 type ListCommand = keyof typeof LISTS | `reports --from ${string}`;
-export type Command = "status" | "logout" | ListCommand | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} --window`;
+export type Command = "status" | "logout" | ListCommand | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} --window` | "slots" | `slots ${number}` | `slots ${number} ${string}`;
 const REPORT = /^reports ([1-9]\d{0,3})( --window)?$/;
 const FROM = /^reports --from (\d{4}-\d{2}-\d{2})$/;
-/** A day that exists, from 1990 up to today where LMS is. */
-function isDay(text: string): boolean {
-  const day = new Date(`${text}T00:00:00Z`);
-  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === text && text >= "1990-01-01" && text <= new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
-}
+const SLOTS = /^slots(?: ([1-9]\d?)(?: (\d{4}-\d{2}-\d{2}))?)?$/;
+const exists = (text: string) => { const day = new Date(`${text}T00:00:00Z`); return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === text; };
+/** Today where LMS is. */
+const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+/** A day that exists, from 1990 up to today. */
+const isDay = (text: string) => exists(text) && text >= "1990-01-01" && text <= today();
+/** A day that can have appointments: LMS's calendar has none in the past, on Saturdays or on Sundays. */
+const isAhead = (text: string) => exists(text) && text >= today() && new Date(text).getUTCDay() % 6 !== 0;
 export const isList = (text: string): text is ListCommand => Object.hasOwn(LISTS, text) || isDay(FROM.exec(text)?.[1] ?? "");
-export const isCommand = (text: string): text is Command => text === "status" || text === "logout" || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text);
+export const isSlots = (text: string) => { const [found, , day] = SLOTS.exec(text) ?? []; return found !== undefined && (day === undefined || isAhead(day)); };
+export const isCommand = (text: string): text is Command => text === "status" || text === "logout" || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text) || isSlots(text);
 /** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report and the status. */
 export type AiCommand = `ai ${"status" | ListCommand | `reports ${number}`}`;
 const isAiCommand = (text: string): text is AiCommand => /^ai (status|reports [1-9]\d{0,3})$/.test(text) || (text.startsWith("ai ") && isList(text.slice(3)));
@@ -113,6 +117,8 @@ export async function runDaemon(options: Options): Promise<void> {
     if (!confirmed) throw new SaludError("person_unclear");
     const report = REPORT.exec(command);
     if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed, reader));
+    const slots = SLOTS.exec(command);
+    if (slots) return exclusive((l) => l.booking({ number: Number(slots[1] ?? 0), day: slots[2] }, confirmed, reader));
     const from = FROM.exec(command)?.[1];
     return exclusive((l) => l.read(from ? "reports" : LISTS[command as keyof typeof LISTS], confirmed, reader, from));
   }

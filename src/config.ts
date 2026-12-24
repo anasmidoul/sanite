@@ -19,7 +19,7 @@ export interface Options {
   totalMs: number;
   /** Longest wait for a page to become readable. */
   loadMs: number;
-  /** The same for LMS's agenda, which can ask its server again up to 29 times, a second apart, before it shows anything. */
+  /** The same for LMS's agenda and booking, which can ask their server again up to 29 times, a second apart, before they show anything. */
   agendaMs: number;
   /** How long the tab may pass through a login or unknown page before the tool gives up on it. */
   detourMs: number;

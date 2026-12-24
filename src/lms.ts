@@ -1,4 +1,4 @@
-import { agent, type Card, catchFile, type DetailState, type ListState, type Query, type Row, type Shape, type Stillness } from "./agent.ts";
+import { agent, type BookingState, type Card, catchFile, type DetailState, type ListState, type Query, type Row, type Shape, type Stillness } from "./agent.ts";
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { SaludError } from "./errors.ts";
@@ -46,6 +46,36 @@ export interface Report {
 /** Who asked. */
 export type Reader = "person" | "ai";
 
+/** What LMS's public code opens for a reason. Null: a reason the tool does not know. */
+export type ReasonKind = keyof typeof LABELS.booking.kinds | null;
+export interface Reason { number: number; section: string; title: string; kind: ReasonKind }
+
+/** A free appointment as LMS proposes it. "dateText" is the date in LMS's words, which are always Catalan here. */
+export interface Proposal {
+  date: string; time: string; dateText: string; modality: string | null; professional: string | null; service: string | null; centre: string | null;
+  place: string | null; notFound: string[];
+}
+
+/** "none": LMS says there are no hours. "closed": it does not let the day be chosen. It shows both also when its own request fails. "outside": the tool did not look. */
+export interface FreeDay { date: string; shown: "hours" | "none" | "closed" | "outside"; hours: string[] }
+
+export type Outcome =
+  | "reasons" | "slots" | "none_online" | "professional_unavailable" | "callback_or_request_only" | "document_request" | "too_many_pending" | "not_available_here"
+  | "asks_questions_first" | "other_list" | "unknown_reason";
+
+export interface Booking {
+  readAt: string; person: Person; outcome: Outcome; reasons: Reason[]; reason: Reason | null; proposal: Proposal | null; day: FreeDay | null; lmsNotices: string[];
+  /** Whether the tool left LMS's booking pages again. If not, the window still shows them. */
+  left: boolean;
+}
+
+/** An answer of LMS that ends the search for a slot. It is not a failure. */
+class Ended extends Error {
+  readonly outcome: Outcome;
+  readonly notices: string[];
+  constructor(outcome: Outcome, notices: string[]) { super(outcome); this.outcome = outcome; this.notices = notices; }
+}
+
 export interface OpenedReport { readAt: string; person: Person; report: Report; /** The PDF in base64, or null if it was opened in the window. */ pdf: string | null }
 
 export interface ReadResult {
@@ -90,6 +120,8 @@ export class Lms {
   #opened: number | undefined;
   /** The reports in the order last shown to the person, and to the AI, so that a number keeps meaning the same report to each. */
   #shown: Partial<Record<Reader, { cards: Card[]; total: number | null; from: string | undefined }>> = {};
+  /** The same for the reasons for a visit. */
+  #reasons: Partial<Record<Reader, string>> = {};
   /** A report is open in a tab of its own. */
   #second = false;
   cancelled = false;
@@ -462,6 +494,142 @@ export class Lms {
     throw new SaludError("temporary");
   }
 
+  /**
+   * The reasons for a visit or, with a number other than 0, the first free slot for that reason and the free hours of one day.
+   * One search and no second try. Nothing here reserves a slot: see "forbidden" and "bookingControls" in agent.ts for what can never be pressed.
+   */
+  async booking({ number, day }: { number: number; day: string | undefined }, expected: Person, reader: Reader): Promise<Booking> {
+    // Always through the agenda and the list of reasons: LMS's other booking pages could still hold the record of the person seen before.
+    await this.#visit("appointments", expected);
+    await this.#list("appointments", { passing: true });
+    await this.#follow("booking");
+    const isOld = (s: BookingState) => LABELS.booking.oldTitle.some((l) => same(l, s.title));
+    const list = await this.#bookingPage("list", (s) => s.reasons.length > 0 || s.said.includes("error") || isOld(s));
+    await this.#check(expected);
+    const result = (outcome: Outcome, more: Partial<Booking> = {}): Booking =>
+      ({ readAt: new Date().toISOString(), person: expected, outcome, reasons: [], reason: null, proposal: null, day: null, lmsNotices: list.notices, left: true, ...more });
+    if (isOld(list)) return result("not_available_here");
+    if (!list.reasons.length) throw new SaludError("temporary");
+    if (!LABELS.booking.title.some((l) => same(l, list.title))) throw new SaludError("page_changed");
+
+    const reasons = list.reasons.map((r, i): Reason => ({ number: i + 1, ...r, kind: (Object.keys(LABELS.booking.kinds) as NonNullable<ReasonKind>[]).find((k) => LABELS.booking.kinds[k].some((l) => sameLabel(l, r.title))) ?? null }));
+    const signature = JSON.stringify(list.reasons);
+    if (!number) {
+      this.#reasons[reader] = signature;
+      return result("reasons", { reasons });
+    }
+    if (this.#reasons[reader] !== signature) throw new SaludError("list_changed");
+    const reason = reasons[number - 1];
+    if (!reason) throw new SaludError("no_reason", reasons.length);
+    if (reason.kind !== "slots") {
+      await this.showWindow();
+      return result(reason.kind === "request_only" ? "callback_or_request_only" : (reason.kind ?? "unknown_reason"), { reason, left: false });
+    }
+    try {
+      await this.#press({ op: "reason", index: number - 1, signature }, "page_changed");
+      const { proposal, notices } = await this.#proposal(reason);
+      const free = await this.#freeDay(day ?? proposal.date, proposal.date);
+      await this.#check(expected);
+      return result("slots", { reason, proposal, day: free, lmsNotices: [...list.notices, ...notices], left: await this.#leave() });
+    } catch (error) {
+      if (!(error instanceof Ended)) throw error;
+      await this.#check(expected);
+      // These two go on with a text that only the patient can write, on the page that is now open.
+      const goesOn = error.outcome === "callback_or_request_only" || error.outcome === "document_request";
+      if (goesOn) await this.showWindow();
+      return result(error.outcome, { reason, lmsNotices: [...list.notices, ...error.notices], left: !goesOn && (await this.#leave()) });
+    }
+  }
+
+  /** Waits until one of LMS's booking pages is ready and has not changed for "quiet" ms. A question or a message that the tool does not know stops it. */
+  async #bookingPage(where: BookingState["where"], ready: (s: BookingState) => boolean, quiet = 600): Promise<BookingState> {
+    const unchanged = steady();
+    return this.#until<BookingState>({ op: "booking" }, (s) => {
+      if (s.expired) throw new SaludError("session_expired");
+      if (s.captcha) throw new SaludError("blocked");
+      const still = unchanged(s);
+      if (s.busy) return false;
+      if (s.where === "unknown" || s.strange || s.dialog) {
+        if (still > 1_500) throw new SaludError("blocked");
+        return false;
+      }
+      if (still < quiet) return false;
+      // LMS comes here by itself, from any of these pages, once it has counted the appointments that are still to come.
+      if (s.where === "refused" && s.said.length) throw s.said.includes("pending") ? new Ended("too_many_pending", s.notices) : new SaludError("temporary");
+      if (s.where !== where || !(s.odd || ready(s))) return false;
+      if (s.odd) throw new SaludError("page_changed");
+      return true;
+    }, (last) => new SaludError(!last || last.busy ? "temporary" : last.header ? "page_changed" : "blocked"), this.#options.agendaMs);
+  }
+
+  /** What LMS proposes for the reason. Everything but a day and an hour ends the search. */
+  async #proposal(reason: Reason): Promise<{ proposal: Proposal; notices: string[] }> {
+    const ends = { none: "none_online", unavailable: "professional_unavailable" } as const;
+    const s = await this.#bookingPage("proposal", (now) => now.kind !== null || ["error", ...Object.keys(ends)].some((m) => now.said.includes(m)), this.#options.settleMs);
+    // LMS falls back to another reason when it loses the one chosen.
+    if (!sameLabel(s.title, reason.title)) throw new SaludError("page_changed");
+    if (s.said.includes("error")) throw new SaludError("temporary");
+    for (const [message, outcome] of Object.entries(ends)) if (s.said.includes(message)) throw new Ended(outcome, s.notices);
+    if (s.kind !== "slot") throw new Ended(s.kind === "document" ? "document_request" : "callback_or_request_only", s.notices);
+    const notFound: string[] = [];
+    const get = (field: keyof BookingState["rows"]) => {
+      const value = s.rows[field];
+      if (value && !LABELS.booking.notGiven.some((l) => sameLabel(l, value))) return value;
+      notFound.push(field);
+      return null;
+    };
+    const [dateText, date, time] = [s.rows.date ?? "", toDay(s.rows.date ?? ""), /^(\d{2}:\d{2})h?$/.exec(s.rows.time ?? "")?.[1]];
+    if (!date || !time) throw new SaludError("page_changed");
+    const modality = get("modality");
+    // LMS shows a place only for a visit in person.
+    const place = modality && !sameLabel(modality, LABELS.booking.visitKinds[0]!) ? (s.rows.place ?? null) : get("place");
+    return { proposal: { date, time, dateText, modality, professional: get("professional"), service: get("service"), centre: get("centre"), place, notFound }, notices: s.notices };
+  }
+
+  /** The hours LMS shows for one day. "first" is the day it proposes: its calendar opens there and does not go back. */
+  async #freeDay(day: string, first: string): Promise<FreeDay> {
+    const last = addDays(mondayOf(first), 7 * WEEKS_AHEAD);
+    // Every week makes LMS ask its server for each day.
+    if (day < first || mondayOf(day) > last) return { date: day, shown: "outside", hours: [] };
+    await this.#press({ op: "change" }, "page_changed");
+    const ready = (s: BookingState) => !s.days.some((d) => d.chosen) || s.hours.length > 0 || s.said.includes("noHours") || s.said.includes("hoursError");
+    // Nothing on the page tells when LMS has asked for every day, so only a long quiet time counts.
+    const settled = (week: string) => this.#bookingPage("calendar", (s) => s.week === week && ready(s), this.#options.settleMs);
+    let week = mondayOf(first);
+    let state = await settled(week);
+    for (; week < mondayOf(day); state = await settled(week)) {
+      await this.#press({ op: "week", after: week }, "page_changed");
+      week = addDays(week, 7);
+    }
+    const cell = () => state.days.find((d) => d.day === day);
+    if (cell()?.open && !cell()!.chosen) {
+      await this.#press({ op: "day", day }, "page_changed");
+      state = await settled(week);
+      if (cell()?.open && !cell()!.chosen) throw new SaludError("page_changed");
+    }
+    const now = cell();
+    if (!now) throw new SaludError("page_changed");
+    if (state.said.includes("hoursError")) throw new SaludError("temporary");
+    const hours = now.chosen ? state.hours.map((h) => h.time) : [];
+    return { date: day, shown: hours.length ? "hours" : now.chosen ? "none" : "closed", hours };
+  }
+
+  /** Goes back to the list of reasons with LMS's own buttons. What was read stays true if this fails, so it only says so. */
+  async #leave(): Promise<boolean> {
+    try {
+      for (let i = 0; i < 8; i++) {
+        const unchanged = steady();
+        const { where, dialog } = await this.#until<BookingState>({ op: "booking" }, (s) => unchanged(s) >= 600 && !s.busy, () => new SaludError("temporary"), this.#options.agendaMs);
+        if (where === "list" && !dialog) return true;
+        if (!(await this.#once<{ pressed: boolean }>({ op: "leave" }))?.pressed) break;
+      }
+    } catch (error) {
+      if (this.cancelled) throw error;
+    }
+    await this.showWindow();
+    return false;
+  }
+
   async #detail(screen: ItemScreen, ready: (state: DetailState) => boolean): Promise<DetailState> {
     return this.#until<DetailState>({ op: "detail", screen }, (s) => {
       if (s.expired) throw new SaludError("session_expired");
@@ -618,6 +786,38 @@ export class Lms {
 }
 
 const MAX_PDF = 20_000_000;
+/** How far after the week LMS opens its calendar with a given day may be. */
+const WEEKS_AHEAD = 4;
+
+/** Tells how long the answers have been the same. */
+function steady(): (state: object) => number {
+  let held = "";
+  let since = 0;
+  return (state) => {
+    const now = JSON.stringify(state);
+    if (now !== held) { held = now; since = Date.now(); }
+    return Date.now() - since;
+  };
+}
+
+const MONTHS = [
+  ["gener", "enero"], ["febrer", "febrero"], ["març", "marzo"], ["abril"], ["maig", "mayo"], ["juny", "junio"], ["juliol", "julio"], ["agost", "agosto"],
+  ["setembre", "septiembre"], ["octubre"], ["novembre", "noviembre"], ["desembre", "diciembre"],
+];
+/** "Dimecres 13 de gener, 2027" as 2027-01-13. Null if it is anything else, or a day that does not exist. */
+export function toDay(text: string): string | null {
+  const [, day, month, year] = /^\p{L}+ (\d{1,2}) (?:de |d['\u2019])(\p{L}+), (\d{4})$/u.exec(text.trim()) ?? [];
+  const at = MONTHS.findIndex((names) => names.includes(month?.toLowerCase() ?? ""));
+  if (at === -1) return null;
+  const iso = `${year}-${String(at + 1).padStart(2, "0")}-${day!.padStart(2, "0")}`;
+  return addDays(iso, 0) === iso ? iso : null;
+}
+const addDays = (day: string, days: number) => {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+};
+const mondayOf = (day: string) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
 
 const isFilter = (s: string) => LABELS.filter.some((l) => s.startsWith(l));
 

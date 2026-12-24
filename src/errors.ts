@@ -20,7 +20,7 @@ export const ERRORS = {
   session_closed: [18, "The Chrome window was closed or the time limit passed, so the session ended. Run: salud login"],
   no_report: [20, "There is no report with that number. La Meva Salut lists {count}, numbered from 1. To see them, run salud reports, with --from if you used it"],
   no_pdf: [21, "La Meva Salut offers no document for that report, only what the list shows. An image can only be opened in the Chrome window."],
-  list_changed: [22, "The list of reports is not the one you saw before, so this number may now be another report. Nothing is shown. Run salud reports again, with --from if you used it"],
+  list_changed: [22, "This number belongs to a list that is not the one you last saw in this session, so it may mean something else now. Nothing is shown. Ask for the list again: salud reports, with --from if you used it, or salud slots"],
   pdf_picture: [23, "This report is a picture, not text, so no values are shown. To see the original in the Chrome window, repeat the command with --window at the end."],
   pdf_unclear: [24, "The text of this report cannot be read for certain, so no values are shown. To see the original in the Chrome window, repeat the command with --window at the end."],
   pdf_broken: [25, "This report is damaged, locked or larger than 20 MB, so no values are shown. To try the original in the Chrome window, repeat the command with --window at the end."],
@@ -28,6 +28,7 @@ export const ERRORS = {
   ai_off: [27, "AI access is off for this session. Only the person at the terminal can allow it: salud logout, then salud login --ai"],
   too_long: [28, "This is too long to hand to an AI safely, so nothing is shown. The patient can read it with salud in the terminal."],
   telling_page: [29, "The structure of this page alone could give away the reason for your visit, so it is not shown."],
+  no_reason: [30, "There is no reason with that number. La Meva Salut lists {count}, numbered from 1. To see them, run salud slots"],
   unsupported: [19, "This version only works on macOS."],
 } as const satisfies Record<string, readonly [number, string]>;
 

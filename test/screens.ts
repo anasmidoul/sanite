@@ -130,42 +130,183 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
         : cards.length ? [el("h2", { class: "sr" }, t("Llistat de cites anteriors", "Listado de citas anteriores")), el("div", {}, ...cards)] : [el("div", {}, el("p", {}, s.laterText ?? t("No consta cap cita registrada.", "No consta ninguna cita registrada.")))])));
   }
 
-  const reason = (title: string, to: string) => el("div", { role: "link", tabindex: "0", "aria-label": `${t("Enllaç a", "Enlace a")} ${title}`, onclick: () => { track("CHOOSE REASON"); go(to, { title }); } }, el("p", {}, title), el("p", {}, "Acceder"));
+  // Booking. Every control records its press, so that a test can list all of them.
+  const BOOKING = "/cites-agenda/solicitud";
+  const pressing = (name: string, then: () => void = () => {}) => () => { track(name); then(); };
+  const button = (name: string, then?: () => void, props = {}) => el("button", { type: "button", onclick: pressing(name, then), ...props }, name);
+  const alert = (role: "alert" | "status", ...words: string[]) => el("div", { role }, el("div", {}, ...words.map((w) => el("p", {}, w))), el("button", { "aria-label": "Tancar missatge" }, "×"));
+  const status = (words: string) => el("div", { role: "status" }, el("div", {}, el("p", {}, words)));
+  /** Takes the place of the page now shown, as LMS does after its calendar. */
+  const replace = (to: string, state: object) => { history.replaceState(state, "", `/v2${to}`); dispatchEvent(new PopStateEvent("popstate")); };
+  function ask(title: string, ...buttons: HTMLElement[]) {
+    const dialog = el("div", { role: "dialog", "aria-modal": "true" }, el("h2", {}, title), el("p", {}, "Es perdrà la selecció."), ...buttons);
+    for (const b of buttons) b.addEventListener("click", () => dialog.remove());
+    document.body.append(dialog);
+  }
+  const exit = () => button(t("Sortir", "Salir"), () => ask(t("Segur que vols sortir?", "¿Seguro que quieres salir?"), button(t("Cancel·lar", "Cancelar")), button(t("Sortir", "Salir"), () => history.back())), { "aria-label": t("Botó, Sortir", "Botón, Salir") });
+  const failure = () => t("S'ha produït un error en processar la teva sol·licitud. Si el problema continua, torna a intentar-ho més tard o posa't en contacte amb el centre d'atenció primària.", "Se ha producido un error al procesar tu solicitud. Si el problema continúa, vuelve a intentarlo más tarde o ponte en contacto con el centro de atención primaria.");
+
+  /** Section, then [Catalan, Spanish, where it leads]. */
+  const PROPOSAL = `${BOOKING}/proposta`;
+  const REASONS: [string, string, [string, string, string][]][] = [
+    ["Destacats", "Destacados", s.campaign ? [["Vacunació de la grip i/o COVID-19", "Vacunación contra la gripe y/o COVID-19", `${BOOKING}/refinament`]] : []],
+    ["Símptomes i cures", "Síntomas y curas", [["Símptomes gripals", "Síntomas gripales", PROPOSAL], ["Febre", "Fiebre", PROPOSAL], ["Cura d'una ferida o nafra", "Cura de una herida o llaga", PROPOSAL], ["Dolor o molèsties a l'orella", "Dolor o molestias en la oreja", PROPOSAL], ["Tos", "Tos", PROPOSAL], ["Erupció cutània i/o picor", "Erupciones cutáneas y/o picazón", PROPOSAL], ["Mal de queixal", "Dolor de muelas", PROPOSAL]]],
+    ["Medicació i vacunes", "Medicación y vacunas", [["Vacunes i altres immunitzacions", "Vacunas y otras inmunizaciones", `${BOOKING}/submotiu`], ["Administració de medicació injectable", "Administración de medicación inyectable", PROPOSAL], ["Dubtes sobre tractament o medicació", "Dudas sobre tratamiento o medicación", `${BOOKING}/submotiu`]]],
+    ["Seguiment i control", "Seguimiento y control", [["Seguiment d'un problema de salut crònic", "Seguimiento de un problema de salud crónico", PROPOSAL], ["Cita per a la renovació de la baixa mèdica", "Cita para la renovación de la baja médica", PROPOSAL], ["Seguiment posterior a una visita d'urgència", "Seguimiento posterior a una visita de urgencia", PROPOSAL]]],
+    ["Altres consultes de salut", "Otras consultas de salud", [["Resultats d'una prova", "Resultados de una prueba", `${BOOKING}/submotiu`], ["Atenció de la salut sexual i reproductiva", "Atención de la salud sexual y reproductiva", PROPOSAL], ...(s.assistant ? [["Assistent digital", "Asistente digital", `${BOOKING}/assistent-digital`]] as [string, string, string][] : [["Altres motius", "Otras opciones", `${BOOKING}/altres-opcions`]] as [string, string, string][])]],
+  ];
+  /** Neither a link nor a button. A script writes the label a moment after the item is there. */
+  function item(title: string, to: string) {
+    const node = el("div", { role: "link", tabindex: "0", onclick: pressing(`reason ${title}`, () => go(to, { title })) }, el("div", {}, el("p", {}, title), title === t("Altres motius", "Otras opciones") ? el("p", {}, t("Explica què necessites o demana cita presencial.", "Explica qué necesitas o pide cita presencial.")) : null), el("div", {}, el("p", {}, "Acceder")));
+    setTimeout(() => node.setAttribute("aria-label", `${t("Enllaç a", "Enlace a")} ${s.bookingTrick === "other label" && title === "Tos" ? "Febre" : title}`), 200);
+    return node;
+  }
   async function reasons(root: HTMLElement) {
+    const trick = s.bookingTrick;
     root.replaceChildren(spinner());
-    await wait(s.delay);
+    await wait(s.laterDelay ?? s.delay);
     if (!current()) return;
-    root.replaceChildren(el("h1", {}, t("Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria")), el("div", { role: "status" }, el("p", {}, "Recorda que aquest canal no és per a urgències.")),
-      el("h2", {}, t("Símptomes i cures", "Síntomas y curas")), el("div", {}, reason(S.reason!, "/cites-agenda/solicitud/proposta")));
+    if (s.swapAtBooking === "list") sessionStorage.ward = "1";
+    if (trick === "old page") return root.replaceChildren(el("h1", {}, t("Sol·licitud de cites i consultes", "Solicitud de citas y consultas")), el("p", {}, "x"), el("ul", {}, el("li", {}, el("h2", {}, "Cites i consultes d'atenció primària"), button(t("Accedir", "Acceder")))));
+    const head = [el("h1", {}, trick === "other h1" ? "Una altra cosa" : t("Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria"))];
+    if (trick === "no list") return root.replaceChildren(...head, alert("alert", failure()));
+    const named = (title: string) => (trick === "renamed" && title === "Febre" ? "Febre alta" : title);
+    const sections = REASONS.filter(([, , items]) => items.length).flatMap(([ca, es, items], i) => [el(s.assistant ? "h3" : "h2", {}, trick === "other section" && i === 1 ? "Un altre apartat" : t(ca, es)), el("div", {}, ...(trick === "bare section" && i === 1 ? [] : items.map(([a, b, to]) => item(named(t(a, b)), to))))]);
+    root.replaceChildren(...head, status(t("Recorda que aquest canal no és per a urgències. Si necessites atenció immediata, truca al 061 Salut Respon o adreça’t al teu Centre d’Atenció Primària.", "Recuerda que este canal no es para urgencias. Si necesitas atención inmediata, llama al 061 Salut Respon o dirígete a tu Centro de Atención Primaria.")),
+      ...(s.assistant ? [el("h2", {}, t("Cerca assistida", "Búsqueda asistida")), el("p", {}, "x"), el("input", { "aria-label": t("Motiu de la cita o gestió", "Motivo de la cita o gestión") }), button(t("Sol·licitar cita o gestió", "Solicitar cita o gestión")), el("h2", {}, t("Cerca directa", "Búsqueda directa")), el("p", {}, "x")] : []),
+      ...sections, el("h2", {}, t("Accions relacionades", "Acciones relacionadas")), el("div", {}, item(t("Consultar les cites programades a l'agenda", "Consultar las citas programadas en la agenda"), "/cites-agenda/agenda")));
   }
-  /** Without the header's profile button, to be sure that "inspect page" does not need it. */
-  function proposal(root: HTMLElement) {
-    document.querySelector("header")?.remove();
-    const line = (label: string, id: string, value: string) => [el("p", {}, label), el("p", { id }, value)];
-    root.replaceChildren(el("button", { "aria-label": t("Botó, Sortir", "Botón, Salir") }, t("Sortir", "Salir")), el("p", { id: "page-type-heading" }, "Sol·licitud de cita per a visita mèdica presencial"), el("h1", { id: "page-title" }, S.reason!),
-      el("section", { "aria-labelledby": "proposal-section-title" }, el("h2", { id: "proposal-section-title" }, t("Proposta de cita", "Propuesta de cita")), el("p", { id: "proposal-badge" }, "presencial"),
-        ...line(t("Data", "Fecha"), "proposal-date-value", "Dimarts 13 de gener, 2032"), ...line("Hora", "proposal-time-value", "09:30h"),
-        el("button", { id: "proposal-change-link", "aria-label": t("Canviar la data i hora de la proposta de cita", "Cambiar la fecha y hora de la propuesta de cita"), onclick: () => go("/cites-agenda/solicitud/proposta/modificar-data") }, t("Canviar la data i l'hora", "Cambiar la fecha y la hora")),
-        ...line(t("Lloc", "Lugar"), "proposal-place-value", S.address!), ...line("Professional", "proposal-professional-value", S.professional!)),
-      el("h2", {}, t("Comentaris addicionals", "Comentarios adicionales")), el("textarea", { id: "comments-textarea" }, S.comment!), el("button", { id: "submit-button", onclick: () => track("BOOK") }, t("Enviar sol·licitud", "Enviar solicitud")));
+
+  const MONTHS = ["de gener", "de febrer", "de març", "d'abril", "de maig", "de juny", "de juliol", "d'agost", "de setembre", "d'octubre", "de novembre", "de desembre"];
+  const WEEKDAYS = ["Diumenge", "Dilluns", "Dimarts", "Dimecres", "Dijous", "Divendres", "Dissabte"];
+  const plus = (day: string, n: number) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const words = (day: string, comma = ",") => { const d = new Date(`${day}T00:00:00Z`); return `${WEEKDAYS[d.getUTCDay()]}${comma === "," ? "" : ","} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${comma} ${d.getUTCFullYear()}`; };
+
+  async function proposal(root: HTMLElement) {
+    // Without the header's profile button, to be sure that "inspect page" does not need it.
+    if (s.byHand) document.querySelector("header")?.remove();
+    const trick = s.bookingTrick;
+    const { title = S.reason!, chosen } = history.state ?? {};
+    root.replaceChildren(spinner(), button(t("Sortir", "Salir"), () => ask(t("Sol·licitud en procés", "Solicitud en proceso"), button(t("Sortir igualment", "Salir igualmente")), button("Esperar"))));
+    await wait(s.proposalDelay ?? s.delay);
+    if (!current()) return;
+    if (s.swapAtBooking === (chosen ? "chosen" : "proposal")) sessionStorage.ward = "1";
+    if (trick === "leaves") return go(`${BOOKING}/refinament-proves`, { title });
+    if (s.proposal === "too many") return replace(`${BOOKING}/error-solicitud`, {});
+    if (s.proposal === "too many later") setTimeout(() => current() && replace(`${BOOKING}/error-solicitud`, {}), 700);
+    const phone = s.proposal === "phone";
+    const kind = phone ? t("telefònica", "telefónica") : s.proposal === "home" ? t("domiciliària", "domiciliaria") : "presencial";
+    const row = (label: string, id: string, value: string) => [el("p", {}, label), el("p", trick === "no ids" ? {} : { id: `proposal-${id}-value` }, value)];
+    const type = s.proposal === "document" ? t("Sol·licitud de document mèdic", "Solicitud de documento médico") : `${t("Sol·licitud de cita per a visita", "Solicitud de cita para visita")} ${phone ? "" : t("mèdica ", "médica ")}${kind}`;
+    const head = [exit(), el("p", { id: "page-type-heading" }, type), el("h1", { id: "page-title" }, trick === "wrong title" ? t("Seguiment d'un problema de salut crònic", "Seguimiento de un problema de salud crónico") : title)];
+    const send = (required = false) => [el("h2", {}, required ? t("Motiu (Obligatori)", "Motivo (Obligatorio)") : t("Comentaris addicionals", "Comentarios adicionales")), el("p", {}, "x"), el("textarea", { id: "comments-textarea" }, S.comment!), button(t("Enviar sol·licitud", "Enviar solicitud"), () => track("BOOK"), { id: "submit-button" })];
+    if (s.proposal === "error") return root.replaceChildren(...head, alert("alert", failure()));
+    if (s.proposal === "unavailable") return root.replaceChildren(...head, alert("alert", t("No es pot tramitar la sol·licitud de cita en línia perquè el teu metge/ssa no está disponible.", "No se puede tramitar la solicitud de cita en línea porque tu médico/a no está disponible.")));
+    if (s.proposal === "none") return root.replaceChildren(...head, alert("alert", t("Ara mateix no hi ha cites disponibles en línia per a aquest motiu de consulta amb el teu  Metge/essa.", "Ahora mismo no hay citas disponibles en línea para este motivo de consulta con tu Médico/a.")),
+      el("p", {}, t("Posa't en contacte amb el teu centre d'", "Ponte en contacto con tu centro de "), el("strong", {}, t("atenció primària", "atención primaria")), t(" perquè t'ajudin a trobar l'opció més adequada.", " para que te ayuden a encontrar la opción más adecuada.")), el("a", { href: "#", onclick: pressing("CENTRE") }, t("Veure dades del centre", "Ver datos del centro")));
+    const [day, time] = chosen ? (trick === "other hour" ? [chosen[0], "18:45"] : chosen) : s.first.split(" ");
+    const slot = !["document", "request"].includes(s.proposal);
+    const messages = [
+      title === t("Cita per a la renovació de la baixa mèdica", "Cita para la renovación de la baja médica") ? alert("status", t("La baixa laboral no es pot sol·licitar per aquest canal, cal adreçar-se al centre d'atenció primària (CAP).", "La baja laboral no se puede solicitar por este canal; es necesario dirigirse al centro de atención primaria (CAP).")) : null,
+      chosen ? alert("status", t("La teva cita s’ha actualitzat correctament.", "Tu cita se ha actualizado correctamente.")) : null,
+      trick === "strange message" ? alert("status", "Pel que descrius, necessites atenció mèdica immediata. Truca al 112.") : null,
+      trick === "question" ? el("fieldset", {}, el("legend", {}, "Tens febre?"), el("input", { type: "radio" }), el("input", { type: "radio" })) : null,
+    ];
+    const missing = (value: string) => (s.missingRow ? "Sense informació" : value);
+    root.replaceChildren(...head, el("div", {}, ...messages), el("section", { "aria-labelledby": "proposal-section-title" },
+      el("h2", { id: "proposal-section-title" }, slot ? t("Proposta de cita", "Propuesta de cita") : t("Destinatari de la sol·licitud", "Destinatario de la solicitud")), slot ? el("div", { id: "proposal-badge" }, el("p", {}, kind)) : null,
+      ...(slot ? [
+        ...row(t("Data", "Fecha"), "date", trick === "no date" ? "Sense informació" : words(day)), ...row("Hora", "time", `${time}h`),
+        button(t("Canviar la data i l'hora", "Cambiar la fecha y la hora"), () => go(`${PROPOSAL}/modificar-data`, { title }), { id: "proposal-change-link", "aria-label": t("Canviar la data i hora de la proposta de cita", "Cambiar la fecha y hora de la propuesta de cita") }),
+        ...(kind === "presencial" ? row(t("Lloc", "Lugar"), "place", missing(nasty(S.address!))) : [])] : []),
+      ...row(t("Servei", "Servicio"), "service", missing(t("Medicina de família", "Medicina de familia"))), trick === "no centre" ? null : el("p", {}, nasty(S.centre!)), ...row(t("Professional", "Profesional"), "professional", missing(`${nasty(S.professional!)} - ${t("Metge/essa", "Médico/a")}`)),
+      phone ? status(`${t("Aquesta visita es farà per telèfon al número", "Esta visita se hará por teléfono al número")} ${S.phone}. ${t("Si necessites modificar alguna dada, posa’t en contacte amb el teu centre.", "Si necesitas modificar algún dato, ponte en contacto con tu centro.")}`) : null),
+      ...send(s.proposal === "request" || trick === "must write"));
+    if (trick === "dialog") document.body.append(el("div", { role: "dialog" }, el("h2", {}, "Avís nou"), button("Acceptar")));
   }
-  /** No slot: only a request. LMS shows this for very few reasons, so its structure alone tells which. */
-  function requestOnly(root: HTMLElement) {
-    root.replaceChildren(el("h1", {}, S.reason!), el("section", {}, el("h2", {}, t("Destinatari de la sol·licitud", "Destinatario de la solicitud"))), el("button", { onclick: () => track("BOOK") }, t("Enviar sol·licitud", "Enviar solicitud")));
+  /** LMS comes here by itself when 7 appointments are waiting. */
+  function refused(root: HTMLElement) {
+    root.replaceChildren(el("p", { "aria-hidden": "true" }, "Sol·licitud de cita"), el("h1", { "aria-hidden": "true" }, "x"), alert("alert", t("Es podrà crear una nova sol·licitud quan les actuals s’hagin gestionat.", "Se podrá crear una nueva solicitud cuando las actuales se hayan gestionado."), t("Per més informació, posa't en contacte amb el teu centre d'atenció primària (CAP)", "Para más información, ponte en contacto con tu centro de atención primaria (CAP)")),
+      button(t("Sortir", "Salir"), () => go(BOOKING)));
   }
   function steps(root: HTMLElement) {
     root.replaceChildren(el("h1", {}, S.reason!), el("div", {}, ...["A", "B", "C"].map((c) => el("label", {}, c))), el("button", {}, "Continuar"));
   }
-  function calendar(root: HTMLElement) {
-    const day = (n: number) => el("td", { role: "gridcell", "data-ymd": `2032-01-${n}`, "aria-label": `Dimarts, ${n} de gener de 2032` }, String(n));
-    root.replaceChildren(el("button", {}, t("Tornar", "Volver")), el("h1", {}, s.title ?? S.reason!),
-      el("div", { role: "group", "aria-label": t("Navegació de la setmana", "Navegación de la semana") }, el("button", { "aria-label": t("Setmana anterior", "Semana anterior") }), el("div", { "aria-live": "polite" }, "Setmana del 12/01 al 18/01")),
-      el("table", { role: "grid" }, el("tbody", {}, el("tr", { role: "row" }, ...[12, 13, 14, 15, 16, 17, 18].map(day)))),
-      el("div", { role: "radiogroup", "aria-label": "Seleccionar Hora" }, ...["09:30", "10:15"].map((h) => el("button", { role: "radio", "aria-checked": "false" }, h))), el("button", { onclick: () => track("CHOOSE SLOT") }, "Seleccionar"));
+  /** One week at a time. LMS asks for each day by itself, and shows a request that failed exactly like a day without hours. */
+  async function calendar(root: HTMLElement) {
+    const trick = s.bookingTrick;
+    const { title } = history.state ?? {};
+    const [first] = s.first.split(" ");
+    const free = (day: string): string[] => s.free[day] ?? [];
+    const isWeekend = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay() % 6 === 0;
+    let monday = plus(first, -((new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7));
+    let [day, hour] = ["", ""];
+    let turn = 0;
+    const full = new Set<string>();
+    const body = el("tbody", {});
+    const range = el("div", { "aria-live": "polite" });
+    const slots = el("div", {});
+    const choose = button("Seleccionar", () => {
+      if (trick === "late slot") return ask(t("Cita fora del període recomanat", "Cita fuera del período recomendado"), button(t("Cancel·lar", "Cancelar")), button("Continuar"));
+      replace(PROPOSAL, { title, chosen: [day, hour] });
+    }) as HTMLButtonElement;
+    const slashed = (d: string) => d.slice(5).split("-").reverse().join("/");
+    const draw = () => {
+      range.textContent = `${t("Setmana del", "Semana del")} ${slashed(monday)} al ${slashed(plus(monday, 6))}`;
+      choose.disabled = !day || !hour;
+      body.replaceChildren(el("tr", { role: "row" }, ...Array.from({ length: trick === "short week" ? 6 : 7 }, (_, i) => {
+        const d = plus(monday, i);
+        const off = isWeekend(d) || d < first || d > plus(first, 60) || full.has(d);
+        return el("td", { role: "gridcell", "data-ymd": d, "aria-selected": String(d === day), "aria-disabled": String(off), "aria-label": `${words(d, " de")}${d === day ? ", seleccionat" : ""}${off ? ", deshabilitat" : ""}`,
+          onclick: pressing(`${off ? "DISABLED " : ""}day ${d}`, () => { if (!off && trick !== "deaf day") void show(d); }) }, String(Number(d.slice(8))));
+      })));
+    };
+    async function show(d: string) {
+      const me = ++turn;
+      [day, hour] = [d, ""];
+      draw();
+      slots.replaceChildren(el("div", { "aria-label": "Carregant franjas horàries" }, "◌"));
+      await wait(s.hourDelay);
+      if (!current() || me !== turn) return;
+      const hours = trick === "bad hour" ? ["9 i mitja"] : free(d);
+      hour = hours[0] ?? "";
+      const pick = (h: string) => { hour = h; for (const b of slots.querySelectorAll("[role=radio]")) b.setAttribute("aria-checked", String(b.textContent === h)); };
+      slots.replaceChildren(trick === "hours error" ? alert("alert", t("No s’han pogut carregar les hores disponibles per al dia seleccionat. Torna-ho a intentar més tard.", "No se han podido cargar las horas disponibles para el día seleccionado. Vuelve a intentarlo más tarde.")) : hours.length ? el("div", { role: "radiogroup", "aria-label": "Seleccionar Hora" }, ...hours.map((h) => button(h, () => pick(h), { role: "radio", "aria-checked": String(h === hour) })))
+        : alert("alert", t("No hi ha hores disponibles per al dia seleccionat. Si us plau, tria un altre dia.", "No hay horas disponibles para el día seleccionado. Por favor, escoge otro día.")));
+      draw();
+      if (trick === "calendar message") root.append(alert("alert", "Pel que descrius, necessites atenció mèdica immediata. Truca al 112."));
+    }
+    /** Nothing on the page tells that this is still going on: until its answer comes, a day looks free. */
+    async function check() {
+      const me = turn;
+      for (let i = 0; i < 5; i++) {
+        const d = plus(monday, i);
+        await wait(s.weekDelay);
+        if (!current() || me !== turn) return false;
+        if (!free(d).length) { full.add(d); draw(); }
+      }
+      return true;
+    }
+    const move = (weeks: number) => async () => {
+      monday = plus(monday, 7 * weeks);
+      turn++;
+      day = "";
+      draw(); // The hours of the day chosen before stay where they are.
+      if (!(await check())) return;
+      const next = [0, 1, 2, 3, 4].map((i) => plus(monday, i)).find((d) => d >= first && free(d).length);
+      if (next) void show(next);
+    };
+    const back = () => ask(t("Segur que vols tornar?", "¿Seguro que quieres volver?"), button(t("Continuar editant", "Continuar editando")), button(t("Tornar sense desar", "Volver sin guardar"), () => replace(PROPOSAL, { title })));
+    root.replaceChildren(button(t("Tornar", "Volver"), back), el("h1", {}, s.title ?? title ?? S.reason!), el("p", {}, t("Consulta el calendari per escollir un altre dia i hora disponibles.", "Consulta el calendario para escoger otro día y hora disponibles.")),
+      el("div", { role: "group", "aria-label": t("Navegació de la setmana", "Navegación de la semana") }, button(t("Setmana anterior", "Semana anterior"), move(-1)), range, button(t("Setmana següent", "Semana siguiente"), move(1))),
+      el("table", { role: "grid" }, body), slots, choose);
+    if (s.swapAtBooking === "calendar") sessionStorage.ward = "1";
+    await show(first);
+    if (current()) void check();
   }
 
   return {
     "/llistat-notificacions": notifications, "/e-consulta": eConsulta, "/e-consulta/atencio-primaria": mailbox, "/medicacio/historial": previousMeds,
-    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": s.booking ? proposal : requestOnly, "/cites-agenda/solicitud/refinament-verola-mico": steps, "/pxm/cites/refinament-verola-mico": steps, "/gestions-tramits/baixa-medica": steps, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
+    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": proposal, "/cites-agenda/solicitud/error-solicitud": refused, "/cites-agenda/solicitud/refinament-verola-mico": steps, "/pxm/cites/refinament-verola-mico": steps, "/gestions-tramits/baixa-medica": steps, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
   };
 }

@@ -174,6 +174,89 @@ export const LABELS = {
     booking: { from: "appointments" as const, under: null, link: ["Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria"] },
   },
 
+  /**
+   * Controls that send, book, cancel, mark as read or upload, and the assistant, which can book by itself. The tool never presses them,
+   * nor anything around or inside them. Only letters are compared, without "Botó, " in front or "(2 pendents)" behind.
+   */
+  never: {
+    names: [
+      "Enviar sol·licitud", "Enviar solicitud", "Sol·licitar cita", "Solicitar cita", "Sol·licitar cita o gestió", "Solicitar cita o gestión", "Assistent digital", "Asistente digital",
+      "Anul·lar la cita", "Anular la cita", "Confirmar l'anul·lació", "Confirmar la anulación", "Marcar totes com a llegides", "Marcar todas como leídas",
+      "Enviar", "Fer una nova consulta", "Hacer una nueva consulta", "Adjuntar arxius", "Adjuntar archivos",
+    ],
+    before: ["Botó", "Botón", "Enllaç a", "Enlace a"],
+    ids: ["submit-button"],
+    notification: ["Notificació:", "Notificación:"],
+  },
+
+  booking: {
+    paths: {
+      list: "/cites-agenda/solicitud", proposal: "/cites-agenda/solicitud/proposta", calendar: "/cites-agenda/solicitud/proposta/modificar-data", refused: "/cites-agenda/solicitud/error-solicitud",
+    },
+    title: ["Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria"],
+    oldTitle: ["Sol·licitud de cites i consultes", "Solicitud de citas y consultas"],
+    sections: [
+      "Destacats", "Destacados", "Símptomes i cures", "Síntomas y curas", "Medicació i vacunes", "Medicación y vacunas", "Seguiment i control", "Seguimiento y control",
+      "Altres consultes de salut", "Otras consultas de salud",
+    ],
+    /** Headings over links that are not reasons, or over other headings. */
+    otherSections: ["Accions relacionades", "Acciones relacionadas", "Cerca assistida", "Búsqueda asistida", "Cerca directa", "Búsqueda directa"],
+    linkTo: ["Enllaç a", "Enlace a"],
+    linkAction: ["Acceder"],
+    assistant: ["Assistent digital", "Asistente digital"],
+    /** What LMS's public code opens for each reason. Only the first kind may be pressed. */
+    kinds: {
+      slots: [
+        "Símptomes gripals", "Síntomas gripales", "Febre", "Fiebre", "Cura d'una ferida o nafra", "Cura de una herida o llaga", "Dolor o molèsties a l'orella", "Dolor o molestias en la oreja", "Tos",
+        "Erupció cutània i/o picor", "Erupciones cutáneas y/o picazón", "Mal de queixal", "Dolor de muelas", "Administració de medicació injectable", "Administración de medicación inyectable",
+        "Seguiment d'un problema de salut crònic", "Seguimiento de un problema de salud crónico", "Cita per a la renovació de la baixa mèdica", "Cita para la renovación de la baja médica",
+        "Seguiment posterior a una visita d'urgència", "Seguimiento posterior a una visita de urgencia",
+      ],
+      asks_questions_first: ["Vacunació de la grip i/o COVID-19", "Vacunación contra la gripe y/o COVID-19"],
+      request_only: ["Atenció de la salut sexual i reproductiva", "Atención de la salud sexual y reproductiva"],
+      other_list: [
+        "Vacunes i altres immunitzacions", "Vacunas y otras inmunizaciones", "Dubtes sobre tractament o medicació", "Dudas sobre tratamiento o medicación",
+        "Resultats d'una prova", "Resultados de una prueba", "Altres motius", "Otras opciones",
+      ],
+    },
+    /** How LMS's own messages begin on these pages. Any other message, question or field there stops the tool. */
+    messages: {
+      urgent: ["Recorda que aquest canal no és per a urgències.", "Recuerda que este canal no es para urgencias."],
+      error: ["S'ha produït un error en processar la teva sol·licitud.", "Se ha producido un error al procesar tu solicitud."],
+      pending: ["Es podrà crear una nova sol·licitud quan les actuals s'hagin gestionat.", "Se podrá crear una nueva solicitud cuando las actuales se hayan gestionado."],
+      askCentre: ["Per més informació, posa't en contacte amb el teu centre d'atenció primària", "Para más información, ponte en contacto con tu centro de atención primaria", "Posa't en contacte amb el teu centre d'atenció primària perquè", "Ponte en contacto con tu centro de atención primaria para que"],
+      unavailable: ["No es pot tramitar la sol·licitud de cita en línia perquè el teu metge/ssa no", "No se puede tramitar la solicitud de cita en línea porque tu médico/a no"],
+      none: ["Ara mateix no hi ha cites disponibles en línia per a aquest motiu", "Ahora mismo no hay citas disponibles en línea para este motivo"],
+      sickLeave: ["La baixa laboral no es pot sol·licitar per aquest canal", "La baja laboral no se puede solicitar por este canal"],
+      replaced: ["La proposta de cita anterior ja no està disponible.", "La propuesta de cita anterior ya no está disponible."],
+      updated: ["La teva cita s'ha actualitzat correctament.", "Tu cita se ha actualizado correctamente."],
+      // The patient's phone number follows. It never leaves the page.
+      phone: ["Aquesta visita es farà per telèfon al número", "Esta visita se hará por teléfono al número"],
+      noHours: ["No hi ha hores disponibles per al dia seleccionat.", "No hay horas disponibles para el día seleccionado."],
+      hoursError: ["No s'han pogut carregar les hores disponibles", "No se han podido cargar las horas disponibles"],
+    },
+    slot: ["Proposta de cita", "Propuesta de cita"],
+    request: ["Destinatari de la sol·licitud", "Destinatario de la solicitud"],
+    document: ["Sol·licitud de document mèdic", "Solicitud de documento médico"],
+    mustWrite: ["Motiu (Obligatori)", "Motivo (Obligatorio)"],
+    rows: { date: ["Data", "Fecha"], time: ["Hora"], place: ["Lloc", "Lugar"], service: ["Servei", "Servicio"], professional: ["Professional", "Profesional"] },
+    /** The first kind of visit is the only one with a place. */
+    visitKinds: ["presencial", "telefònica", "telefónica", "domiciliària", "domiciliaria"],
+    notGiven: ["Sense informació", "Sin información"],
+    change: ["Canviar la data i l'hora", "Cambiar la fecha y la hora", "Canviar la data i hora de la proposta de cita", "Cambiar la fecha y hora de la propuesta de cita"],
+    nextWeek: ["Setmana següent", "Semana siguiente"],
+    hours: ["Seleccionar Hora"],
+    hoursLoading: ["Carregant franjas horàries"],
+    back: ["Tornar", "Volver"],
+    leave: ["Sortir", "Salir", "Botó, Sortir", "Botón, Salir"],
+    /** The only questions of LMS the tool answers. All of them only leave, or go on waiting. */
+    questions: [
+      { ask: ["Segur que vols tornar?", "¿Seguro que quieres volver?"], answer: ["Tornar sense desar", "Volver sin guardar"] },
+      { ask: ["Segur que vols sortir?", "¿Seguro que quieres salir?"], answer: ["Sortir", "Salir"] },
+      { ask: ["Sol·licitud en procés", "Solicitud en proceso"], answer: ["Esperar"] },
+    ],
+  },
+
   // LMS uses this as the title of a visit that has none.
   appointmentUntitled: ["Detall de la cita", "Detalle de la cita"],
   appointmentInfo: ["Informació principal de la cita", "Información principal de la cita"],

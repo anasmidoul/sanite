@@ -13,6 +13,7 @@ export const SECRET = {
   token: "TOKEN-9f8e7d6c5b4a", code: "LOGINCODE-1a2b3c4d", password: "PASSWORD-hunter22", api: "APIKEY-zzyyxx",
   notice: "Recordatori Grumblewick", noticeBody: "Truca al Doctor Plimsoll", reason: "Picor de zimbre crònica",
   report: "Analítica de zimbre congelat", laboratory: "Laboratori Fluxbane",
+  phone: "+00 123 987 456",
   attribute: "ATTR-qqwweerr", heading: "Encapçalament inventat Kwyjibo",
 };
 
@@ -73,6 +74,14 @@ export interface Scenario {
   laterExtra: boolean; laterHelp: boolean; laterNotice: boolean; leaveAfter: number | null; lateSwap: boolean;
   /** LMS links to its own requests under the finished prescriptions. Whether the agenda links to the past visits. */
   pxm: boolean; pastLink: boolean;
+  /** Booking: LMS's assistant and its flu campaign; the first slot proposed; the free hours by day; what comes instead of a slot. */
+  assistant: boolean; campaign: boolean; first: string; free: Record<string, string[]>;
+  proposal: "slot" | "phone" | "home" | "document" | "request" | "unavailable" | "none" | "error" | "too many" | "too many later";
+  /** Milliseconds for a proposal, for the hours of a day, and for each day of a week that LMS asks for by itself. */
+  proposalDelay: number | null; hourDelay: number; weekDelay: number;
+  /** Another person's record opens with this page. */ swapAtBooking: "list" | "proposal" | "calendar" | "chosen" | null;
+  bookingTrick: "" | "old page" | "no list" | "other h1" | "other section" | "bare section" | "other label" | "renamed" | "leaves" | "wrong title" | "no ids" | "no date" | "no centre" | "strange message" | "question" | "must write" | "dialog"
+    | "short week" | "deaf day" | "bad hour" | "hours error" | "calendar message" | "late slot" | "other hour";
 }
 
 export const NORMAL: Scenario = {
@@ -80,6 +89,9 @@ export const NORMAL: Scenario = {
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
   dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, unread: 1, variety: false, associated: false, noticeTrick: "", swapAtPage: false, laterAway: null, finished: 2, past: 2, booking: true, byHand: null, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
   older: 2, since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, laterExtra: false, laterHelp: false, laterNotice: false, leaveAfter: null, lateSwap: false, pxm: false, pastLink: true,
+  // A Wednesday, in a week that ends in another year.
+  assistant: false, campaign: false, first: "2032-12-29 09:30", free: { "2032-12-29": ["09:30", "10:15", "12:00"], "2032-12-31": ["08:45"], "2033-01-05": ["11:00", "11:10"], "2033-01-26": ["16:20"], "2033-01-28": ["17:00"], "2033-02-02": ["10:00"] },
+  proposal: "slot", proposalDelay: null, hourDelay: 60, weekDelay: 20, swapAtBooking: null, bookingTrick: "",
 };
 
 const FILES = {
