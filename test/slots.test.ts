@@ -190,7 +190,7 @@ describe("free slots", { concurrency: 3 }, () => {
     // What was read stays true if the page cannot be left. It is said.
     const stays = await go({ bookingTrick: "no way out" }, "slots", "2");
     assert.equal(stays.code, 0, stays.err);
-    assert.match(stays.out, /09:30 {2}10:15[^]*Note: The tool could not leave the booking page by itself\. Nothing was sent/);
+    assert.match(stays.out, /09:30 {2}10:15[^]*Note: The tool could not leave the booking page by itself\. It sent nothing/);
     failed(await go({ bookingTrick: "calendar message" }, "slots", "2"), 7);
     failed(await go({ bookingTrick: "check" }, "slots", "2"), 7);
     const stopped = await go({ bookingTrick: "strange message" }, "slots", "2");

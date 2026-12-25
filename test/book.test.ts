@@ -253,6 +253,17 @@ describe("booking", { concurrency: 3 }, () => {
     await nothingToSend("Ctrl-C");
     assert.ok(existsSync(mark(w)));
     rmSync(mark(w));
+    // The person sends that other hour, although the tool asks to leave the window alone. "Nothing is booked" would be false then.
+    await go({}, "slots");
+    w.portal.scenario.bookingTrick = "other hour";
+    w.portal.clicks.length = 0;
+    const other = w.finish(w.spawn("book", ...SLOT));
+    await until(() => w.portal.clicks.includes("Seleccionar"));
+    w.portal.scenario.userSends = "during the check";
+    unknown(await other);
+    assert.deepEqual(w.portal.scenario.booked, [["2033-01-05", "18:45"]]);
+    assert.ok(existsSync(mark(w)));
+    rmSync(mark(w));
     // The end of the input is not a decision either.
     assert.match((await left({}, /./, "12", "2032-12-29", "10:15")).out, /La Meva Salut says: La baixa laboral no es pot sol·licitar per aquest canal/);
   }));
@@ -384,8 +395,8 @@ describe("booking", { concurrency: 3 }, () => {
   }, { watchMenu: true }));
 
   test("the person's own press is the one press, also when LMS shows nothing or the tool is about to press", () => sending(async (w) => {
-    for (const change of [{ userSends: true, bookingTrick: "slot stays" }, { userSends: "during the check", bookingTrick: "slot stays" }, { userSends: "during the check" }] as const) {
-      Object.assign(w.portal.scenario, { userSends: false, bookingTrick: "", booked: [] });
+    for (const change of [{ userSends: true, bookingTrick: "slot stays" }, { userSends: "during the check", bookingTrick: "slot stays" }, { userSends: "during the check" }, { userSends: "during the check", sendDelay: 0 }] as const) {
+      Object.assign(w.portal.scenario, { userSends: false, bookingTrick: "", booked: [], sendDelay: 3_000 });
       w.portal.clicks.length = 0;
       const b = await handedOver(w);
       Object.assign(w.portal.scenario, change);
@@ -395,19 +406,17 @@ describe("booking", { concurrency: 3 }, () => {
       assert.equal(r.code, 0, JSON.stringify(change) + r.err);
       assert.deepEqual([pressed(w), w.portal.clicks.filter((c) => c === "sent by the user").length, w.portal.scenario.booked], [0, 1, [["2033-01-05", "11:10"]]], JSON.stringify(change));
     }
-    // Another person's record takes the slot off the screen. Not this one: LMS is sending it.
-    Object.assign(w.portal.scenario, { userSends: false, booked: [] });
+    // Ctrl-C before the tool's own press takes the slot off the screen. Not this one: LMS is sending it, and the tool still knows which one it is.
+    Object.assign(w.portal.scenario, { userSends: false, booked: [], sendDelay: 3_000 });
     w.portal.clicks.length = 0;
     const b = await handedOver(w);
-    for (const step of ["swaps", "during the check"] as const) {
-      w.portal.scenario.userSends = step;
-      await sleep(400);
-    }
+    w.portal.scenario.userSends = "during a slow check";
+    await sleep(400);
     await b.type("yes");
-    const r = await b.done;
-    unknown(r);
-    assert.match(r.err, /not the person you confirmed/);
-    await until(() => w.portal.scenario.booked.length === 1);
+    await until(() => w.portal.clicks.includes("Enviar sol·licitud"));
+    b.child.kill("SIGINT");
+    unknown(await b.done);
+    assert.match(await raw(w, "book check"), /"visit":\["Dimecres 5 de gener, 2033 · 11:10h"/);
     assert.equal(pressed(w), 0);
   }, { sendDelay: 3_000 }));
 
@@ -424,6 +433,27 @@ describe("booking", { concurrency: 3 }, () => {
     unknown(r);
     assert.match(r.err, /opened its page for a confirmed visit, so do not send it again/);
   }));
+
+  test("in a real terminal, a yes without Enter before the question is no answer either", () => sending(async (w) => {
+    const b = new Login(w, w.inTerminal("book", ...SLOT));
+    await b.sees("Preparing the booking");
+    b.child.stdin!.write("yes");
+    await b.sees(ENTER);
+    await sleep(500);
+    b.child.stdin!.write("\r");
+    await b.sees("Reading your agenda");
+    b.child.stdin!.end();
+    assert.match((await b.done).out, /UNKNOWN/);
+    assert.equal(pressed(w), 0);
+  }));
+
+  test("a request that LMS is still sending stays on screen", () => sending(async (w) => {
+    await w.run("slots", "2");
+    w.portal.scenario.userSends = true;
+    await until(() => w.portal.clicks.includes("Enviar sol·licitud"));
+    failed(await w.run("meds"), 37);
+    await until(() => w.portal.clicks.includes("sent by the user"));
+  }, { proposal: "request", bookingTrick: "slot stays", sendDelay: 9_000 }));
 
   test("Ctrl-C while LMS sends is unknown, and does not stop LMS", () => sending(async (w) => {
     const b = await handedOver(w);

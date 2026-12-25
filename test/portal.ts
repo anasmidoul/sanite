@@ -87,7 +87,7 @@ export interface Scenario {
     | "send refused" | "send dead" | "send asks" | "send error" | "send off" | "slot stays" | "late error";
   /** Visits in the agenda besides the usual ones, as [day, hour]. */ booked: [string, string][];
   /** The invented user presses the final button by hand, at once or while the tool reads whose record is open, or does something else there; how long LMS then takes; LMS says "confirmed" but its agenda never shows it; its agenda shows the copy it had before. */
-  userSends: boolean | "during the check" | "changes" | "swaps" | "leaves"; sendDelay: number; lost: boolean; staleAgenda: boolean;
+  userSends: boolean | "during the check" | "during a slow check" | "changes" | "swaps" | "leaves"; sendDelay: number; lost: boolean; staleAgenda: boolean;
 }
 
 export const NORMAL: Scenario = {

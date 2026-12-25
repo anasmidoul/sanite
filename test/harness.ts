@@ -44,6 +44,11 @@ export class World {
     return spawn(process.execPath, [here("cli-entry.ts"), this.config, ...args], { stdio: ["pipe", "pipe", "pipe"], env: this.env });
   }
 
+  /** The same in a real terminal, which keeps back what is typed until Enter. It ends with its input. */
+  inTerminal(...args: string[]): ChildProcess {
+    return spawn("/bin/sh", ["-c", 'cat | script -q /dev/null "$@"', "sh", process.execPath, here("cli-entry.ts"), this.config, ...args], { stdio: ["pipe", "pipe", "pipe"], env: this.env });
+  }
+
   async run(...args: string[]): Promise<Result> {
     const child = this.spawn(...args);
     child.stdin!.end();

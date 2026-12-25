@@ -170,7 +170,7 @@ The tool then presses La Meva Salut's last button, "Enviar sol·licitud" ("Envia
   You must type that it is settled. If it was for another person, open that person's record first. To remember this, the tool
   keeps one small file with only a date and a time in it, `~/Library/Caches/salud-cli/booking`. It stays after logout, until the question is settled.
 - If you press the button yourself, do it only after the tool has said that the slot is ready. If the command stops before that, the tool opens your agenda, unless you have already pressed. After exit code 7 the page stays too.
-- After you press the button, leave the page open until La Meva Salut has answered. The tool waits for that too: it notes in the page that the button was pressed, whoever did it.
+- After you press the button, leave the page open until La Meva Salut has answered. The tool waits for that too, and after a minute and a half it stops and leaves that page alone. It notes in the page that the button was pressed, whoever did it.
   In a booking page that you opened yourself it cannot note that, and how the real page looks while it sends is not known: if it showed no change for more than six seconds, the tool could leave too early.
 - A later `salud` command that opens a page takes away a slot that you have not sent, or a request that you are writing in that window.
 - While it waits for you, the 15-minute limit does not count, and other commands are refused, except `salud status` and `salud logout`. The 60-minute limit still counts. If the session ends meanwhile, the
@@ -246,7 +246,7 @@ At `salud login --ai`, confirm the person, read the notice and type yes. `salud 
   may also keep the conversation on your disk. `salud` cannot take anything back.
 - The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots.
 - **It can really book a primary care visit for you**, in two steps: it puts the slot on screen, and then it presses the last button. It is told to do that only if you ask for that visit, but the tool cannot check it.
-  AI programs normally ask you before such a step: read that question. An AI program can only send what an AI program prepared, once, and only if it names exactly that reason, day and hour again. It can never send a booking that you prepared. While a booking or a
+  AI programs normally ask you before such a step: read that question, and never choose to always allow `send_booking`. An AI program can only send what an AI program prepared, once, and only if it names exactly that reason, day and hour again. It can never send a booking that you prepared. While a booking or a
   request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. The 15-minute limit still counts then, except while `salud book` waits in the terminal. It does not notice other
   pages on which you go on by hand, such as La Meva Salut's questions about a reason: ask the AI nothing until you are done there. After UNKNOWN, only you can allow a new booking, in the terminal: `salud book`.
 - An AI program gets at most about three minutes for one answer. With about 20 or more upcoming visits, fewer if La Meva Salut is slow, the list does not finish and

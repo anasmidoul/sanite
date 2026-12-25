@@ -207,7 +207,8 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     let byUser = false;
     async function submit(by: string) {
       if (trick === "send asks") return void document.body.append(el("div", { role: "dialog" }, el("h2", {}, "Ja tens una altra cita. Vols continuar?"), button("Continuar")));
-      if (trick !== "slot stays" && trick !== "late error") root.replaceChildren(trick === "silent sending" ? el("p", {}, "...") : spinner());
+      if (trick === "slot stays") document.querySelector("h1")!.replaceWith(el("h1", { id: "page-title" }, title));
+      else if (trick !== "late error") root.replaceChildren(trick === "silent sending" ? el("p", {}, "...") : spinner());
       await wait(s.sendDelay);
       if (trick === "send error") return root.replaceChildren(...head, alert("alert", failure()));
       if (trick === "late error") return root.prepend(alert("alert", failure()));
@@ -248,12 +249,20 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
       if (userSends === "changes") return go(`${BOOKING}/proposta/modificar-data`);
       if (userSends === "leaves") return go(BOOKING);
       const press = () => { byUser = true; document.getElementById("submit-button")!.click(); byUser = false; };
-      if (userSends !== "during the check") return press();
-      new MutationObserver((_, watch) => { if (document.querySelector("dialog.menu")) { watch.disconnect(); press(); } }).observe(document.body, { childList: true });
+      if (userSends === true) return press();
+      new MutationObserver((_, watch) => {
+        const menu = document.querySelector<HTMLElement>("dialog.menu header");
+        if (!menu) return;
+        watch.disconnect();
+        press();
+        if (userSends === "during the check") return;
+        menu.style.visibility = "hidden";
+        setTimeout(() => { menu.style.visibility = ""; }, 2_500);
+      }).observe(document.body, { childList: true });
     }, 100);
     if (trick === "dialog") document.body.append(el("div", { role: "dialog" }, el("h2", {}, "Avís nou"), button("Acceptar")));
   }
-  const confirmed = (root: HTMLElement) => root.replaceChildren(el("h1", {}, "Cita confirmada"), button(t("Veure cita a l'agenda", "Ver cita en la agenda")), button(t("Sortir", "Salir")));
+  const confirmed = (root: HTMLElement) => root.replaceChildren(el("h1", {}, "Cita confirmada"), button(t("Veure cita a l'agenda", "Ver cita en la agenda")), button(t("Sortir", "Salir"), () => go(BOOKING)));
   /** LMS comes here by itself when 7 appointments are waiting. */
   function refused(root: HTMLElement) {
     root.replaceChildren(el("p", { "aria-hidden": "true" }, "Sol·licitud de cita"), el("h1", { "aria-hidden": "true" }, "x"), s.bookingTrick === "other failure" ? alert("alert", failure()) : alert("alert", t("Es podrà crear una nova sol·licitud quan les actuals s’hagin gestionat.", "Se podrá crear una nueva solicitud cuando las actuales se hayan gestionado."), t("Per més informació, posa't en contacte amb el teu centre d'atenció primària (CAP)", "Para más información, ponte en contacto con tu centro de atención primaria (CAP)")),

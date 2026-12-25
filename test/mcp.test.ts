@@ -72,7 +72,7 @@ describe("AI access", { concurrency: 3 }, () => {
       await w.login("no");
       const { state, aiAccess } = read(await call("session_status"));
       assert.deepEqual([state, aiAccess], ["open", false]);
-      for (const [name, input] of [...READS, ["list_visit_reasons", {}], ["find_free_slots", { id: NO_ID }], ["prepare_booking", { id: NO_ID, ...SLOT }], ["send_booking", {}], ["check_booking", {}]] as typeof READS) {
+      for (const [name, input] of [...READS, ["list_visit_reasons", {}], ["find_free_slots", { id: NO_ID }], ["prepare_booking", { id: NO_ID, ...SLOT }], ["send_booking", { id: NO_ID, ...SLOT }], ["check_booking", {}]] as typeof READS) {
         const refused = await call(name, { ...input });
         assert.ok(refused.isError);
         assert.match(refused.content[0]!.text, /AI access is off/);

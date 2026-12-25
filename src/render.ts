@@ -146,7 +146,7 @@ const DAY = {
 
 const bookingLimits = ({ outcome, left }: Pick<Booking, "outcome" | "left">) => {
   const goesOn = ["callback_or_request_only", "document_request", "asks_questions_first", "other_list", "unknown_reason"].includes(outcome);
-  return [EMERGENCY, ...(outcome === "reasons" ? REASON_NOTES : []), ...(outcome === "slots" ? SLOT_NOTES : []), ...(left || goesOn || outcome === "ready" ? [] : ["The tool could not leave the booking page by itself. Nothing was sent. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
+  return [EMERGENCY, ...(outcome === "reasons" ? REASON_NOTES : []), ...(outcome === "slots" ? SLOT_NOTES : []), ...(left || goesOn || outcome === "ready" ? [] : ["The tool could not leave the booking page by itself. It sent nothing. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
 };
 
 /** What became of the tool's press when the agenda does not show the visit. */

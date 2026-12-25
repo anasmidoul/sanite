@@ -565,8 +565,8 @@ export class Lms {
       return result("slots", { reason, proposal, day: free, lmsNotices: [...list.notices, ...notices], left: await this.#leave() });
     } catch (error) {
       if (!(error instanceof Ended)) {
-        // A slot that nobody asked for can be on screen, ready to send. What blocks stays: the person must see it.
-        if (!["blocked", "slot_gone"].includes(codeOf(error))) await this.#away();
+        // A slot that nobody asked for can be on screen, ready to send.
+        if (codeOf(error) !== "slot_gone") await this.#away(error);
         throw error;
       }
       await this.#check(expected);
@@ -674,7 +674,7 @@ export class Lms {
       await this.#check(expected);
       if (this.cancelled) throw new SaludError("cancelled");
     } catch (error) {
-      if (codeOf(error) !== "blocked") await this.#away();
+      if (await this.#away(error)) pressed();
       throw error;
     }
     // No answer is no "no".
@@ -707,21 +707,25 @@ export class Lms {
     const unchanged = steady();
     const ended = (s: BookingState) => ["error", "none", "unavailable"].some((m) => s.said.includes(m));
     const { where, kind } = await this.#until<BookingState>({ op: "booking" }, (s) => !["proposal", "calendar", "confirmed", "unknown"].includes(s.where)
-      || (!s.busy && (s.where !== "proposal" || s.kind !== null || ended(s)) && unchanged(s) >= this.#options.settleMs), () => new SaludError("temporary"), this.#options.agendaMs);
+      || (!s.busy && (s.where !== "proposal" || s.kind !== null || ended(s)) && unchanged(s) >= this.#options.settleMs), (last) => new SaludError(last?.pressed ? "still_sending" : "temporary"), this.#options.agendaMs);
     return where === "calendar" || kind !== null;
   }
 
-  /** Takes a booking page off the screen, also after the command was cancelled, so without any wait that would stop for that. Not if the person has sent it meanwhile. */
-  async #away(): Promise<void> {
+  /**
+   * After an error, takes a booking page off the screen, also if the command was cancelled, so without any wait that would stop for that.
+   * What blocks stays: the person must see it. What the person has sent meanwhile stays too, and then this returns true.
+   */
+  async #away(error: unknown): Promise<boolean> {
     try {
       const now = await Promise.race([this.#once<BookingState>({ op: "booking" }).catch(() => undefined), sleep(2_000).then(() => undefined)]);
-      if (now?.pressed) return;
-      if ((await this.#place()) !== "lms") return;
+      if (now?.pressed) return true;
+      if (codeOf(error) === "blocked" || (await this.#place()) !== "lms") return false;
       this.#session ??= (await this.#chrome.send("Target.attachToTarget", { targetId: this.#tab, flatten: true })).sessionId as string;
       await this.#chrome.send("Page.navigate", { url: "about:blank" }, this.#session); // Leaves at once, also when LMS does not answer.
       await this.#chrome.send("Page.navigate", { url: `${this.#options.origin}/v2${LABELS.appointments.path}` }, this.#session);
       this.#world = undefined;
     } catch { /* The error that brought it here is the one to tell. */ }
+    return false;
   }
 
   /** Goes back to the list of reasons with LMS's own buttons. What was read stays true if this fails, so it only says so. */
@@ -729,7 +733,8 @@ export class Lms {
     try {
       for (let i = 0; i < 8; i++) {
         const unchanged = steady();
-        const { where, dialog } = await this.#until<BookingState>({ op: "booking" }, (s) => unchanged(s) >= 600 && !s.busy, () => new SaludError("temporary"), this.#options.agendaMs);
+        const { where, dialog, pressed } = await this.#until<BookingState>({ op: "booking" }, (s) => unchanged(s) >= 600 && !s.busy, () => new SaludError("temporary"), this.#options.agendaMs);
+        if (pressed) break; // The person has sent what was on screen.
         if (where === "list" && !dialog) return true;
         if (!(await this.#once<{ pressed: boolean }>({ op: "leave" }))?.pressed) break;
       }

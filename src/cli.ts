@@ -184,10 +184,12 @@ You can also press that button yourself in the Chrome window. The session stays 
 
 /** One question at the terminal. "meanwhile" can end it. Ctrl-C and the end of the input do too. */
 async function prompt(text: string, meanwhile?: Promise<never>): Promise<string> {
-  // What was typed before the question is no answer to it.
+  // What was typed before the question is no answer to it. Without the raw mode, a terminal keeps back a line that has no Enter yet, and gives it later.
+  process.stdin.setRawMode?.(true);
   process.stdin.resume();
   await new Promise((r) => { setTimeout(r, 100); });
   process.stdin.pause();
+  process.stdin.setRawMode?.(false);
   if (process.stdin.readableEnded) throw new SaludError("cancelled");
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   const closed = new Promise<never>((_, reject) => { terminal.once("close", () => reject(new SaludError("cancelled"))); });

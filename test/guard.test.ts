@@ -142,14 +142,14 @@ describe("what may never be pressed", () => {
     const slot = (button = SEND) => main(`<h1>Febre</h1><section><h2>Proposta de cita</h2><p>Data</p><p id="proposal-date-value">Dimecres 5 de gener, 2033</p><p>Hora</p><p id="proposal-time-value">11:10h</p></section><textarea></textarea>${button}`);
     const shown = JSON.stringify(["Febre", { date: "Dimecres 5 de gener, 2033", time: "11:10h" }]);
     const none = { pressed: false, clicks: 0 };
-    const mark = (text: string, on = "document.documentElement") => `${on}.dataset.salud = "${text}";`;
+    const mark = (text: string) => `document.documentElement.dataset.salud = "${text}";`;
     const watched = mark("not pressed");
     assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), watched), { pressed: true, clicks: 1 });
     assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(SEND.replace("sol·licitud", "solicitud")), watched), { pressed: true, clicks: 1 });
-    // Pressed before, whoever did it. LMS may show the slot as if nothing had happened, or something without a title.
-    for (const change of [mark("pressed", "document.querySelector('h1')"), `document.querySelector("h1").remove()`]) assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), mark("pressed") + change), { pressed: true, clicks: 0 }, change);
-    // Another slot was sent from this document, or nobody watched it.
-    for (const change of [mark("pressed"), "delete document.documentElement.dataset.salud"]) assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), change), none, change);
+    // Pressed before, whoever did it. LMS may show the slot as if nothing had happened, or something else already.
+    for (const [path, change] of [[BOOKING.proposal, "pressed"], [BOOKING.proposal, "gone on"], [BOOKING.confirmed, "pressed"]] as const) assert.deepEqual(await press({ op: "send", shown }, path, slot(), mark(change)), { pressed: true, clicks: 0 }, change);
+    // Nobody watched this document.
+    assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), "delete document.documentElement.dataset.salud"), none);
     for (const [query] of PRESSES) assert.equal((await press(query, BOOKING.proposal, slot())).clicks, 0, JSON.stringify(query));
     for (const other of ["", "[]", shown.replace("11:10h", "11:00h"), shown.replace("5 de gener", "6 de gener"), shown.replace("Febre", "Tos")]) assert.deepEqual(await press({ op: "send", shown: other }, BOOKING.proposal, slot(), watched), none, other);
     for (const path of [BOOKING.list, BOOKING.calendar, BOOKING.refused, BOOKING.confirmed, `${BOOKING.list}/cita-presencial`, "/cites-agenda/agenda"]) assert.deepEqual(await press({ op: "send", shown }, path, slot(), watched), none, path);
