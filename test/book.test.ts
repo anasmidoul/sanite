@@ -395,16 +395,18 @@ describe("booking", { concurrency: 3 }, () => {
       assert.equal(r.code, 0, JSON.stringify(change) + r.err);
       assert.deepEqual([pressed(w), w.portal.clicks.filter((c) => c === "sent by the user").length, w.portal.scenario.booked], [0, 1, [["2033-01-05", "11:10"]]], JSON.stringify(change));
     }
-    // Ctrl-C at that moment takes a slot away that nobody sent. This one is being sent.
+    // Another person's record takes the slot off the screen. Not this one: LMS is sending it.
     Object.assign(w.portal.scenario, { userSends: false, booked: [] });
     w.portal.clicks.length = 0;
     const b = await handedOver(w);
-    w.portal.scenario.userSends = "during the check";
-    await sleep(400);
+    for (const step of ["swaps", "during the check"] as const) {
+      w.portal.scenario.userSends = step;
+      await sleep(400);
+    }
     await b.type("yes");
-    await until(() => w.portal.clicks.includes("Enviar sol·licitud"));
-    b.child.kill("SIGINT");
-    unknown(await b.done);
+    const r = await b.done;
+    unknown(r);
+    assert.match(r.err, /not the person you confirmed/);
     await until(() => w.portal.scenario.booked.length === 1);
     assert.equal(pressed(w), 0);
   }, { sendDelay: 3_000 }));
@@ -414,7 +416,7 @@ describe("booking", { concurrency: 3 }, () => {
     await b.type("yes");
     await b.sees(ENTER);
     await sleep(1_500);
-    assert.equal(pressed(w), 0);
+    assert.doesNotMatch(b.text, /Booking it/);
     await b.type("yes");
     await until(() => w.portal.clicks.includes("sent by the tool"));
     w.portal.scenario.error = true;
