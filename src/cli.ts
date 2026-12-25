@@ -340,8 +340,7 @@ async function prompt(text: string, meanwhile?: Promise<never>): Promise<string>
   try {
     return await Promise.race([terminal.question(text), closed, ...(meanwhile ? [meanwhile] : [])]);
   } finally {
-    terminal.removeAllListeners("close");
-    terminal.close();
+    terminal.close(); // Its own listeners go with it. One that stays would write what is typed at the next question a second time.
   }
 }
 
