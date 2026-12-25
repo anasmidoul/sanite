@@ -50,7 +50,7 @@ describe("free slots", { concurrency: 3 }, () => {
       assert.equal((await go({ lang }, "slots")).code, 0);
       const r = await go({ lang }, "slots", "2", "--json");
       assert.equal(r.code, 0, r.err);
-      assert.match(r.err, /^La Meva Salut will receive the reason you chose/);
+      assert.match(r.err, /^This is not for emergencies[^\n]*112[^\n]*\nLa Meva Salut will receive the reason you chose/);
       const { reason, proposal, day, limits, ...rest } = JSON.parse(r.out);
       assert.deepEqual([rest.kind, rest.outcome, rest.items], ["freeSlots", "slots", undefined]);
       assert.deepEqual(reason, { number: 2, section: lang === "ca" ? "Símptomes i cures" : "Síntomas y curas", title: FEVER[lang], kind: "slots" });

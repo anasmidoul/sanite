@@ -187,7 +187,7 @@ describe("AI access", { concurrency: 3 }, () => {
       // The person has seen two.
       const { code, err } = await w.run("reports", "3");
       assert.equal(code, 20, err);
-      assert.match((await call("list_reports", { from: "2020-02-30" })).content[0]!.text, /first day is not accepted/);
+      assert.match((await call("list_reports", { from: "2020-02-30" })).content[0]!.text, /That day is not accepted/);
       assert.ok((await call("list_prescriptions", { from: "2020-01-31" })).isError);
       const refused = async (old: string) => { const { isError, content } = await call("read_report", { id: old }); assert.ok(isError); assert.match(content[0]!.text, /another session.*call the list tool again/); };
       await refused(id.replace("3-", "9-"));
