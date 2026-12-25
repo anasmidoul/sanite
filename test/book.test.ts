@@ -335,7 +335,8 @@ describe("booking", { concurrency: 3 }, () => {
       // Not even if the same command comes again.
       await raw(w, "book send");
       assert.equal(pressed(w), presses, JSON.stringify(change));
-      assert.match(await raw(w, `book ${SLOT.join(" ")}`), /booking_open|"visit"/);
+      // LMS may have finished a slow sending by now; the agenda then shows the visit.
+      assert.match(await raw(w, `book ${SLOT.join(" ")}`), "sendDelay" in change ? /booking_open|visit_exists/ : /booking_open/, JSON.stringify(change));
       rmSync(mark(w), { force: true });
       if (!r.err.includes("needs you") && presses) assert.ok(!w.portal.clicks.includes("Continuar"));
     }

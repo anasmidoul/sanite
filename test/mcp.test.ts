@@ -273,13 +273,13 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.ok(!JSON.stringify(ready).includes(SECRET.person));
       // The page is the person's now. No AI can take it away, prepare another or settle it.
       const clicks = w.portal.clicks.length;
-      for (const name of ["list_appointments", "list_visit_reasons"]) assert.match((await call(name)).content[0]!.text, /waits for the patient/);
-      assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /waits for the patient/);
+      for (const name of ["list_appointments", "list_visit_reasons"]) assert.match((await call(name)).content[0]!.text, /on screen and waits/);
+      assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /on screen and waits/);
       assert.equal(w.portal.clicks.length, clicks);
       // A command of the person that opens no page changes nothing.
       assert.equal((await w.run("slots", "2")).code, 22);
       // Nor by looking at the agenda before the person did anything.
-      assert.match((await call("check_booking")).content[0]!.text, /waits for the patient/);
+      assert.match((await call("check_booking")).content[0]!.text, /on screen and waits/);
 
       // Sent, but the agenda does not show it.
       Object.assign(w.portal.scenario, { userSends: true, lost: true, error: true });
@@ -396,7 +396,7 @@ describe("AI access", { concurrency: 3 }, () => {
       const stopped = read(await call("prepare_booking", { id, ...SLOT }));
       assert.equal(stopped.outcome, "unknown");
       assert.match(stopped.meaning, /needs you[^]*112[^]*may be on screen[^]*only if both are right[^]*Then call check_booking/);
-      assert.match((await call("list_prescriptions")).content[0]!.text, /waits for the patient/);
+      assert.match((await call("list_prescriptions")).content[0]!.text, /on screen and waits/);
       // The patient does something else, and gets that hour in another way.
       assert.equal((await w.run("meds")).code, 0);
       w.portal.scenario.booked = [[SLOT.day, SLOT.time]];
@@ -422,7 +422,7 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
       w.portal.scenario.userSends = "changes";
       await new Promise((r) => { setTimeout(r, 1_000); });
-      assert.match((await call("list_appointments")).content[0]!.text, /waits for the patient/);
+      assert.match((await call("list_appointments")).content[0]!.text, /on screen and waits/);
     });
   }));
 
@@ -432,7 +432,7 @@ describe("AI access", { concurrency: 3 }, () => {
       const { items, ownRecord } = read(await call("list_visit_reasons"));
       assert.equal(ownRecord, false);
       assert.equal(read(await call("find_free_slots", { id: items[1].id })).outcome, "callback_or_request_only");
-      for (const name of ["list_appointments", "list_visit_reasons", "list_appointments"]) assert.match((await call(name)).content[0]!.text, /waits for the patient/);
+      for (const name of ["list_appointments", "list_visit_reasons", "list_appointments"]) assert.match((await call(name)).content[0]!.text, /on screen and waits/);
       w.portal.scenario.userSends = true;
       await new Promise((r) => { setTimeout(r, 400); });
       assert.ok(!(await call("list_appointments")).isError);
@@ -440,7 +440,7 @@ describe("AI access", { concurrency: 3 }, () => {
       // The same when LMS shows something that only the patient can judge.
       Object.assign(w.portal.scenario, { userSends: false, proposal: "slot", bookingTrick: "strange message" });
       assert.match((await call("prepare_booking", { id: items[1].id, ...SLOT })).content[0]!.text, /112/);
-      assert.match((await call("list_appointments")).content[0]!.text, /waits for the patient/);
+      assert.match((await call("list_appointments")).content[0]!.text, /on screen and waits/);
     });
   }));
 

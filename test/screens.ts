@@ -241,8 +241,8 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
       if (!current()) return clearInterval(timer);
       const { userSends } = await (await fetch("/scenario")).json();
       if (!userSends || !current()) return;
-      clearInterval(timer);
       if (userSends === "swaps") return void (sessionStorage.ward = "1");
+      clearInterval(timer);
       if (userSends === "changes") return go(`${BOOKING}/proposta/modificar-data`);
       await submit("sent by the user");
     }, 100);
