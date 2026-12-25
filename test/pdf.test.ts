@@ -57,15 +57,16 @@ test("characters that the file does not name are never guessed", async () => {
 test("an accent of its own takes no place, and a character without a meaning is refused", async () => {
   /** A font whose file says which character each code stands for. The accent has no width. */
   const letters = [..." PRZabcdefilmnoprstuvz057,\u0301<"], hex = (n: number) => n.toString(16).padStart(4, "0");
-  const page = (less: number, accent: string) => {
+  const page = (less: number, accent: string, jump = "") => {
     const map = `/CIDInit /ProcSet findresource begin begincmap 1 begincodespacerange <0000> <ffff> endcodespacerange ${letters.length} beginbfchar ${letters.map((c, i) => `<${hex(i + 3)}> <${c === "<" ? Buffer.from(String.fromCodePoint(less), "utf16le").swap16().toString("hex") : hex(c.charCodeAt(0))}>`).join(" ")} endbfchar endcmap end`;
     const font = `<</Type/Font/Subtype/Type0/BaseFont/Zimbre/Encoding/Identity-H/ToUnicode 8 0 R/DescendantFonts[<</Type/Font/Subtype/CIDFontType2/BaseFont/Zimbre/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/DW 500/W[${letters.indexOf("\u0301") + 3}[0]]>>]>>`;
-    const put = (x: number, y: number, text: string) => `BT /Z 10 Tf ${x} ${842 - y} Td <${[...text].map((c) => hex(letters.indexOf(c) + 3)).join("")}> Tj ET\n`;
+    const put = (x: number, y: number, text: string) => `BT /Z 10 Tf ${x} ${842 - y} Td [<${[...text].map((c) => (c === "\u0301" ? jump : "") + hex(letters.indexOf(c) + 3)).join("")}>] TJ ET\n`;
     const body = [["Prova", "Resultat", "Pasat"], ["Zimbrina", "7,05", "5,70"], [`Ra${accent}pida zi${accent}mbrica espe${accent}rida cro${accent}nica to${accent}tal`, "", "<5"]].map((r, i) => r.map((text, k) => text && put([40, 250, 310][k]!, 60 + 16 * i, text)).join("")).join("");
     return read([body], { fonts: { Z: font }, objects: [`<</Length ${map.length}>>stream\n${map}\nendstream`] });
   };
   const plain = (await page(0x3c, ""))[0]!.lines, accented = (await page(0x3c, "\u0301"))[0]!.lines;
   assert.match(accented[2]!, /^Rápida zímbrica espérida crónica tótal {2,}<5$/);
+  assert.deepEqual((await page(0x3c, "\u0301", "> 3 <"))[0]!.lines, accented); // Moved before each accent.
   assert.deepEqual(accented.map((l) => l.normalize("NFD").replaceAll("\u0301", "")), plain);
   for (const code of [0xe03c, 0xf003c, 0x378, 0xffff]) await refused("pdf_unclear", page(code, "")); // Drawn as "<", but the file says something without a meaning.
 });
@@ -216,7 +217,7 @@ test("numbers set to the right are not cut at the space inside them", async () =
 });
 
 /** How wide a text is at size 10. */
-const WIDTHS: Record<string, number> = { " ": 2.78, "(": 3.33, ")": 3.33, "%": 8.89, "/": 2.78, ",": 2.78, ".": 2.78, ":": 2.78, "-": 3.33, B: 6.67, N: 7.22, P: 6.67, R: 7.22, U: 7.22, Z: 6.11, c: 5, f: 2.78, i: 2.22, l: 2.22, m: 8.33, r: 3.33, s: 5, t: 2.78, v: 5, z: 5 };
+const WIDTHS: Record<string, number> = { " ": 2.78, "'": 1.91, "(": 3.33, ")": 3.33, "%": 8.89, "/": 2.78, ",": 2.78, ".": 2.78, ":": 2.78, "-": 3.33, B: 6.67, N: 7.22, P: 6.67, R: 7.22, U: 7.22, Z: 6.11, c: 5, f: 2.78, i: 2.22, l: 2.22, m: 8.33, r: 3.33, s: 5, t: 2.78, v: 5, z: 5 };
 const wide = (text: string) => [...text].reduce((sum, c) => sum + (WIDTHS[c] ?? 5.56), 0);
 /** Two texts, the second that far after the end of the first. */
 const next = (x: number, y: number, first: string, gap: number, second: string, font?: string) => at(x, y, first) + at(+(x + wide(first) + gap).toFixed(2), y, second, 10, font);
@@ -232,6 +233,20 @@ test("a space that only fills up a cell does not join it to the next", async () 
   const two = (y: number) => at(40, y, "Flux") + at(81.67, y, "mg");
   await refused("pdf_unclear", lines(two(188), two(204), name, rest));
   assert.equal((await lines(two(188), two(204), row(212, "Prova", "Resultat"), at(40, 228, "Zimbrina "), at(81.67, 228, "lliure"))).at(-1), "Zimbrina lliure");
+});
+
+test("a space after each cell does not join it to the next, however the row is written", async () => {
+  const rows: [number, string][][] = [[[0, "Prova"], [150, "Basal"], [250, "60 min"], [350, "120 min"]], [[0, "Zimbrosa"], [150, "92"], [350, "141"]], [[0, "Nitrats"], [250, "7,2"], [350, "5,9"]]];
+  const moves = rows.map((r, i) => `BT /F1 10 Tf 40 ${742 - 16 * i} Td ${r.map(([x, s], k) => `${k ? `${x - r[k - 1]![0]} 0 Td ` : ""}(${s} ) Tj`).join(" ")} ET\n`).join("");
+  const single = rows.map((r, i) => `BT /F1 10 Tf 40 ${742 - 16 * i} Td [${r.map(([x, s], k) => `${k ? `${(-100 * (x - r[k - 1]![0] - wide(`${r[k - 1]![1]} `))).toFixed(0)} ` : ""}(${s} )`).join(" ")}] TJ ET\n`).join("");
+  for (const table of [moves, single]) {
+    const [head, first, second] = (await read([table]))[0]!.lines;
+    assert.deepEqual([first!.indexOf("92"), first!.indexOf("141"), second!.indexOf("7,2"), second!.indexOf("5,9")], [head!.indexOf("Basal"), head!.indexOf("120 min"), head!.indexOf("60 min"), head!.indexOf("120 min")], [head, first, second].join("\n"));
+  }
+  // The spaces of a sentence can be spread over its line.
+  assert.equal((await read([`${moves}BT /F1 10 Tf 40 600 Td [(Un ) -90 (nom ) -90 (de ) -90 (prova)] TJ ET\n`]))[0]!.lines.at(-1), "Un nom de prova");
+  await refused("pdf_unclear", read([`${moves}BT /F1 10 Tf 190 600 Td [(Resultat ) 200 (Unitats)] TJ ET\n`])); // The next begins inside the space.
+  for (const jump of [-50, 50]) await refused("pdf_unclear", read([`${single}BT /F1 10 Tf 40 600 Td [(Zimbrina ) -9000 (7,35 ) ${jump} (9,10)] TJ ET\n`])); // Hardly wider than a space, or narrower.
 });
 
 test("a smaller text in the next cell is never an exponent", async () => {
@@ -337,6 +352,11 @@ test("a value stays nearest to the heading that is nearest on the page", async (
   // Times and plain numbers as headings, over a sentence that is longer than the table.
   await nearest("60'", "30'", [["Un text explicatiu sota la taula que ocupa tota la linia i acaba entre la capçalera i el seu valor, com aquest", 33]], [["Prova", 40], ["30'", 465], ["60'", 549]], [["Glucosa", 40], ["105,25", 531]]);
   for (const [a, b] of [["08:00", "14:00"], ["2025-06-03", "2025-01-21"], ["1", "2"], ["3 juny 25", "4 juny 25"]] as const) for (const first of ["Prova", "Examen"]) await nearest(a, b, [[first, 40], [a, 200], [b, 200 + wide(a) + 40]], narrow, [["Glucosa", 40], ["43,4", 200 + wide(a) + 6]]);
+  for (const [a, b] of [["30 min.", "60 min."], ["30 minuts", "60 minuts"], ["08:00 h", "14:00 h"], ["8.00 h", "14.00 h"], ["-15 min", "30 min"], ["0''", "30''"], ["12/09/2024 9:00:00", "01/09/2024 8:00:00"], ["3 de juny 2025", "4 de juny 2025"], ["3 d'abril de 2025", "4 d'abril de 2025"], ["50 g", "75 g"], ["< 10 anys", "10-18 anys"]] as const) for (const first of ["Prova", "Glucosa"]) await nearest(a, b, [[first, 40], [a, 200], [b, 200 + wide(a) + 40]], narrow, [["Zimbrosa", 40], ["43,4", 200 + wide(a) + 6]]);
+  await nearest("2020-04-19", "2023-02-06", [["Data naix.:", 40], ["01/02/1960", 110], ["Data:", 230], ["06/05/2020", 320]], [["Prova", 40], ["2023-02-06", 185], ["2020-04-19", 280]], narrow, [["Zimbrosa", 40], ["4,4", 256]]); // Dates of the patient right above.
+  await nearest("%", "g/L", [["Fracció", 40], ["%", 200], ["g/L", 250]], narrow, [["Zimbrosa", 40], ["43,4", 215]]);
+  // Headings on two levels: also the nearest of the upper ones.
+  await nearest("Proteus", "Escherichia", [["Escherichia", 200], ["Proteus", 330]], [["Valor", 190], ["Unitats", 240], ["Valor", 300], ["Unitats", 400]], [["Nyx", 40], ["65,6", 301]]);
   await nearest("Codi", "Prova", [["Codi", 75], ["Prova", 165], ["Resultat", 266]], [["Nota:", 44], ["amb", 84], ["resultat", 120], ["mostra", 192], ["12", 293]], narrow, [["Zimbrina", 40], ["Negatiu", 105]]); // After a sentence.
 });
 

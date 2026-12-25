@@ -236,14 +236,14 @@ function through({ x, y, toX, toY, box }: Mark, p: Piece): number {
 }
 
 /** Every word is one that heads a column, never a result. */
-const isHead = (text: string) => text.trim().split(/\s+/).every((w) => /^(prov(a|es)|pruebas?|determinaci|par[àá]metr|magnitud|an[àá]lisi|resulta[td]|uni(ta|da)[td]|valors?$|valores$|v\.$|ref\.$|refer[èe]nci|rang|interval|anterior|previ|actual|m[èé]tod|mostra$|muestra$|biol[òó]gi|normal(s|es)$|alerta$|av\.$|antibi[òó]tic|cmi$|s\/i\/r$|interpretaci|\(mg\/l\)$|\d{1,2}[/-]\d{1,2}[/-](\d{2,4})?$|(19|20)\d\d$|\d\d\/\d{4}$|de$|del$|i$|y$)/i.test(w));
+const isHead = (text: string) => text.trim().split(/\s+/).every((w) => /^(prov(a|es)|pruebas?|determinaci|par[àá]metr|magnitud|an[àá]lisi|fracci[óo]|descripci|concept[eo]|component|resulta[td]|uni(ta|da)[td]|valors?$|valores$|v\.$|ref\.$|refer[èe]nci|rang|interval|anterior|previ|actual|m[èé]tod|mostra$|muestra$|biol[òó]gi|normal(s|es)$|alerta$|av\.$|antibi[òó]tic|cmi$|s\/i\/r$|interpretaci|\(mg\/l\)$|\d{1,2}[/-]\d{1,2}[/-](\d{2,4})?$|(19|20)\d\d$|\d\d\/\d{4}$|de$|del$|i$|y$)/i.test(w));
 
 /** Words with an ordinary space between them, as one run. */
 interface Run { text: string; x: number; end: number }
 /** Most of its texts head a column. */
 const isHeading = ({ runs }: Row) => runs.filter((r) => isHead(r.text)).length > 0.5 * runs.length;
 /** "08:00", "30 min", "0'", "2025-06-03", "3 juny 25": when a sample was taken. */
-const WHEN = /^\+?\d{1,3} ?(['′´:]\d*|min|h|hores|horas|hora)$|^\d{1,4}[-./ ](\d\d?|\p{L}{3,}\.?)[-./ ]\d{2,4}( \d\d?:\d\d)?$/u;
+const WHEN = /^[+\-\u2212]?\d{1,3}([.,]\d\d?)? ?(['′´:]\d*'?( ?h\.?)?|min\.?|minuts?|minutos?|h\.?|hores|horas|hora)$|^\d{1,4}[-./ ](de |d')?(\d\d?|\p{L}{3,}\.?)[-./ ](de(l)? )?\d{2,4}( \d\d?:\d\d(:\d\d)?)?$/u;
 /** Not a number: it could be a heading that is not known here. */
 const isWord = ({ text }: Run) => isHead(text) || WHEN.test(text) || !/^[<>≤≥+\-\u2212]|^\d[\d.,]*([^\d.,\p{L}]|$)/u.test(text);
 const isPlain = ({ runs }: Row) => runs.length > 1 && runs.every(isWord);
@@ -267,17 +267,22 @@ function whole(words: Piece[]): { pieces: Piece[]; habit: Habit } {
   }
   let unit: "block" | "op" | undefined;
   const same = ({ w, last }: (typeof steps)[number]) => !!unit && last?.[unit] === w[unit];
-  /** Exactly one space, right after the word before and right before this one. */
-  const written = (step: (typeof steps)[number]) => { const { w, last, blanks: [blank, more] } = step; return !!last && !!blank && !more && (same(step) || (Math.abs(blank.x - last.end) < 0.1 * w.h && Math.abs(w.x - blank.end) < 0.1 * w.h)); };
+  /** Exactly one space, right after the word before and right before this one. In one text the space can be wider: it is spread over the line. */
+  const written = (step: (typeof steps)[number]) => {
+    const { w, last, blanks: [blank, more] } = step;
+    return !!last && !!blank && !more && Math.abs(blank.x - last.end) < 0.1 * w.h && w.x - blank.end > -0.1 * w.h && (w.x - blank.end < 0.1 * w.h || (same(step) && w.x - last.end < WIDE * w.h));
+  };
   const spaces = steps.some(written);
   // A block of instructions, or else a single one, holds one text if none in the whole file goes on after a jump. Letters can be set apart.
-  unit = (["block", "op"] as const).find((unit) => steps.every(({ w, last, blanks }, i) => steps[i - 1]?.w[unit] !== w[unit] || (last && w.x - last.end > -0.25 * w.h && (blanks.length || w.x - last.end < (spaces && w.s.length + last.s.length > 2 ? 0.12 : 0.4) * w.h))));
+  unit = (["block", "op"] as const).find((unit) => steps.every(({ w, last, blanks }, i) => steps[i - 1]?.w[unit] !== w[unit] || (last && w.x - last.end > -0.25 * w.h && (blanks.length ? w.x - blanks.at(-1)!.end < WIDE * w.h : w.x - last.end < (spaces && w.s.length + last.s.length > 2 ? 0.12 : 0.4) * w.h))));
   const pieces: Piece[] = [];
+  /** A whole row in one block, with a space after each cell. Then only what follows without any jump is the same text for certain. */
+  const cells = steps.some(({ w, last, blanks }) => last?.block === w.block && blanks.length > 0 && w.x - blanks.at(-1)!.end >= WIDE * w.h);
   /** Some instructions write several words, so what two of them write is two texts. */
-  let apart = false;
+  let apart = cells;
   for (const step of steps) {
     const { w, last, blanks } = step, before = pieces.at(-1)!, space = written(step);
-    if (((space && (!unit || same(step))) || (same(step) && !blanks.length)) && Math.abs(w.y - last!.y) < 0.01 * w.h && Math.abs(w.h - last!.h) < 0.01 * w.h) {
+    if (((space && (unit ? same(step) : !cells || (last!.op === w.op && Math.abs(w.x - blanks[0]!.end) < 0.01 * w.h))) || (same(step) && !blanks.length)) && Math.abs(w.y - last!.y) < 0.01 * w.h && Math.abs(w.h - last!.h) < 0.01 * w.h) {
       const set = !spaces && w.x - last!.end >= 0.12 * w.h;
       if (!spaces && !set && w.x - last!.end > 0.05 * w.h) unclear();
       if (space || set) apart = true;
@@ -421,6 +426,7 @@ function rowsOf(input: Piece[], drawings: Mark[], habit: Habit): Row[] {
       } else runs.push({ text: written(p), x: p.x, end: p.end });
       last = p;
     }
+    for (const r of runs) r.text = r.text.normalize("NFC");
     return { runs, y: line[0]!.y, h: Math.max(...line.map((p) => p.h)), apart: row > 0 && blocks.get(line) !== blocks.get(lines[row - 1]!) };
   });
 
@@ -447,9 +453,10 @@ function onGrid(pages: Row[][]): Pick<PdfPage, "lines" | "width">[] {
     // Beside the rows of another table only some are headings.
     const known = mine.filter((c) => c.length > 3 && isHead(c.run.text));
     // After a word, numbers can be headings too: "1", "2", "120".
-    const counted = mine.length > 1 && isWord(mine[0]!.run) && mine.every((c) => isWord(c.run) || /^\d{1,3}$/.test(c.run.text));
-    const words = mine.filter((c) => counted || isWord(c.run));
-    const titles = isHeading(row) ? mine : known.length > 1 ? words : [];
+    const counted = mine.length > 1 && isWord(mine[0]!.run) && mine.every((c) => isWord(c.run) || /^([<>≤≥] ?)?\d{1,3}(-\d{1,3})?( \p{L}+\.?)?$/u.test(c.run.text));
+    const words = mine.filter((c) => counted || (known.length && known[0] === mine[0]) || isWord(c.run));
+    const titles = isHeading(row) ? mine : known.length > 1 || (mine.length > 2 && known.length && known[0] === mine[0]) ? words : [];
+    const over = titles.length && !last.length ? block : [];
     // The lines right above headings can be theirs too: "Valors", "de", "referència".
     block = titles.length || isPlain(row) ? [...block, ...(titles.length ? titles : mine)] : [];
     if (titles.length) {
@@ -457,7 +464,7 @@ function onGrid(pages: Row[][]): Pick<PdfPage, "lines" | "width">[] {
       place = [...place, ...(titles === mine ? mine : known)];
       const [from, to] = [Math.min(...place.map((c) => c.run.x)), Math.max(...place.map((c) => c.run.end))];
       // They take over from others at the same place. A sentence with two known words must not, so when only some are known both count.
-      heads = [...(titles !== mine ? heads : []), ...heads.map((h) => { const rest = h.filter((c) => c.run.end < from || c.run.x > to); return rest.length && rest.length < h.length ? [...rest, ...last] : rest; }), last, block];
+      heads = [...(titles !== mine ? heads : []), ...heads.map((h) => { const rest = h.filter((c) => c.run.end < from || c.run.x > to); return rest.length && rest.length < h.length ? [...rest, ...last] : rest; }), last, titles, block, over];
     } else {
       last = place = [];
       if (known.length) heads = [...heads, [...(heads.at(-1) ?? []), ...words]];
@@ -466,6 +473,7 @@ function onGrid(pages: Row[][]): Pick<PdfPage, "lines" | "width">[] {
     heads = heads.filter((h) => h.length);
     if (heads.length > 40) heads.splice(20, 1); // A long report must not take minutes. Headings are among the first, or near.
     for (const c of mine) if (!titles.includes(c) || !isHead(c.run.text)) c.heads = heads; // Two tables can begin at different heights.
+    if (mine.some((c) => c.run.text.endsWith(":"))) last = place = block = []; // "Data: 06/05/2031" is about the patient, no upper line of the headings below.
   }
   const all = [...cells.values()].flat().sort((a, b) => a.run.x - b.run.x);
   const long = 0.3 * (Math.max(...all.map((a) => a.run.end)) - all[0]!.run.x);

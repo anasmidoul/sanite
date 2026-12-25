@@ -104,7 +104,7 @@ test("the comparison finds every kind of damage", async () => {
     for (const [name, change] of Object.entries(spoil)) for (const [at, line] of (pages[0]?.lines ?? []).entries()) {
       const cells = [...line.matchAll(/\S+(?: \S+)*/g)];
       if (cells.length < 4 || !pages[0]!.lines[at + 1]) continue;
-      const heading = report.parts.some((p) => p.kind === "head" && p.text === cells[0]![0]);
+      const heading = report.parts.some((p) => p.kind !== "cell" && p.text === cells[0]![0]);
       const lines = [...pages[0]!.lines];
       change(lines, at, cells);
       // Some changes change nothing here: a line without the sign, a value that stands no further left than others of its column.

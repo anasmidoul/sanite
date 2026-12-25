@@ -233,6 +233,10 @@ export function byHand(seed: number): Drawn {
     if (r.is(0.4)) { ink.pop(); ink.push({ x: 40, y, s: "Nom:", h: size, bold: false, page }, { x: 40 + width("Nom: "), y, s: name, h: size, bold: r.is(0.5), page }); } // Written on its own, and often bold.
     put(`Data: ${r.int(1, 28)}/03/2031`, 300, y, "text", 1, -1); y += lead; row++;
     put(`Petició: ${r.int(1e6, 9e6)}`, 40, y, "text", 0, -1); y += 2 * lead; row++;
+    if (seed % 3 === 0) { // Dates right above the table look like headings.
+      for (const [i, cell] of ["Data naix.:", "01/02/1960", "Data:", "06/05/2031"].entries()) put(cell, 40 + 11 * i * size, y, "text", i, -1);
+      y += 1.5 * lead; row++;
+    }
   }
   const start = y;
   let x0 = 40;
@@ -302,6 +306,7 @@ export function byHand(seed: number): Drawn {
   const code = (c: string) => (font === "mapped" ? PLACES.get(c)!.toString(16).padStart(4, "0") : (NAMED[c]?.[0] ?? c.charCodeAt(0)).toString(16).padStart(2, "0"));
   const hex = (s: string) => `<${[...s].map(code).join("")}>`;
   const scaled = r.is(0.3);
+  const tail = tag("tail", how === "line" && r.is(0.5)) ? " " : "", moves = how === "line" && r.is(0.5); // A space after each cell. An instruction for each cell, or one for all.
   const show = (s: string, x: number, up: number, size: number, bold: boolean, body?: string) => `BT /${bold ? "B" : "Z"} ${scaled ? 1 : size} Tf ${spaced ? `${scaled ? spaced / size : spaced} Tc ` : ""}${scaled ? `${size} 0 0 ${size}` : "1 0 0 1"} ${x.toFixed(3)} ${up.toFixed(3)} Tm ${body ?? `${hex(s)} Tj`} ET\n`;
   const text = (i: Ink) => {
     let x = i.x, out = "";
@@ -331,7 +336,11 @@ export function byHand(seed: number): Drawn {
       mine = mine.filter((i) => !plain.includes(i));
       for (const line of Map.groupBy(plain, (i) => `${i.y} ${i.h} ${i.bold}`).values()) {
         line.sort((a, b) => a.x - b.x);
-        out += show("", line[0]!.x, h - line[0]!.y, line[0]!.h, line[0]!.bold, `[${line.map((i, k) => (k ? `${((-(i.x - line[k - 1]!.x - width(line[k - 1]!.s, i.h, i.bold)) / i.h) * 1000).toFixed(1).replace(/^-?0\.0$/, "0.1")} ` : "") + hex(i.s)).join("")}] TJ`);
+        /** Not before a cell exactly one space away: that would be the same as one text, also on the page. */
+        const after = (i: Ink, k: number) => i.s + (line[k + 1] && Math.abs(line[k + 1]!.x - i.x - width(`${i.s} `, i.h, i.bold)) < 0.01 * i.h ? "" : tail);
+        out += show("", line[0]!.x, h - line[0]!.y, line[0]!.h, line[0]!.bold, moves
+          ? line.map((i, k) => (k ? `${((i.x - line[k - 1]!.x) / (scaled ? i.h : 1)).toFixed(4)} 0 Td ` : "") + `${hex(after(i, k))} Tj`).join(" ")
+          : `[${line.map((i, k) => (k ? `${((-(i.x - line[k - 1]!.x - width(after(line[k - 1]!, k - 1), i.h, i.bold)) / i.h) * 1000).toFixed(1).replace(/^-?0\.0$/, "0.1")} ` : "") + hex(after(i, k))).join("")}] TJ`);
       }
     }
     out += mine.map((i) => text(i) + (doubled ? text({ ...i, x: i.x + 0.03 * i.h }) : "")).join("");
