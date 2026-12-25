@@ -184,6 +184,9 @@ describe("notifications", { concurrency: 3 }, () => {
   }));
 
   test("the tool has no way to send keys or invented mouse events", () => {
-    for (const file of ["agent", "lms", "chrome", "daemon"]) assert.doesNotMatch(readFileSync(new URL(`../src/${file}.ts`, import.meta.url), "utf8"), /Input\.|dispatchEvent|KeyboardEvent/, file);
+    const source = (file: string) => readFileSync(new URL(`../src/${file}.ts`, import.meta.url), "utf8");
+    for (const file of ["agent", "lms", "chrome", "daemon"]) assert.doesNotMatch(source(file), /Input\.|dispatchEvent|KeyboardEvent/, file);
+    // The one exception: after choosing an hour in a drop-down of the older booking site, that page is told so, as Chrome does.
+    assert.deepEqual(source("older").match(/Input\.|dispatchEvent.*?;|KeyboardEvent/g), ['dispatchEvent(new Event("change", { bubbles: true }));']);
   });
 });

@@ -71,7 +71,7 @@ export function human(result: ReadResult): string {
   out.push("");
   const what = KINDS[screen][1];
   if (!allPagesRead) out.push(`WARNING: ${partial(screen)}`, "");
-  out.push(items.length ? `${items.length} ${items.length === 1 ? what.slice(0, -1) : what}` : `La Meva Salut shows no ${what}${period ? ` between ${period.from} and ${period.to}` : ""}.`, "");
+  out.push(items.length ? `${items.length} ${items.length === 1 ? what.slice(0, -1) : what}` : `La Meva Salut shows no ${what}${period ? ` between ${period.from} and ${period.to}` : ""}.${screen === "past-appointments" ? " This does NOT mean that you have had none." : ""}`, "");
   for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : "number" in item ? report(item) : "endDate" in item ? finished(item, i + 1) : "lines" in item ? pastVisit(item, i + 1) : "unread" in item ? notification(item, i + 1) : appointment(item, i + 1)), "");
   for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
   for (const limit of [...(items.length ? [] : ifEmpty(screen)), ...LIMITS[screen]]) out.push(`Note: ${limit}`);
@@ -116,6 +116,7 @@ const REASON_KINDS: Record<NonNullable<Reason["kind"]>, string> = {
 };
 const BY_HAND = "The tool pressed nothing. The Chrome window shows the list: go on there yourself.";
 const SAID_OR_FAILED = "La Meva Salut shows the same when something fails on its side, so this is not certain.";
+const BY_LMS = "press «Accedir» («Acceder») on La Meva Salut's page in the Chrome window";
 /** One sentence for each answer, so that none can be taken for another. */
 const OUTCOMES: Record<Outcome, string> = {
   reasons: "Reasons for a primary care visit that La Meva Salut lists",
@@ -125,12 +126,20 @@ const OUTCOMES: Record<Outcome, string> = {
   callback_or_request_only: "There are no slots to choose for this reason. La Meva Salut only takes a written request, and your centre then contacts you. The tool writes and sends nothing: go on in the Chrome window yourself.",
   document_request: "This reason is a request for a document, not an appointment. The tool sends nothing: go on in the Chrome window yourself.",
   too_many_pending: "La Meva Salut takes no new request now, because you already have too many appointments or requests waiting. Its page code sets the limit at 7.",
-  not_available_here: "La Meva Salut is showing its old booking page now, which opens another application that this tool cannot read. This does NOT mean there are no slots. Look in the Chrome window, or call your centre.",
+  not_available_here: "This account's centre still uses La Meva Salut's older booking site, and there only the patient can book with this tool, not an AI: salud slots in the terminal. This does NOT mean there are no slots.",
+  has_visit: `The booking site shows no hours for this, because you already have a visit of this kind. It takes only one at a time with each professional. To change that visit, call your centre, or ${BY_LMS}.`,
   asks_questions_first: `La Meva Salut asks you questions before it proposes anything for this reason, and the tool never answers for you. ${BY_HAND}`,
   other_list: `This reason opens another list of reasons, which this tool does not open. ${BY_HAND}`,
   ready: "Nothing is booked yet.",
   unknown_reason: `The tool does not know what this reason opens. ${BY_HAND}`,
 };
+/** The same where the older booking site needs other words. */
+const OLDER_OUTCOMES: Partial<Record<Outcome, string>> = {
+  reasons: "Visits with a day and an hour on the booking site of your centre",
+  slots: "Free days and hours on the booking site of your centre. Nothing is reserved or booked.",
+  none_online: `The calendar of the booking site shows no day from Monday to Friday that can be chosen in the next months. This is not certain. Call your centre, or ${BY_LMS} to look yourself.`,
+};
+const meaningOf = ({ outcome, older }: Pick<Booking, "outcome" | "older">) => (older && OLDER_OUTCOMES[outcome]) || OUTCOMES[outcome];
 export const EMERGENCY = "This is not for emergencies. If you need help now, call 112, or 061 Salut Respon.";
 const REASON_NOTES = [
   "These are the reasons that La Meva Salut's page lists, not what your centre offers. Only asking for one reason shows whether it has a free slot.",
@@ -140,6 +149,11 @@ const SLOT_NOTES = [
   "A slot shown here is not reserved. It can be gone a minute later.",
   "Some hours may be later than professionals recommend for this reason. La Meva Salut marks them only after you choose one, so the tool cannot tell which.",
 ];
+const OLDER_SLOT_NOTES = ["A slot shown here is not reserved. It can be gone a minute later.", "To see the free days of another month, type any day of that month."];
+const OLDER_NOTES = [
+  "Your centre still uses La Meva Salut's older booking site. The tool opens it in a second tab, and closes that tab when it has finished there. The Chrome window can come to the front by itself then: come back to this one to go on.",
+  "That site has more, such as vaccines, phone calls, sick leave and the medication plan. The tool leaves them out: they send a request at once, or ask you something first. For those, use the Chrome window.",
+];
 const DAY = {
   hours: "",
   none: `La Meva Salut shows no hours for this day. ${SAID_OR_FAILED}`,
@@ -147,31 +161,47 @@ const DAY = {
   outside: "The tool did not look at this day. It looks from the first day that La Meva Salut proposes up to four weeks after that week. For other days, use the Chrome window.",
 };
 
-const bookingLimits = ({ outcome, left }: Pick<Booking, "outcome" | "left">) => {
+const OLDER_DAY: Partial<typeof DAY> = {
+  none: "The booking site marks this day as free, but showed no hours for it. Somebody may just have taken the last one, or the site is slow. Try again, or try another day.",
+  closed: "The booking site does not let this day be chosen. This does NOT mean that it is full.",
+  outside: `The tool did not get to this day. It goes at most two months past the month of the first free day, and the site's calendar can end before that. For other days, ${BY_LMS}.`,
+};
+const dayText = (shown: keyof typeof DAY, older: Booking["older"]) => (older && OLDER_DAY[shown]) || DAY[shown];
+const weekday = (day: string) => new Date(day).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
+
+const bookingLimits = ({ outcome, left, older }: Pick<Booking, "outcome" | "left" | "older">) => {
   const goesOn = ["callback_or_request_only", "document_request", "asks_questions_first", "other_list", "unknown_reason"].includes(outcome);
-  return [EMERGENCY, ...(outcome === "reasons" ? REASON_NOTES : []), ...(outcome === "slots" ? SLOT_NOTES : []), ...(left || goesOn || outcome === "ready" ? [] : ["The tool could not leave the booking page by itself. It sent nothing. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
+  return [EMERGENCY, ...(outcome === "reasons" ? (older ? OLDER_NOTES : REASON_NOTES) : []), ...(outcome === "slots" ? (older ? OLDER_SLOT_NOTES : SLOT_NOTES) : []), ...(left || goesOn || outcome === "ready" ? [] : ["The tool could not leave the booking page by itself. It sent nothing. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
+};
+
+/** In place of the visits on the older booking site, if an earlier booking was there. */
+export const SITE = {
+  empty: "The tool found no visit there. That is not certain: look at that list, which is now open in the Chrome window.",
+  unread: `The tool could not read the list there now. That is where you started the booking, so the visit can be booked even if you do not see it above. To look yourself, ${BY_LMS}, if that button is still there, and then «Veure les teves cites» («Ver tus citas»).`,
 };
 
 /** What became of the tool's press when the agenda does not show the visit. */
 export const PAGES = {
   confirmed: "La Meva Salut opened its page for a confirmed visit, so do not send it again. Only the agenda is still missing it.",
   refused: "La Meva Salut opened its error page after the booking was sent.",
-  other: "The tool did NOT press the last button: the prepared slot is no longer on screen as it was, or something else is there with it. Look at the Chrome window. If nobody pressed that button, nothing was sent.",
+  waits: "NOT BOOKED YET. The box in the Chrome window for why you want the visit is still empty, or the site does not let its last button be pressed yet. The tool pressed nothing.",
+  asks: "The last button was pressed, but the booking site still shows that page, or a question or a message. Look at the Chrome window. If it asks you something, only you can answer it.",
+  other: "The tool did NOT press the last button, because that page had changed. So the visit is booked only if somebody pressed that button in the Chrome window. Look there.",
 };
 
 /** Everything about free slots but the person. */
-export const bookingData = ({ readAt, outcome, reasons, reason, proposal, day, lmsNotices, left }: Omit<Booking, "person">) =>
+export const bookingData = ({ readAt, outcome, reasons, reason, proposal, day, lmsNotices, left, older }: Omit<Booking, "person">) =>
   deepClean({
-    schemaVersion: 1, source: "La Meva Salut", kind: outcome === "reasons" ? "bookingReasons" : "freeSlots", readAt, outcome, meaning: OUTCOMES[outcome], lmsNotices, limits: bookingLimits({ outcome, left }),
-    ...(outcome === "reasons" ? { items: reasons } : { reason, proposal, day: day && { ...day, ...(DAY[day.shown] ? { meaning: DAY[day.shown] } : {}) } }),
+    schemaVersion: 1, source: "La Meva Salut", kind: outcome === "reasons" ? "bookingReasons" : "freeSlots", readAt, outcome, meaning: meaningOf({ outcome, older }), lmsNotices, limits: bookingLimits({ outcome, left, older }),
+    ...(outcome === "reasons" ? { items: reasons } : { reason, proposal, day: day && { ...day, ...(DAY[day.shown] ? { meaning: dayText(day.shown, older) } : {}) }, ...(older ? { freeDays: older.days } : {}) }),
   }) as { items?: Reason[] };
 
 export function booking(result: Booking, asJson: boolean): string {
-  const { readAt, person, outcome, reasons, reason, proposal, day, lmsNotices } = result;
+  const { readAt, person, outcome, reasons, reason, proposal, day, lmsNotices, older } = result;
   if (asJson) return JSON.stringify({ ...bookingData(result), ...(deepClean({ person: person.name, representedBy: person.representedBy }) as object) }, null, 2);
   const out = [heading(person, readAt), ""];
   if (reason) out.push(`Reason ${reason.number}: ${line(reason.title)}`, "");
-  out.push(OUTCOMES[outcome], "");
+  if (outcome !== "ready") out.push(meaningOf(result), ""); // Then "book" says it, right before its question.
   let section = "";
   for (const r of reasons) {
     if (r.section !== section) out.push(line(section = r.section));
@@ -179,14 +209,18 @@ export function booking(result: Booking, asJson: boolean): string {
     out.push(`   ${String(r.number).padStart(2)}. ${line(r.title)}${why && `  [only in the window: ${why}]`}`);
   }
   if (reasons.length) out.push("");
-  if (proposal) {
+  // The older site's first free day is the one whose hours follow.
+  if (proposal && !(older && outcome === "slots")) {
+    const known = (name: string, key: "modality" | "professional" | "service" | "place") => (proposal[key] || (proposal.notFound.includes(key)) ? [field(name, proposal[key])] : []);
     out.push(
-      outcome === "ready" ? "Ready in the Chrome window" : "First free slot", field("Date", `${proposal.date} (${line(proposal.dateText)})`), field("Time", proposal.time), field("How", proposal.modality), field("Professional", proposal.professional),
-      field("Service", proposal.service), field("Centre", proposal.centre), ...(proposal.place || proposal.notFound.includes("place") ? [field("Place", proposal.place)] : []), "",
+      outcome === "ready" ? "Ready in the Chrome window" : "First free slot", field("Date", `${proposal.date} (${line(proposal.dateText) || weekday(proposal.date)})`), field("Time", proposal.time), ...known("How", "modality"), ...(older ? [field("Professional", "this site gives the name only after booking")] : known("Professional", "professional")),
+      ...known("Service", "service"), field("Centre", proposal.centre), ...known("Place", "place"), "",
     );
   }
-  if (day) out.push(`${day.hours.length ? "Free hours" : "Hours"} on ${day.date}`, `   ${day.hours.length ? day.hours.map(line).join("  ") : DAY[day.shown]}`, "");
-  for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
+  if (day) out.push(`${day.hours.length ? "Free hours" : "Hours"} on ${day.date}${older ? ` (${weekday(day.date)})` : ""}`, `   ${day.hours.length ? day.hours.map(line).join("  ") : dayText(day.shown, older)}`, "");
+  const others = older?.days.filter((d) => d !== day?.date) ?? [];
+  if (others.length) out.push(`Other free days in ${new Date(others[0]!).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}`, ...(others.map((d) => `${weekday(d).slice(0, 3)} ${d}`).join("  ").match(/.{1,70}(?=  |$)/g) ?? []).map((l) => `   ${l.trim()}`), "");
+  for (const notice of lmsNotices) out.push(`${older ? "The booking site" : "La Meva Salut"} says: ${block(notice, 4)}`);
   for (const limit of bookingLimits(result).slice(1)) out.push(`Note: ${limit}`);
   return out.join("\n");
 }

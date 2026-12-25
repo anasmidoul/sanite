@@ -56,12 +56,12 @@ describe("finished prescriptions and past appointments", { concurrency: 3 }, () 
       assert.equal(meds.code, 0, meds.err);
       assert.match(meds.out, /\nLa Meva Salut shows no finished prescriptions\.\n[^]*last 3 years/);
       const visits = await go({ lang, past: 0 }, ...PAST);
-      assert.match(visits.out, /\nLa Meva Salut shows no past appointments\.\n[^]*may be missing without any warning/);
+      assert.match(visits.out, /\nLa Meva Salut shows no past appointments\. This does NOT mean that you have had none\.\n[^]*may be missing without any warning/);
       // Without past visits, the agenda has no section for them. An older account has none of LMS's newer things either.
       for (const appointments of [0, 2]) {
         const older = await go({ lang, older: true, appointments }, ...PAST);
         assert.equal(older.code, 0, older.err);
-        assert.match(older.out, new RegExp(`^Person: ${SECRET.person}\\n[^]*\\nLa Meva Salut shows no past appointments\\.\\n[^]*Note: La Meva Salut shows the same when they did not load, or when all of them were by video\\.\\n`));
+        assert.match(older.out, new RegExp(`^Person: ${SECRET.person}\\n[^]*\\nLa Meva Salut shows no past appointments\\. This does NOT mean that you have had none\\.\\n[^]*Note: La Meva Salut shows the same when they did not load, or when all of them were by video\\.\\n`));
         assert.deepEqual(w.portal.clicks, []);
       }
     }

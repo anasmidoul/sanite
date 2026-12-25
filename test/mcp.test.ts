@@ -304,7 +304,7 @@ describe("AI access", { concurrency: 3 }, () => {
       const booked = read(await call("check_booking"));
       assert.equal(booked.outcome, "booked");
       assert.match(booked.visit[0], /11:10/);
-      assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /already has a visit/);
+      assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /already have a visit/);
     });
     assert.deepEqual(w.portal.clicks.filter((c) => /^(BOOK|CANCEL|MARK|Accep|Contin)/.test(c)), []);
   }));

@@ -33,7 +33,7 @@ async function handedOver(w: World): Promise<Login> {
 }
 const unknown = (r: { code: number | null; out: string; err: string }) => {
   assert.equal(r.code, 34, r.err);
-  assert.match(r.err, /UNKNOWN: the tool cannot tell whether the visit is booked\. This does NOT mean that it is not\.[^]*older copy[^]*Do not send it again before you know[^]*call your centre/);
+  assert.match(r.err, /UNKNOWN: the tool cannot tell whether the visit is booked\. This does NOT mean that it is not\. Do not book it again before you know[^]*out of date for about five minutes[^]*call your centre/);
   assert.doesNotMatch(r.out + r.err, /BOOKED:|was not booked\.$|not been booked/);
 };
 
@@ -42,7 +42,7 @@ describe("booking", { concurrency: 3 }, () => {
     test(`the whole way in ${lang}: the slot is prepared, only the person sends it, and the agenda is the proof`, () => world(async (w) => {
       const b = await handedOver(w);
       const es = lang === "es";
-      assert.match(b.text, new RegExp(`Person: ${SECRET.person}\\n[^]*Reason 2: ${es ? "Fiebre" : "Febre"}\\n[^]*Ready in the Chrome window\\n {3}Date +2033-01-05 \\(Dimecres 5 de gener, 2033\\)\\n {3}Time +11:10\\n {3}How +presencial\\n {3}Professional +${SECRET.professional} - ${es ? "Médico/a" : "Metge/essa"}\\n {3}Service +Medicina de fam[ií]lia\\n {3}Centre +${SECRET.centre}\\n {3}Place +${SECRET.address}\\n[^]*NOTHING IS BOOKED YET\\.\\n- If you type yes, the tool presses «Enviar sol·licitud»[^]*books exactly this visit[^]*\\n- If you type no, nothing is booked[^]*press that button yourself`));
+      assert.match(b.text, new RegExp(`Person: ${SECRET.person}\\n[^]*Reason 2: ${es ? "Fiebre" : "Febre"}\\n[^]*Ready in the Chrome window\\n {3}Date +2033-01-05 \\(Dimecres 5 de gener, 2033\\)\\n {3}Time +11:10\\n {3}How +presencial\\n {3}Professional +${SECRET.professional} - ${es ? "Médico/a" : "Metge/essa"}\\n {3}Service +Medicina de fam[ií]lia\\n {3}Centre +${SECRET.centre}\\n {3}Place +${SECRET.address}\\n[^]*NOTHING IS BOOKED YET\\.\\n- If you type yes, the tool presses «Enviar sol·licitud»[^]*books exactly this visit[^]*\\n- If you type no, or press Ctrl-C, nothing is booked[^]*press that button yourself`));
       assert.doesNotMatch(b.text, /BOOKED:/);
       const way = es ? ["Fiebre", "Cambiar la fecha y la hora", "Semana siguiente"] : ["Febre", "Canviar la data i l'hora", "Setmana següent"];
       assert.deepEqual(w.portal.clicks, ["request", `reason ${way[0]}`, way[1], way[2], "11:10", "Seleccionar"]);
@@ -79,7 +79,7 @@ describe("booking", { concurrency: 3 }, () => {
     w.portal.clicks.length = 0;
     const later = book(w, "2", "2032-12-31", "08:45");
     await later.sees("type the word settled");
-    assert.match(later.text, /not known whether an earlier booking went through[^]*Upcoming appointments of [^]*Dimecres 5 de gener, 2033 · 11:10h[^]*prepared on [^]*five minutes/);
+    assert.match(later.text, /not known whether an earlier booking went through[^]*Upcoming appointments of [^]*Dimecres 5 de gener, 2033 · 11:10h[^]*You started a booking on [^]*five minutes/);
     await later.type("yes");
     const stopped = await later.done;
     assert.equal(stopped.code, 32);
@@ -153,6 +153,11 @@ describe("booking", { concurrency: 3 }, () => {
         unknown(r);
         assert.match(r.err, why);
         assert.ok(existsSync(mark(w)));
+        if (!("error" in change)) return;
+        // Nothing here may read like the answer about that booking.
+        const next = await w.run("book");
+        failed(next, 10);
+        assert.doesNotMatch(next.err, /booked nothing/);
       });
   });
 
@@ -343,7 +348,7 @@ describe("booking", { concurrency: 3 }, () => {
   const slow = /booking_open|visit_exists/;
   const ends: [Partial<Scenario>, number, RegExp, RegExp][] = [
     [{ lost: true }, 1, /opened its page for a confirmed visit, so do not send it again/, open], [{ bookingTrick: "send refused" }, 1, /opened its error page/, open], [{ bookingTrick: "send dead" }, 1, /may still be sending/, stays],
-    [{ bookingTrick: "send asks" }, 1, /needs you/, stays], [{ bookingTrick: "send error" }, 1, /UNKNOWN/, open], [{ bookingTrick: "send off" }, 0, /did NOT press the last button[^]*If nobody pressed/, open],
+    [{ bookingTrick: "send asks" }, 1, /needs you/, stays], [{ bookingTrick: "send error" }, 1, /UNKNOWN/, open], [{ bookingTrick: "send off" }, 0, /did NOT press the last button[^]*only if somebody pressed that button/, open],
     [{ bookingTrick: "silent sending", sendDelay: 9_000 }, 1, /may still be sending/, slow], [{ bookingTrick: "slot stays", sendDelay: 9_000 }, 1, /may still be sending/, slow],
   ];
   for (const part of [0, 1, 2]) test(`whatever LMS does after the press, it is never pressed twice and never said to be not booked (${part + 1} of 3)`, () => sending(async (w) => {
@@ -468,7 +473,7 @@ describe("booking", { concurrency: 3 }, () => {
       await b.type(answer);
       const r = await b.done;
       assert.equal(r.code, 15, r.err);
-      assert.match(r.out, /\nNOT BOOKED\. Nobody pressed the last button on that page, and the tool has left it\.\n$/);
+      assert.match(r.out, /\nNOT BOOKED\. The last button was not pressed, and the tool has left that page\. To choose another visit: [^\n]* slots\n$/);
       assert.doesNotMatch(r.err, /UNKNOWN/);
       assert.ok(!existsSync(mark(w)));
       assert.match((await w.run("inspect", "page")).out, /"Agenda"/);

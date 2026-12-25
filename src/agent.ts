@@ -11,7 +11,7 @@ export type Query =
   | { op: "detail"; screen: ItemScreen }
   | { op: "expand" }
   | { op: "follow"; to: LinkedPage }
-  | { op: "booking" | "change" | "leave" }
+  | { op: "booking" | "access" | "change" | "leave" }
   | { op: "send" | "drop"; shown: string }
   | { op: "reason"; index: number; signature: string }
   | { op: "week"; after: string }
@@ -57,6 +57,7 @@ export interface BookingState {
   /** LMS's messages by their name in labels.ts. "notices": the same in full, but for the one that holds the patient's phone number. */
   said: string[]; notices: string[];
   reasons: { section: string; title: string }[];
+  /** LMS's older page of requests, with its button for the older booking site. */ opens: boolean;
   kind: "slot" | "request" | "document" | null; rows: Partial<Record<keyof Labels["booking"]["rows"] | "centre" | "modality", string>>;
   /** The Monday shown, the days that are not hidden, and the hours of the one chosen day. */
   week: string | null; days: { day: string; open: boolean; chosen: boolean }[]; hours: { time: string; chosen: boolean }[];
@@ -306,10 +307,17 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return question && all(asked, "button").find((b) => labelled(b, question.answer));
   }
 
+  /** On LMS's older page of requests: opens the older booking site in a new tab. */
+  function accessButton() {
+    const places = bookingAt("list") ? all(main, "li").filter((li) => all(li, "h2").some((h) => is(text(h), L.booking.oldSite))) : [];
+    const buttons = places.flatMap((li) => all(li, "button").filter((b) => labelled(b, L.booking.access)));
+    return buttons.length === 1 ? buttons[0] : undefined;
+  }
+
   /** The only things that may ever be pressed inside LMS's booking pages, or in a window over them. */
   function bookingControls(): (Element | undefined)[] {
     const loggingOut = dialogs.find((d) => leaves(d).some((el) => is(text(el), L.logoutQuestion)));
-    return [...reasons().found.map((f) => f.el), changeLink(), nextWeek(), ...cells().filter(openDay), ...hourButtons(), chooseButton(), wayOut(), ...all(loggingOut ?? null, "button").filter((b) => is(text(b), L.logoutAccept))];
+    return [...reasons().found.map((f) => f.el), accessButton(), changeLink(), nextWeek(), ...cells().filter(openDay), ...hourButtons(), chooseButton(), wayOut(), ...all(loggingOut ?? null, "button").filter((b) => is(text(b), L.logoutAccept))];
   }
 
   /** What labels.ts calls one of LMS's messages in its booking pages. */
@@ -375,7 +383,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       strange: where !== "list" && (named.includes(undefined) || fields.length > 0 || (kind === "slot" && leaves(main!).some((el) => is(text(el), B.mustWrite)))),
       odd: odd || hours.some((h) => !/^\d{2}:\d{2}$/.test(h.time)) || (where === "calendar" && week.length > 0 && (week.length !== 7 || chosen.length > 1)),
       said: named.filter((n) => n !== undefined), notices: [...new Set(messages.filter((_, i) => named[i] !== "phone" && named[i] !== "updated" && (named[i] || where === "list")))],
-      reasons: found.map((f) => f.reason), kind, rows,
+      reasons: found.map((f) => f.reason), opens: accessButton() !== undefined, kind, rows,
       week: week[0]?.dataset.ymd ?? null, days: week.filter(seen).map((c) => ({ day: c.dataset.ymd!, open: openDay(c), chosen: isChosen(c) })), hours,
     };
   }
@@ -463,6 +471,8 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       frame = !body ? 2 : el.contentDocument!.URL === "about:blank" ? 3 : hiddenFrames ? 4 : 1;
       kids = body && frame !== 4 ? [body] : [];
     }
+    // The older booking site has no such labels. There its public ids and classes say what a block is.
+    const label = el.getAttribute("aria-label") ?? [`#${el.id}`, ...[...el.classList].map((c) => `.${c}`)].find((n) => labels.includes(n)) ?? null;
     // A name or title can happen to equal a label. Inside a card, or a page in a frame, nothing is printed.
     const card = el.matches('button,a,[role="button"],[role="link"]') && (text(el).includes("\n") || (el.hasAttribute("aria-label") && !is(el.getAttribute("aria-label"), labels)));
     const inside = card || frame || (personalTitle && el.tagName === "H1" && !el.closest("button")) ? [] : labels;
@@ -471,7 +481,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     kids = kids.filter((k) => !/^(script|style|noscript|template|link|meta)$/i.test(k.tagName) && k.checkVisibility({ checkVisibilityCSS: true }) && !(!inside.length && k.getAttribute("aria-hidden") === "true"));
     // What follows a label is its value, also when it reads like another label.
     let value = false;
-    return [find(tags, el.tagName), find(roles, el.getAttribute("role")), find(labels, el.getAttribute("aria-label")), find(inside, own), frame, kids.map((k) => {
+    return [find(tags, el.tagName), find(roles, el.getAttribute("role")), find(labels, label), find(inside, own), frame, kids.map((k) => {
       const kid = shape(k, value ? [] : inside, tags, roles);
       value = !value && /^(H3|P)$/.test(k.tagName) && is(text(k), labels);
       return kid;
@@ -524,6 +534,8 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     }
     case "booking":
       return booking();
+    case "access":
+      return press(otherDialog() ? undefined : accessButton());
     case "reason": {
       const { found } = reasons();
       const reason = !otherDialog() && JSON.stringify(found.map((f) => f.reason)) === q.signature ? found[q.index]?.el : undefined;
@@ -587,6 +599,13 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       return { pressed: true };
     case "inspect":
       if (telling()) return { telling: true };
+      if (!/^\/v2\b/.test(location.pathname)) {
+        // The older booking site. The first step of a form gives away the reason, so of a form only the other steps are shown.
+        const steps = all(document, L.booking.olderSteps.join());
+        if (!steps.length && /^\s*(pas|paso) 1\b/im.test(document.body.innerText)) return { telling: true };
+        const [tag, role, , , , kids] = shape(document.body, q.labels, q.tags, q.roles);
+        return [tag, role, -1, -1, 0, steps.length ? steps.map((s) => shape(s, q.labels, q.tags, q.roles)) : kids];
+      }
       return shape((q.menuOnly && menu) || document.body, /^\/v2\/(e-consulta|cites-agenda\/solicitud)\b/.test(location.pathname) ? [...q.labels, ...q.careLabels] : q.labels, q.tags, q.roles);
   }
 }

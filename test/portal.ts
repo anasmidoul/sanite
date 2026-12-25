@@ -3,6 +3,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { at, pdf, picture, TABLE } from "./pdfs.ts";
+import { SITE, type Site, sitePage } from "./ppm.ts";
 import { screens } from "./screens.ts";
 
 export const SECRET = {
@@ -13,11 +14,11 @@ export const SECRET = {
   token: "TOKEN-9f8e7d6c5b4a", code: "LOGINCODE-1a2b3c4d", password: "PASSWORD-hunter22", api: "APIKEY-zzyyxx",
   notice: "Recordatori Grumblewick", noticeBody: "Truca al Doctor Plimsoll", reason: "Picor de zimbre crònica",
   report: "Analítica de zimbre congelat", laboratory: "Laboratori Fluxbane",
-  phone: "+00 123 987 456",
+  phone: "+00 123 987 456", cip: "ZIMB 0 000000 00 0",
   attribute: "ATTR-qqwweerr", heading: "Encapçalament inventat Kwyjibo",
 };
 
-export interface Scenario {
+export interface Scenario extends Site {
   loggedIn: boolean; lang: "ca" | "es"; ward: boolean; chooser: boolean;
   meds: number; asNeeded: number; appointments: number;
   /** What LMS adds to a list or an opened item that the tool does not know, or adds late. */
@@ -64,7 +65,7 @@ export interface Scenario {
   /** Finished prescriptions, past visits. */ finished: number; past: number;
   /** Whether the agenda offers online booking. */ booking: boolean;
   /** Where the invented user goes by hand once a page is open. */ byHand: string | null;
-  /** An account on LMS's older pages: a line in the profile menu instead of the bell, and an agenda with neither the button for booking nor past visits. */ older: boolean;
+  /** An account on LMS's older pages: a line in the profile menu instead of the bell, and an agenda with neither the button for booking nor past visits. Its booking is on another site: see ppm.ts. */ older: boolean;
   /** The bell is there; a title for visits, reports and the first notification; milliseconds until a link reacts; opening the profile menu is recorded. */
   bell: boolean; title: string | null; slowLink: number; watchMenu: boolean;
   /** Another person's record opens while the document is on its way. */
@@ -92,6 +93,7 @@ export interface Scenario {
 }
 
 export const NORMAL: Scenario = {
+  ...SITE,
   itemTrick: "", loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
   dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, unread: 1, variety: false, associated: false, noticeTrick: "", swapAtPage: false, laterAway: null, finished: 2, past: 2, booking: true, byHand: null, older: false, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
@@ -109,10 +111,10 @@ const FILES = {
 /** The rules LMS's own pages set for themselves (24 December 2026), as far as they matter here. */
 const RULES = "default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; style-src 'unsafe-inline' https:; frame-src 'self' blob: http://localhost:*; object-src blob:";
 
-export interface Portal { port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Logged-in tabs that have finished opening. */ ready: number; close(): Promise<void> }
+export interface Portal { port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Logged-in tabs that have finished opening. */ ready: number; /** When a page that LMS opened in a second tab was last open, and in front. */ alive: number; front: number; close(): Promise<void> }
 
 export async function startPortal(changes: Partial<Scenario> = {}): Promise<Portal> {
-  const portal = { scenario: { ...NORMAL, ...changes }, hits: [] as string[], clicks: [] as string[], ready: 0 } as Portal;
+  const portal = { scenario: { ...NORMAL, ...changes }, hits: [] as string[], clicks: [] as string[], ready: 0, alive: 0, front: 0 } as Portal;
   const server = createServer((request, response) => {
     const url = new URL(request.url!, "http://x");
     const send = (type: string, body: string, status = 200) => response.writeHead(status, { "content-type": `${type}; charset=utf-8`, "cache-control": "no-store", "content-security-policy": RULES }).end(body);
@@ -122,14 +124,36 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
       if (!portal.scenario.lost) portal.scenario.booked = [...portal.scenario.booked, [url.searchParams.get("day")!, url.searchParams.get("time")!]];
       return send("text/plain", "");
     }
+    if (url.pathname === "/site-book") {
+      const [day, time, title] = ["day", "time", "title"].map((name) => url.searchParams.get(name)!);
+      if (!portal.scenario.lost) portal.scenario.siteVisits = [...portal.scenario.siteVisits, [day!, time!, title!]];
+      return send("text/plain", "");
+    }
     if (url.pathname === "/document") {
       const { file } = portal.scenario;
       return void setTimeout(() => (file === "none" ? send("text/plain", "", 500) : send("text/plain", FILES[file].toString("base64"))), portal.scenario.fileDelay);
     }
+    if (url.pathname === "/alive") { portal.alive = Date.now(); if (url.search) portal.front = portal.alive; return send("text/plain", ""); }
     if (url.pathname === "/ready") { portal.ready++; return send("text/plain", ""); }
     if (url.pathname === "/click") { portal.clicks.push(url.searchParams.get("name")!); return send("text/plain", ""); }
     portal.hits.push(`${request.headers.host}${url.pathname}`);
-    if (request.headers.host!.startsWith("queue.")) return send("text/html", "<h1>Sala d'espera</h1>");
+    if (request.headers.host!.startsWith("citasalut.")) {
+      const { siteTrick } = portal.scenario;
+      const out = /^\/PPM\/(Access|ErrorHandler)/.test(url.pathname);
+      if (request.method === "POST") {
+        let form = "";
+        request.on("data", (d) => { form += d; }).on("end", () => {
+          const given = new URLSearchParams(form);
+          response.writeHead(302, { "set-cookie": `who=${given.get("who")}; path=/PPM`, location: siteTrick === "signed off" ? "/PPM/Access/Login" : siteTrick === "queue" ? `http://queue.localhost:${portal.port}/` : `/PPM/${given.get("lang")}/` }).end();
+        });
+        return;
+      }
+      if (siteTrick === "error page" && url.pathname.endsWith("/Motiu")) return void response.writeHead(302, { location: "/PPM/ErrorHandler/General" }).end();
+      return send("text/html", out ? `<h1>Entrar</h1><input type="password" value="${SECRET.password}">` : sitePage(SECRET, portal.scenario, url.pathname.split("/")[2]!));
+    }
+    const alive = '<script>setInterval(()=>void fetch(document.hidden?"/alive":"/alive?front"),100)</script>';
+    if (request.headers.host!.startsWith("altre.")) return send("text/html", `<h1>Un altre centre</h1>${alive}`);
+    if (request.headers.host!.startsWith("queue.")) return send("text/html", `<h1>Sala d'espera</h1>${alive}`);
     if (url.pathname === "/end") return send("text/html", `<script>setTimeout(()=>{location="http://127.0.0.1:${portal.port}/v2/"},600)</script>`);
     if (url.pathname === "/v2/") return send("text/html", "<h1>La Meva Salut</h1>");
     if (request.headers.host!.startsWith("localhost")) return send("text/html", login(portal.port));
@@ -449,6 +473,18 @@ function app(this: void) {
     localStorage.token = S.token!;
     document.cookie = `session=${S.token}`;
     if (me === 1) sessionStorage.ward = s.ward ? "1" : "";
+    if (path().startsWith("/acces-homologada/")) {
+      // LMS takes its key out of the address, and sends it to the other site from this same tab.
+      const { who, lang, used } = Object.fromEntries(new URLSearchParams(location.search));
+      const token = location.hash.slice(7);
+      history.replaceState(null, "", location.pathname);
+      await wait(s.delay);
+      if (s.siteTrick === "stuck" || used) return document.body.replaceChildren(el("div", { role: "alert" }, "No s'ha pogut accedir."));
+      const hidden = (name: string, value: string) => el("input", { type: "hidden", name, value });
+      const form = el("form", { method: "post", action: `http://${s.siteTrick === "other host" ? "altre" : "citasalut"}.localhost:${PORT}/PPM/Access/Homologada` }, hidden("token", token), hidden("who", who!), hidden("lang", lang!)) as HTMLFormElement;
+      document.body.replaceChildren(form);
+      return form.submit();
+    }
     if (s.chooser && path() === "/home") history.replaceState(null, "", "/v2/triar-perfil");
     if (path() === "/triar-perfil") return void fetch("/ready"), document.body.replaceChildren(el("h1", {}, t("A quin espai de salut digital vols entrar?", "¿A qué espacio?")));
     if (path() === "/home") {

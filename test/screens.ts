@@ -175,7 +175,31 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     await wait(s.laterDelay ?? s.delay);
     if (!current()) return;
     if (s.swapAtBooking === "list") sessionStorage.ward = "1";
-    if (s.older || trick === "old page") return root.replaceChildren(el("h1", {}, t("Sol·licitud de cites i consultes", "Solicitud de citas y consultas")), el("p", {}, "x"), el("ul", {}, el("li", {}, el("h2", {}, "Cites i consultes d'atenció primària"), button(t("Accedir", "Acceder")))));
+    if (s.older || trick === "old page") {
+      // Opens the other site in a new tab, with a key in its address that works once. LMS does that in one of two ways.
+      let used = "";
+      const open = async () => {
+        const { siteTrick, siteLook } = await (await fetch("/scenario")).json(); // This page can be older than what the test wants now.
+        if (/own tab/.test(siteTrick)) {
+          // Two that the invented person opens in the same moment: one from LMS, and from that one another site.
+          const own = window.open("/v2/medicacio")!;
+          await wait(500);
+          const other = own.open(`http://altre.localhost:${location.port}/`)!;
+          setInterval(() => void track(own.closed || other.closed ? "own tab closed" : "own tabs open"), 200);
+          if (siteTrick === "only own tab") return;
+        }
+        const tab = siteLook === 2 && siteTrick !== "no tab" ? window.open("about:blank") : null;
+        await wait(s.delay);
+        const address = `/v2/acces-homologada/PPM?lang=${s.lang}&who=${sessionStorage.ward ? "child" : ""}&used=${used}&autoexec=1&returnTo=/v2${BOOKING}#token=${S.token}`;
+        used = "yes";
+        if (tab) return void (tab.location.href = address);
+        if (siteTrick !== "no tab") el("a", { href: address, target: "_blank", rel: "noopener" }).click();
+      };
+      const app = el("li", {}, el("h2", {}, "Cites i consultes d'atenció primària"), el("img", { alt: "" }), button(t("Accedir", "Acceder"), () => void open()));
+      const apps = el("ul", {}, ...(["no app", "app error", "late app"].includes(s.siteTrick) ? [] : [app]));
+      if (s.siteTrick === "late app") setTimeout(() => apps.append(app), 1_200);
+      return root.replaceChildren(el("h1", {}, t("Sol·licitud de cites i consultes", "Solicitud de citas y consultas")), el("p", {}, "x"), ...(s.siteTrick === "app error" ? [alert("alert", t("Error en carregar les aplicacions.", "Error al cargar las aplicaciones."))] : []), apps);
+    }
     const head = [el("h1", {}, trick === "other h1" ? "Una altra cosa" : t("Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria"))];
     if (trick === "no list") return root.replaceChildren(...head, alert("alert", failure()));
     const named = (title: string) => (trick === "renamed" && title === "Febre" ? "Febre alta" : title);

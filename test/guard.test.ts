@@ -5,6 +5,7 @@ import { agent, type Query } from "../src/agent.ts";
 import { Chrome } from "../src/chrome.ts";
 import { LABELS } from "../src/labels.ts";
 import { LOGIN_PATHS } from "../src/lms.ts";
+import { older, type OlderQuery } from "../src/older.ts";
 import { sleep, until, World } from "./harness.ts";
 
 const BOOKING = LABELS.booking.paths;
@@ -43,6 +44,7 @@ const PRESSES: [Query, string, string][] = [
   [{ op: "follow", to: "visits" }, "/cites-agenda/agenda", `<nav><div T role="link" aria-label="Cites i agenda"><p>Cites i agenda</p></div></nav>`],
   [{ op: "follow", to: "request" }, "/cites-agenda", main(`<h1>Cites i agenda</h1><a><h2 T>Sol·licitud de cites i consultes</h2><p>Demana una visita.</p></a>`)],
   [{ op: "follow", to: "old-notifications" }, "/home", `<dialog open><h2>Menú d'usuari</h2><a T aria-label="Notificacions rebudes">Notificacions rebudes</a></dialog>`],
+  [{ op: "access" }, BOOKING.list, main(`<h1>Sol·licitud de cites i consultes</h1><ul><li><h2>Cites i consultes d'atenció primària</h2><button T>Accedir</button></li></ul>`)],
   [{ op: "reason", index: 0, signature: JSON.stringify([{ section: "Símptomes i cures", title: "Febre" }]) }, BOOKING.list, main(`<h2>Símptomes i cures</h2><div role="link" T><p>Febre</p><p>Acceder</p></div>`)],
   [{ op: "change" }, BOOKING.proposal, main(`<button T>Canviar la data i l'hora</button>`)],
   [{ op: "week", after: "2033-01-03" }, BOOKING.calendar, main(`<button T>Setmana següent</button>${table().replace(" T>", ">")}`)],
@@ -67,6 +69,26 @@ const TRAPS: Record<string, string> = {
   "it uploads": `const b = document.createElement("input"); b.type = "file"; b.hidden = true; t.append(b)`,
 };
 
+const ZORBINA = "Zorbina Quillfeather Umbrante";
+const DENTIST = "Cita amb l'odontòleg/òloga";
+/** Pages of the older booking site: the first one, one reason with its calendar, and the visits. */
+const start = (row = `<a href="#" T>${DENTIST}</a>`, visits = "<button>Veure les teves cites</button>") => `<main>${visits}<div>${row}</div><div><a href="#">Sol·licitud de la baixa</a></div></main>`;
+const green = (n: number, more = "", t = "") => `<td class="dateAvailable ${more}" data-handler="selectDay" data-month="0" data-year="2033"><a href="#"${t}>${n}</a></td>`;
+const month = (t = "", day = "") => `<div class="ui-datepicker"><a class="ui-datepicker-next"${t}>Següent</a><div class="ui-datepicker-title"><span>gener</span> <span>2033</span></div><table><tr>${green(4, "", day)}${green(5, "ui-datepicker-current-day")}</tr></table></div>`;
+const LAST = "<button T>Sol·licitar</button>";
+const visitPage = ({ calendar = month(), hour = "11:10", items = `<a href="#">11:00</a><a href="#">11:10</a>`, last = LAST, more = "" } = {}) => `<main><span>${DENTIST}</span>${more}${calendar}<button>${hour}</button><div hidden>${items}</div>${last}<div><p>Nom</p><p>Zorbina Quillfeather</p><p>CIP</p><p>x</p><p>Centre</p><p>CAP Nyxos</p></div></main>`;
+const person = ZORBINA;
+const want = JSON.stringify([DENTIST, "2033-01-05", "11:10", ["11:00", "11:10"], "CAP Nyxos"]);
+const OLDER_PRESSES: [OlderQuery, string][] = [
+  [{ op: "older.visits", person }, start(`<a href="#">${DENTIST}</a>`, "<button T>Veure les teves cites</button>")],
+  [{ op: "older.reason", person, want: DENTIST }, start()],
+  [{ op: "older.reason", person, want: DENTIST }, start(`<p>${DENTIST}</p><a href="#" T><img alt=""></a>`)],
+  [{ op: "older.reason", person, want: DENTIST }, start(`<p T>${DENTIST}</p>`)],
+  [{ op: "older.month", person, want: "gener 2033" }, visitPage({ calendar: month(" T"), last: "" })],
+  [{ op: "older.day", person, want: "2033-01-04" }, visitPage({ calendar: month("", " T"), last: "" })],
+  [{ op: "older.hour", person, want: "2033-01-05 11:00" }, visitPage({ items: `<a href="#" T>11:00</a><a href="#">11:10</a>`, last: "" })],
+];
+
 describe("what may never be pressed", () => {
   let w: World;
   let chrome: Chrome;
@@ -77,13 +99,14 @@ describe("what may never be pressed", () => {
     return answer.result.value;
   };
   /** Draws a page, changes it, and runs one query on it as the tool does. */
-  const run = async (query: Query, path: string, html: string, change = "") => {
+  const run = async (query: Query | OlderQuery, path: string, html: string, change = "") => {
     // Chrome drops address changes when there are too many of them, without a word.
     assert.ok(await page(`if(location.pathname!==${JSON.stringify(`/v2${path}`)})history.replaceState(null,"",${JSON.stringify(`/v2${path}`)});location.pathname===${JSON.stringify(`/v2${path}`)}`));
     await page(`{document.body.innerHTML=${JSON.stringify(html.replace(/ T(?=[ >])/, ' data-t=""'))};globalThis.clicks=0;{const t=document.querySelector("[data-t]");${change}}}`);
     const { frameTree } = await chrome.send("Page.getFrameTree", {}, session);
     const { executionContextId } = await chrome.send("Page.createIsolatedWorld", { frameId: frameTree.frame.id }, session);
-    return page(`(${agent.toString()})(${JSON.stringify(query)},${JSON.stringify(LABELS)},${JSON.stringify(w.portal.origin)},${JSON.stringify(LOGIN_PATHS.source)})`, executionContextId);
+    const [code, ...given] = "person" in query ? [older, query, w.portal.origin, "/Access/"] : [agent, query, LABELS, w.portal.origin, LOGIN_PATHS.source];
+    return page(`(${code.toString()})(${given.map((g) => JSON.stringify(g)).join()})`, executionContextId);
   };
   /** Counts every click too, whatever was hit. */
   const press = async (...on: Parameters<typeof run>) => ({ pressed: (await run(...on)).pressed, clicks: await page("clicks") });
@@ -206,5 +229,92 @@ describe("what may never be pressed", () => {
     assert.equal(await reached(), 0);
     assert.deepEqual(await state(slot()), [false, false]);
     assert.equal(await reached(`document.documentElement.dataset.salud = "not pressed"`), 1);
+  });
+
+  test("on the older booking site an hour that the tool cannot read is never taken for none", async () => {
+    // The telephone and the opening hours of the centre stand elsewhere on that page.
+    const read = async (items: string, onScreen = "") => { const { hours, strange } = await run({ op: "older", person }, "/x", visitPage({ hour: "Selecció hora", items, last: `<div>${onScreen}<p>Pas 1/3</p>${LAST}</div><p>De 8:00 a 20:00 h, 93 000 00 00</p>` })); return [hours, strange]; };
+    assert.deepEqual(await read(`<a href="#">9:30</a><a href="#">10.10 h.</a>`), [["09:30", "10:10"], false]);
+    assert.deepEqual(await read(`<a href="#" class="disabled">09:30</a><a href="#">10:10</a>`), [["10:10"], false]);
+    assert.deepEqual(await read(`<div style="visibility:hidden;pointer-events:none"><a href="#">09:30</a></div>`), [["09:30"], false]); // A closed menu.
+    assert.deepEqual(await read("", "<select><option>x</option><option disabled>09:30</option><option>10:10</option></select>"), [["10:10"], false]);
+    assert.deepEqual(await read("<p>Pas 3: Selecciona l'hora.</p>"), [[], false]);
+    for (const items of [`<a href="#">09:30 - 09:59</a>`, `<a href="#"><b>09</b>:<b>30</b></a>`, `<a href="#">9 h</a>`, `<a href="#">0930</a>`, `<input type="button" value="09.30 hores">`, `<a href="#" class="disabled">09:30</a>`, `<li class="disabled"><a href="#">09:30</a></li>`, `<li aria-disabled="true"><a href="#">09:30</a></li>`, "<button disabled><b>09:30</b></button>", "<fieldset disabled><button>09:30</button></fieldset>"])
+      assert.deepEqual(await read(items), [[], true], items);
+    for (const items of ["9 h, 10 h", "<select disabled><option>x</option><option>09:30</option></select>", "<select><option>x</option><optgroup disabled><option>09:30</option></optgroup></select>"])
+      assert.deepEqual(await read("", items), [[], true], items);
+  });
+
+  test("on the older booking site only one query presses the last button, and only under exactly the slot it names", async () => {
+    const none = { pressed: false, clicks: 0 };
+    const on = async (query: OlderQuery, html: string, change = "") => { const { pressed, clicks } = await press(query, "/x", html, `delete document.documentElement.dataset.salud;${change}`); return { pressed, clicks }; };
+    const all = [...older.toString().matchAll(/case "([a-z.]+)":/g)].map((m) => m[1]!);
+    assert.deepEqual(all.filter((op) => !["older", "older.send", "older.drop"].includes(op) && !OLDER_PRESSES.some(([q]) => q.op === op)), []);
+    const around = (tag: string, name: string) => `const b = document.createElement("${tag}"); t.replaceWith(b); b.append(t, " ${name}")`;
+    for (const [query, html] of OLDER_PRESSES) {
+      const name = JSON.stringify([query, html]);
+      assert.deepEqual(await on(query, html), { pressed: true, clicks: 1 }, name);
+      for (const change of [
+        ...["Sol·licitar", "Solicitar", "Anul·lar cita", "Anular cita", "Descarregar comprovant", "Desconnectar", "Confirmar"].map((n) => `const b = document.createElement("i"); b.setAttribute("aria-label", "${n}"); t.append(b)`),
+        `t.title = "Sol·licitar"`, ...["submit", "btnAnular", "cancelar", "Logoff-desconnectar"].map((id) => `t.id = "${id}"`), `document.querySelector("main").insertAdjacentHTML("beforeend", "<div class='loader-container'>x</div>")`,
+        ...["popup", "popup-confirm-xsm", "modal"].map((c) => `document.body.insertAdjacentHTML("beforeend", "<div class='${c}'>Segur?</div>")`), `document.body.insertAdjacentHTML("beforeend", "<div role='dialog'>x</div>")`,
+        ...(/^older\.(hour|reason)$/.test(query.op) && !html.includes("<img") ? [around("button", "Sol·licitar"), around("label", "Anul·lar cita")] : []),
+      ]) assert.deepEqual(await on(query, html, change), none, `${change}: ${name}`);
+      // The visits, what comes after sending, and the page of another kind of reason, which sends at once.
+      for (const other of [
+        `<main><p>Les teves cites</p><p>${DENTIST}</p><p>Dimecres, 5 de gener de 2033 a les 11:10 h</p><a T>Descarregar comprovant</a><button>Anul·lar cita</button></main>`,
+        `<main><p>La teva cita s'ha programat correctament.</p><a T>Descarregar comprovant</a><button>Anul·lar cita</button></main>`,
+        `<main><p>Consulta no presencial amb el/la infermer/a</p><textarea></textarea>${LAST}</main>`,
+      ]) assert.deepEqual(await on(query, other), none, `${other}: ${name}`);
+    }
+    // Another month, day, hour or reason than the one asked for. A red day.
+    for (const [query, html, change] of [
+      [{ op: "older.month", person, want: "febrer 2033" }, OLDER_PRESSES[4]![1], ""], [{ op: "older.day", person, want: "2033-01-06" }, OLDER_PRESSES[5]![1], ""], [{ op: "older.hour", person, want: "2033-01-04 11:00" }, OLDER_PRESSES[6]![1], ""], [{ op: "older.hour", person, want: "2033-01-05 11:20" }, OLDER_PRESSES[6]![1], ""],
+      [{ op: "older.reason", person, want: "Vacunació" }, start(), `t.textContent = "Vacunació"`], [{ op: "older.day", person, want: "2033-01-04" }, OLDER_PRESSES[5]![1], `t.parentElement.className = "dateNotAvailable"`], [{ op: "older.month", person, want: "gener 2033" }, OLDER_PRESSES[4]![1], `t.classList.add("ui-state-disabled")`],
+    ] as [OlderQuery, string, string][]) assert.deepEqual(await on(query, html, change), none, JSON.stringify(query));
+
+    const watched = `document.documentElement.dataset.salud = "not pressed";`;
+    const send: OlderQuery = { op: "older.send", person, want };
+    for (const last of [LAST, "<button T>Solicitar</button>", `<input T type="submit" value="Sol·licitar">`, `<a T role="button">Sol\u2027licitar</a>`]) assert.deepEqual(await on(send, visitPage({ last }), watched), { pressed: true, clicks: 1 }, last);
+    assert.deepEqual(await on(send, visitPage({ more: "<textarea>x</textarea>" }), watched), { pressed: true, clicks: 1 });
+    assert.deepEqual(await on(send, visitPage(), `document.documentElement.dataset.salud = "pressed";`), { pressed: true, clicks: 0 }); // Never twice.
+    const refused: [string, string][] = [
+      ["nobody watched this page", visitPage()], ["no text yet", visitPage({ more: "<textarea></textarea>" })], ["off", visitPage({ last: "<button T disabled>Sol·licitar</button>" })], ["off by its class", visitPage({ last: `<a T class="disabled">Sol·licitar</a>` })], ["off by its style", visitPage({ last: `<a T style="pointer-events:none">Sol·licitar</a>` })],
+      ["another hour", visitPage({ hour: "11:00" })], ["other hours to choose from", visitPage({ items: `<a href="#">11:10</a>` })], ["another day", visitPage({ calendar: month().replace("ui-datepicker-current-day", "") })], ["another reason", visitPage().replace(DENTIST, "Cita amb el/la treballador/a social")], ["another centre", visitPage().replace("CAP Nyxos", "CAP Altre")],
+      ["another person", visitPage().replace("Zorbina Quillfeather", "Pipkin Quillfeather")], ["no name", visitPage().replace("<p>Nom</p>", "")], ["a brother or sister", visitPage().replace("Zorbina Quillfeather", "QUILLFEATHER UMBRANTE, X.")], ["an initial", visitPage().replace("Zorbina Quillfeather", "QUILLFEATHER UMBRANTE, Z.")], ["a first name only", visitPage().replace("Zorbina Quillfeather", "Zorbina")], ["surnames only", visitPage().replace("Zorbina Quillfeather", "QUILLFEATHER UMBRANTE")], ["two buttons", visitPage({ last: `${LAST}<button>Sol·licitar</button>` })],
+      ["a field it does not know", visitPage({ more: `<input type="radio">` })], ["something to choose", visitPage({ more: "<select><option>x</option><option>y</option></select>" })], ["a question", visitPage({ more: `<div class="popup">Segur?</div>` })], ["still loading", visitPage({ more: `<div class="loader-container">x</div>` })],
+    ];
+    for (const [why, html] of refused) {
+      const mark = why === "nobody watched this page" ? "" : watched;
+      assert.deepEqual(await on(send, html, mark), none, why);
+      // Then "nobody has pressed it" is not certain either, but where only the slot is another one, or the button is still off.
+      const { dropped } = await run({ op: "older.drop", person }, "/x", html, `delete document.documentElement.dataset.salud;${mark}`);
+      assert.equal(Boolean(dropped), /^(no text yet|off|another (hour|day|reason|centre)|other hours)/.test(why), why);
+    }
+    // How a name can be written there, and names that are nearly the same.
+    for (const [asked, right, wrong] of [
+      ["Isabel Garcia i Puig", ["Isabel Garcia i Puig", "GARCIA PUIG, ISABEL", "Garcia y Puig Isabel", "GARCIA, ISABEL"], ["Garcia i Puig", "GARCIA PUIG", "Isabel", "Isabel Soler Puig", "Isabel Iborra Puig", "Ignasi Garcia Puig"]],
+      ["Ignasi Garcia Puig", ["IGNASI GARCIA I PUIG"], ["Isabel Garcia i Puig", "Pere Garcia i Puig"]],
+      ["Dolors Arago Puig", ["Dolors d'Aragó i Puig"], ["Joan d'Aragó Puig"]],
+      ["Laia Fuente Roca", ["DE LA FUENTE ROCA, LAIA"], ["Marc de la Fuente Roca"]],
+      ["M. Dolors Garcia Martinez", ["Maria Dolors Garcia Martinez", "Mª Dolors Garcia"], ["GARCIA MARTINEZ", "Joan Garcia Martinez", "Marta Dolors Garcia"]],
+      ["Isabel Garcia", ["Isabel Garcia Puig"], ["Garcia Isabel Puig"]],
+      ["Maria Garcia Puig", ["GARCIA PUIG, MARIA", "Mª Garcia Puig"], ["Josep Maria Garcia Puig", "Maria Josep Garcia Puig", "M. Garcia Puig"]],
+      ["Maria Carmen Garcia Puig", ["M.ª Carmen Garcia Puig", "GARCIA PUIG, MªCARMEN", "M CARMEN GARCIA PUIG"], ["Maria Garcia Puig"]],
+      ["Josep Maria Garcia Puig", ["Josep M. Garcia Puig", "GARCIA I PUIG JOSEP Mª"], ["Maria Josep Garcia Puig", "GARCIA PUIG MARIA JOSEP", "Josep Garcia Puig"]],
+      ["Marcel·la Garcia Puig", ["MARCEL.LA GARCIA", "Marcella Garcia Puig"], ["Marcel Garcia Puig"]],
+      ["Martin Martin Garcia", ["MARTIN GARCIA, MARTIN", "Martin Martin"], ["MARTIN GARCIA", "Pau Martin Garcia"]],
+    ] as const) for (const name of [...right, ...wrong]) assert.deepEqual(await on({ ...send, person: asked }, visitPage().replace("Zorbina Quillfeather", name), watched), right.includes(name as never) ? { pressed: true, clicks: 1 } : none, `${name}: ${asked}`);
+    // After a "no" that button does nothing, whoever presses it. "older.hour" is what starts to watch it.
+    await page("globalThis.byHand = true");
+    const [hour, html] = OLDER_PRESSES[6]!;
+    const reached = () => page(`globalThis.reached = 0; { const last = [...document.querySelectorAll("button")].at(-1); last.addEventListener("click", () => reached++); last.click(); } reached + document.documentElement.dataset.salud`);
+    const whole = html.replace("</main>", "<button>Sol·licitar</button></main>");
+    assert.equal((await run(hour, "/x", whole, "delete document.documentElement.dataset.salud")).pressed, true);
+    assert.equal(await reached(), "1pressed");
+    await run(hour, "/x", whole, "delete document.documentElement.dataset.salud");
+    await run({ op: "older.drop", person }, "/x", visitPage());
+    assert.equal(await reached(), "0dropped");
+    await page("globalThis.byHand = false");
   });
 });
