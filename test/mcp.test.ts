@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { fileURLToPath } from "node:url";
 import { openQuestion, socketPath } from "../src/files.ts";
-import { Login, raw, World } from "./harness.ts";
+import { Login, raw, sleep, World } from "./harness.ts";
 import { type Scenario, SECRET } from "./portal.ts";
 
 type Answer = { isError?: boolean; content: { type: string; text: string }[] };
@@ -145,7 +145,7 @@ describe("AI access", { concurrency: 3 }, () => {
 
   test("cannot reach anything else, and stdout carries only the protocol", () => world({}, async (w) => {
     await w.login("yes");
-    for (const line of ["ai logout", "ai inspect meds", "ai inspect page", "ai reports 1", `ai reports ${NO_ID} --window`, "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai slots 4", "ai slots 4 2033-01-05", `ai slots ${NO_ID} 2033-01-08`, "ai book 2 2033-01-05 11:10", `ai book ${NO_ID}`, `ai book ${NO_ID} 2033-01-05 24:00`, "ai book settled", "ai book hold", "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
+    for (const line of ["ai logout", "ai inspect meds", "ai inspect page", "ai reports 1", `ai reports ${NO_ID} --window`, "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai slots 4", "ai slots 4 2033-01-05", `ai slots ${NO_ID} 2033-01-08`, "ai book 2 2033-01-05 11:10", `ai book ${NO_ID}`, `ai book ${NO_ID} 2033-01-05 24:00`, "ai book settled", "ai book hold", "ai book send", "ai book send 2 2033-01-05 11:10", `ai book send ${NO_ID}`, `ai book send ${NO_ID} 2033-01-08 11:10`, "book send", "book send 2", "book send 2 2033-01-08 11:10", `book send ${NO_ID} 2033-01-05 11:10`, "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
     assert.equal((await w.run("ai", "meds")).code, 2);
     assert.equal((await w.run("reports", NO_ID)).code, 2);
     assert.equal(await raw(w, `reports ${NO_ID}`), "");
@@ -314,23 +314,35 @@ describe("AI access", { concurrency: 3 }, () => {
     await w.login("yes");
     const presses = () => w.portal.clicks.filter((c) => c === "BOOK").length;
     await client(w, async (call) => {
-      assert.match((await call("send_booking")).content[0]!.text, /No prepared booking is open/);
+      const refused = async (slot: Record<string, unknown>, why: RegExp) => {
+        const answer = await call("send_booking", slot);
+        assert.ok(answer.isError);
+        assert.match(answer.content[0]!.text, why);
+      };
+      await refused({ id: NO_ID, ...SLOT }, /No prepared booking is open/);
       const { id } = read(await call("list_visit_reasons")).items[1];
       assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
+      // The patient would rather have another hour. The one on screen must not be booked in its place.
+      const other = { id, ...SLOT, time: "11:00" };
+      assert.match((await call("prepare_booking", other)).content[0]!.text, /on screen and waits[^]*still wants exactly that visit/);
+      for (const slot of [other, { id, day: "2033-01-26", time: SLOT.time }, { id: id.replace("2-", "1-"), ...SLOT }, { id: NO_ID, ...SLOT }]) await refused(slot, /on screen and waits/);
+      await refused({ id, ...SLOT, day: "2033-01-08" }, /no Saturday or Sunday/);
+      for (const slot of [{}, SLOT, { id }]) assert.ok((await call("send_booking", slot)).isError);
       assert.equal(presses(), 0);
-      const booked = read(await call("send_booking"));
+      const booked = read(await call("send_booking", { id, ...SLOT }));
       assert.deepEqual([booked.outcome, presses(), w.portal.scenario.booked], ["booked", 1, [[SLOT.day, SLOT.time]]]);
       assert.match(booked.visit[0], /11:10/);
-      assert.match((await call("send_booking")).content[0]!.text, /No prepared booking is open/);
+      await refused({ id, ...SLOT }, /No prepared booking is open/);
 
       // LMS confirms the next one, but its agenda does not show it yet.
       w.portal.scenario.lost = true;
       const second = { id, day: "2032-12-31", time: "08:45" };
       assert.equal(read(await call("prepare_booking", second)).outcome, "ready");
-      const unknown = read(await call("send_booking"));
+      const unknown = read(await call("send_booking", second));
       assert.equal(unknown.outcome, "unknown");
       assert.match(unknown.meaning, /page for a confirmed visit, so do not send it again[^]*does NOT mean that it is not/);
-      assert.equal(read(await call("send_booking")).outcome, "unknown");
+      assert.equal(read(await call("send_booking", second)).outcome, "unknown");
+      await refused({ id, ...SLOT }, /Only the patient can settle that/);
       assert.match((await call("prepare_booking", second)).content[0]!.text, /Only the patient can settle that/);
       assert.equal(presses(), 2);
       w.portal.scenario.booked = [...w.portal.scenario.booked, [second.day, second.time]];
@@ -339,16 +351,27 @@ describe("AI access", { concurrency: 3 }, () => {
     });
   }));
 
-  test("says that it may have sent a booking when LMS does not go on", () => world({ bookingTrick: "send dead" }, async (w) => {
+  // LMS does nothing, or shows an error above the slot when the tool no longer waits.
+  for (const bookingTrick of ["send dead", "late error"] as const) test(`says that it may have sent a booking when LMS does not go on: ${bookingTrick}`, () => world({ bookingTrick, sendDelay: 9_000 }, async (w) => {
     await w.login("yes");
     await client(w, async (call) => {
       const { id } = read(await call("list_visit_reasons")).items[1];
       assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
-      const { outcome, meaning } = read(await call("send_booking"));
-      assert.equal(outcome, "unknown");
-      assert.match(meaning, /^The tool may have pressed the button already, so never send or prepare this booking again/);
-      await call("send_booking");
+      for (let i = 0; i < 2; i++) {
+        const { outcome, meaning } = read(await call("send_booking", { id, ...SLOT }));
+        assert.equal(outcome, "unknown");
+        assert.match(meaning, /^The tool may have pressed the button already, so never send or prepare this booking again[^]*may still be sending/);
+        for (const name of ["check_booking", "list_appointments"]) {
+          const { isError, content: [answer] } = await call(name);
+          assert.ok(isError);
+          assert.match(answer!.text, /may still be sending[^]*leave it yourself/);
+          assert.doesNotMatch(answer!.text, /call send_booking/);
+        }
+      }
       assert.equal(w.portal.clicks.filter((c) => c === "BOOK").length, 1);
+      w.portal.scenario.userSends = "leaves";
+      await sleep(400);
+      assert.equal(read(await call("check_booking")).outcome, "unknown");
     });
   }));
 
@@ -358,10 +381,10 @@ describe("AI access", { concurrency: 3 }, () => {
     const b = new Login(w, w.spawn("book", "2", SLOT.day, SLOT.time));
     await b.sees("Type yes to book it.");
     const hits = w.portal.hits.length;
-    for (const line of ["ai book send", "ai book check", "ai meds"]) assert.equal(await raw(w, line), '{"ok":false,"error":"booking_waiting"}');
+    for (const line of [`ai book send 2-${"0".repeat(16)} ${SLOT.day} ${SLOT.time}`, "ai book check", "ai meds"]) assert.equal(await raw(w, line), '{"ok":false,"error":"booking_waiting"}');
     b.child.kill("SIGKILL");
     await b.done;
-    for (const line of ["ai book send", "ai book check", "ai meds"]) assert.equal(await raw(w, line), '{"ok":false,"error":"booking_waiting"}');
+    for (const line of [`ai book send 2-${"0".repeat(16)} ${SLOT.day} ${SLOT.time}`, "ai book check", "ai meds"]) assert.equal(await raw(w, line), '{"ok":false,"error":"booking_waiting"}');
     assert.equal(w.portal.hits.length, hits);
     // The person's own command waits until LMS has sent it.
     w.portal.scenario.userSends = true;
@@ -421,8 +444,27 @@ describe("AI access", { concurrency: 3 }, () => {
       const { id } = read(await call("list_visit_reasons")).items[1];
       assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
       w.portal.scenario.userSends = "changes";
-      await new Promise((r) => { setTimeout(r, 1_000); });
+      await sleep(1_000);
+      w.portal.hits.length = 0;
       assert.match((await call("list_appointments")).content[0]!.text, /on screen and waits/);
+      const { outcome, meaning } = read(await call("send_booking", { id, ...SLOT }));
+      assert.equal(outcome, "unknown");
+      assert.match(meaning, /^The tool did NOT press the last button/);
+      assert.match((await call("list_appointments")).content[0]!.text, /on screen and waits/);
+      assert.deepEqual([w.portal.hits, w.portal.clicks.filter((c) => c === "BOOK")], [[], []]);
+    });
+  }));
+
+  test("never presses after the patient did, also when LMS shows nothing", () => world({ bookingTrick: "slot stays", sendDelay: 9_000 }, async (w) => {
+    await w.login("yes");
+    await client(w, async (call) => {
+      const { id } = read(await call("list_visit_reasons")).items[1];
+      assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
+      w.portal.scenario.userSends = true;
+      await sleep(400);
+      assert.match((await call("check_booking")).content[0]!.text, /may still be sending/);
+      assert.equal(read(await call("send_booking", { id, ...SLOT })).outcome, "booked");
+      assert.deepEqual(w.portal.clicks.filter((c) => c === "BOOK" || c.startsWith("sent")), ["sent by the user"]);
     });
   }));
 

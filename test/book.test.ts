@@ -7,6 +7,8 @@ import { CONTROL, failed, Login, raw, session, sleep, until, World } from "./har
 
 const SLOT = ["2", "2033-01-05", "11:10"];
 const ENTER = "Type yes to book it.";
+/** What the terminal sends after a yes. */
+const SEND = `book send ${SLOT.join(" ")}`;
 const mark = (w: World) => `${w.base}/booking`;
 /** The final buttons of LMS, and everything else that would send, book or answer something. */
 const FINAL = /^(BOOK|CANCEL|MARK|Sol·licitar|Solicitar|Contin|Accep|Acced|CENTRE|REASON)|igual/;
@@ -40,7 +42,7 @@ describe("booking", { concurrency: 3 }, () => {
     test(`the whole way in ${lang}: the slot is prepared, only the person sends it, and the agenda is the proof`, () => world(async (w) => {
       const b = await handedOver(w);
       const es = lang === "es";
-      assert.match(b.text, new RegExp(`Person: ${SECRET.person}\\n[^]*Reason 2: ${es ? "Fiebre" : "Febre"}\\n[^]*Ready in the Chrome window\\n {3}Date +2033-01-05 \\(Dimecres 5 de gener, 2033\\)\\n {3}Time +11:10\\n {3}How +presencial\\n {3}Professional +${SECRET.professional} - ${es ? "Médico/a" : "Metge/essa"}\\n {3}Service +Medicina de fam[ií]lia\\n {3}Centre +${SECRET.centre}\\n {3}Place +${SECRET.address}\\n[^]*NOTHING IS BOOKED YET\\. Check it in the Chrome window and press «Enviar sol·licitud»[^]*yourself`));
+      assert.match(b.text, new RegExp(`Person: ${SECRET.person}\\n[^]*Reason 2: ${es ? "Fiebre" : "Febre"}\\n[^]*Ready in the Chrome window\\n {3}Date +2033-01-05 \\(Dimecres 5 de gener, 2033\\)\\n {3}Time +11:10\\n {3}How +presencial\\n {3}Professional +${SECRET.professional} - ${es ? "Médico/a" : "Metge/essa"}\\n {3}Service +Medicina de fam[ií]lia\\n {3}Centre +${SECRET.centre}\\n {3}Place +${SECRET.address}\\n[^]*NOTHING IS BOOKED YET\\. If you type yes, the tool presses «Enviar sol·licitud»[^]*books exactly this visit[^]*press that button yourself`));
       assert.doesNotMatch(b.text, /BOOKED:/);
       const way = es ? ["Fiebre", "Cambiar la fecha y la hora", "Semana siguiente"] : ["Febre", "Canviar la data i l'hora", "Setmana següent"];
       assert.deepEqual(w.portal.clicks, ["request", `reason ${way[0]}`, way[1], way[2], "11:10", "Seleccionar"]);
@@ -54,7 +56,7 @@ describe("booking", { concurrency: 3 }, () => {
       const r = await b.done;
       assert.equal(r.code, 0, r.err);
       assert.match(r.out, new RegExp(`\\nBOOKED: your agenda in La Meva Salut now shows a visit on 2033-01-05 at 11:10 that was not there before\\.\\n {3}${es ? "Miércoles 5 de enero" : "Dimecres 5 de gener"}, 2033 · 11:10h\\n`));
-      assert.deepEqual(w.portal.clicks.slice(6), ["sent by the user"]);
+      assert.deepEqual(w.portal.clicks.slice(6), [es ? "Enviar solicitud" : "Enviar sol·licitud", "sent by the user"]);
       assert.ok(!existsSync(mark(w)));
       // The same slot a second time is refused before LMS hears of the reason.
       w.portal.scenario.userSends = false;
@@ -312,17 +314,24 @@ describe("booking", { concurrency: 3 }, () => {
       assert.equal(pressed(w), 1);
       assert.deepEqual(w.portal.scenario.booked, [["2033-01-05", "11:10"]]);
       assert.ok(!existsSync(mark(w)));
-      assert.equal(await raw(w, "book send"), '{"ok":false,"error":"no_booking"}');
+      assert.equal(await raw(w, SEND), '{"ok":false,"error":"no_booking"}');
       failed(await w.run("book", ...SLOT), 33);
       assert.equal(pressed(w), 1);
     }, { lang, sendDelay: 1_000 }));
 
-  test("whatever LMS does after the press, it is never pressed twice and never said to be not booked", () => sending(async (w) => {
-    for (const [change, presses, why] of [
-      [{ lost: true }, 1, /opened its page for a confirmed visit, so do not send it again/], [{ bookingTrick: "send refused" }, 1, /opened its error page/], [{ bookingTrick: "send dead" }, 1, /may still be sending/],
-      [{ bookingTrick: "send asks" }, 1, /needs you/], [{ bookingTrick: "send error" }, 1, /UNKNOWN/], [{ bookingTrick: "send off" }, 0, /not look as expected|different/], [{ bookingTrick: "silent sending", sendDelay: 9_000 }, 1, /may still be sending/],
-    ] as const) {
-      const normal = { bookingTrick: "" as const, lost: false, sendDelay: 100, booked: [] };
+  // What LMS does, how often the tool then has pressed, what it says, and what it answers when another booking is asked for.
+  const open = /booking_open/;
+  const stays = /still_sending/;
+  // LMS may have finished a slow sending by then, and the agenda shows the visit.
+  const slow = /booking_open|visit_exists/;
+  const ends: [Partial<Scenario>, number, RegExp, RegExp][] = [
+    [{ lost: true }, 1, /opened its page for a confirmed visit, so do not send it again/, open], [{ bookingTrick: "send refused" }, 1, /opened its error page/, open], [{ bookingTrick: "send dead" }, 1, /may still be sending/, stays],
+    [{ bookingTrick: "send asks" }, 1, /needs you/, stays], [{ bookingTrick: "send error" }, 1, /UNKNOWN/, open], [{ bookingTrick: "send off" }, 0, /did NOT press the last button[^]*If nobody pressed/, open],
+    [{ bookingTrick: "silent sending", sendDelay: 9_000 }, 1, /may still be sending/, slow], [{ bookingTrick: "slot stays", sendDelay: 9_000 }, 1, /may still be sending/, slow],
+  ];
+  for (const part of [0, 1, 2]) test(`whatever LMS does after the press, it is never pressed twice and never said to be not booked (${part + 1} of 3)`, () => sending(async (w) => {
+    for (const [change, presses, why, next] of ends.filter((_, i) => i % 3 === part)) {
+      const normal = { bookingTrick: "" as const, lost: false, sendDelay: 100, booked: [], userSends: false };
       Object.assign(w.portal.scenario, normal, change);
       w.portal.clicks.length = 0;
       const b = await handedOver(w);
@@ -333,12 +342,14 @@ describe("booking", { concurrency: 3 }, () => {
       assert.equal(pressed(w), presses, JSON.stringify(change));
       assert.ok(existsSync(mark(w)));
       // Not even if the same command comes again.
-      await raw(w, "book send");
+      await raw(w, SEND);
       assert.equal(pressed(w), presses, JSON.stringify(change));
-      // LMS may have finished a slow sending by now; the agenda then shows the visit.
-      assert.match(await raw(w, `book ${SLOT.join(" ")}`), "sendDelay" in change ? /booking_open|visit_exists/ : /booking_open/, JSON.stringify(change));
+      assert.match(await raw(w, `book ${SLOT.join(" ")}`), next, JSON.stringify(change));
+      assert.ok(!w.portal.clicks.includes("Continuar"));
+      // A page that hangs is the person's to leave.
+      w.portal.scenario.userSends = "leaves";
+      await sleep(400);
       rmSync(mark(w), { force: true });
-      if (!r.err.includes("needs you") && presses) assert.ok(!w.portal.clicks.includes("Continuar"));
     }
   }));
 
@@ -350,11 +361,15 @@ describe("booking", { concurrency: 3 }, () => {
       const b = await handedOver(w);
       Object.assign(w.portal.scenario, change);
       await sleep(600);
+      w.portal.hits.length = w.portal.clicks.length = 0;
       await b.type("yes");
       return b.done;
     };
-    unknown(await again({ userSends: "changes" }));
-    assert.equal(pressed(w), 0);
+    // The person is looking for another hour. That page is theirs.
+    const moved = await again({ userSends: "changes" });
+    unknown(moved);
+    assert.match(moved.err, /did NOT press the last button/);
+    assert.deepEqual([w.portal.clicks, w.portal.hits], [[], []]); // Not even the profile menu was opened.
     // The person pressed the button, and types yes too.
     const both = await again({ userSends: true });
     assert.equal(both.code, 0, both.err);
@@ -366,6 +381,46 @@ describe("booking", { concurrency: 3 }, () => {
     w.portal.scenario.userSends = true;
     await sleep(700);
     assert.deepEqual([pressed(w), w.portal.scenario.booked], [0, []]);
+  }, { watchMenu: true }));
+
+  test("the person's own press is the one press, also when LMS shows nothing or the tool is about to press", () => sending(async (w) => {
+    for (const change of [{ userSends: true, bookingTrick: "slot stays" }, { userSends: "during the check", bookingTrick: "slot stays" }, { userSends: "during the check" }] as const) {
+      Object.assign(w.portal.scenario, { userSends: false, bookingTrick: "", booked: [] });
+      w.portal.clicks.length = 0;
+      const b = await handedOver(w);
+      Object.assign(w.portal.scenario, change);
+      await sleep(400);
+      await b.type("yes");
+      const r = await b.done;
+      assert.equal(r.code, 0, JSON.stringify(change) + r.err);
+      assert.deepEqual([pressed(w), w.portal.clicks.filter((c) => c === "sent by the user").length, w.portal.scenario.booked], [0, 1, [["2033-01-05", "11:10"]]], JSON.stringify(change));
+    }
+    // Ctrl-C at that moment takes a slot away that nobody sent. This one is being sent.
+    Object.assign(w.portal.scenario, { userSends: false, booked: [] });
+    w.portal.clicks.length = 0;
+    const b = await handedOver(w);
+    w.portal.scenario.userSends = "during the check";
+    await sleep(400);
+    await b.type("yes");
+    await until(() => w.portal.clicks.includes("Enviar sol·licitud"));
+    b.child.kill("SIGINT");
+    unknown(await b.done);
+    await until(() => w.portal.scenario.booked.length === 1);
+    assert.equal(pressed(w), 0);
+  }, { sendDelay: 3_000 }));
+
+  test("a yes typed before the question is no answer, and what LMS said is not lost when its agenda fails", () => sending(async (w) => {
+    const b = book(w);
+    await b.type("yes");
+    await b.sees(ENTER);
+    await sleep(1_500);
+    assert.equal(pressed(w), 0);
+    await b.type("yes");
+    await until(() => w.portal.clicks.includes("sent by the tool"));
+    w.portal.scenario.error = true;
+    const r = await b.done;
+    unknown(r);
+    assert.match(r.err, /opened its page for a confirmed visit, so do not send it again/);
   }));
 
   test("Ctrl-C while LMS sends is unknown, and does not stop LMS", () => sending(async (w) => {
@@ -377,7 +432,7 @@ describe("booking", { concurrency: 3 }, () => {
     await until(() => w.portal.clicks.includes("sent by the tool"));
     assert.deepEqual(w.portal.scenario.booked, [["2033-01-05", "11:10"]]);
     // The next look at the agenda finds it, without another press.
-    assert.match(await raw(w, "book send"), /"visit":\["Dimecres 5 de gener, 2033 · 11:10h"/);
+    assert.match(await raw(w, SEND), /"visit":\["Dimecres 5 de gener, 2033 · 11:10h"/);
     assert.equal(pressed(w), 1);
     assert.ok(!existsSync(mark(w)));
   }, { sendDelay: 2_500 }));

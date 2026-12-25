@@ -114,6 +114,8 @@ export function placeOf(address: string, options: Pick<Options, "origin" | "logi
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+/** The title and every line of a proposed slot, to know it again. "send" in agent.ts compares the same. */
+const shownOf = (s: BookingState) => JSON.stringify([s.title, s.rows]);
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 
 /** Drives the one tab the user logged in with. */
@@ -617,7 +619,7 @@ export class Lms {
     const modality = get("modality");
     // LMS shows a place only for a visit in person.
     const place = modality && !sameLabel(modality, LABELS.booking.visitKinds[0]!) ? (s.rows.place ?? null) : get("place");
-    return { proposal: { date, time, dateText, modality, professional: get("professional"), service: get("service"), centre: get("centre"), place, notFound }, notices: s.notices, shown: JSON.stringify([s.title, s.rows]) };
+    return { proposal: { date, time, dateText, modality, professional: get("professional"), service: get("service"), centre: get("centre"), place, notFound }, notices: s.notices, shown: shownOf(s) };
   }
 
   /** The hours LMS shows for one day. "first" is the day it proposes: its calendar opens there and does not go back. */
@@ -659,24 +661,25 @@ export class Lms {
   }
 
   /**
-   * Presses LMS's last button, once, under exactly the slot that "booking" left on screen, and waits until LMS has gone on.
-   * After an error too, the button may have been pressed. Only the agenda tells whether the visit is booked.
+   * Presses LMS's last button, once, under exactly the slot that "booking" left on screen, and waits until LMS has gone on. Only the agenda tells whether the visit is booked.
+   * "other": it did not press, because something else is on screen. That is the person's, and stays. Null: LMS did not say how it ended.
+   * Calls "pressed" as soon as the button was pressed or may have been. An error can come before that and after it.
    */
-  async send(expected: Person): Promise<"confirmed" | "refused" | null> {
+  async send(expected: Person, pressed: () => void): Promise<"confirmed" | "refused" | "other" | null> {
     const shown = this.#ready;
     this.#ready = undefined;
-    let pressed: boolean | undefined = false;
     try {
-      if (!shown) throw new SaludError("page_changed");
+      const now = await this.#once<BookingState>({ op: "booking" });
+      if (!shown || !now || shownOf(now) !== shown) return "other";
       await this.#check(expected);
       if (this.cancelled) throw new SaludError("cancelled");
-      // No answer is no "no": from here on the page must be left alone.
-      pressed = (await this.#once<{ pressed: boolean }>({ op: "send", shown }).catch(() => undefined))?.pressed;
-      if (pressed === false) throw new SaludError("page_changed");
     } catch (error) {
       if (codeOf(error) !== "blocked") await this.#away();
       throw error;
     }
+    // No answer is no "no".
+    if ((await this.#once<{ pressed: boolean }>({ op: "send", shown }).catch(() => undefined))?.pressed === false) return "other";
+    pressed();
     const unchanged = steady();
     const { where } = await this.#until<BookingState>({ op: "booking" }, (s) => {
       const still = unchanged(s);
@@ -699,7 +702,7 @@ export class Lms {
     return { person: expected, visits: cards.map((c) => [c.name, ...[...c.before, ...c.after].filter(Boolean)]), whole: !pager };
   }
 
-  /** Whether a slot or a request is on screen that is not sent. Only the person may take it away. While LMS may be sending one, this waits. */
+  /** Whether a slot or a request is on screen that nobody has sent. Only the person may take it away. While LMS may be sending one, this waits. */
   async unsent(): Promise<boolean> {
     const unchanged = steady();
     const ended = (s: BookingState) => ["error", "none", "unavailable"].some((m) => s.said.includes(m));
@@ -708,9 +711,11 @@ export class Lms {
     return where === "calendar" || kind !== null;
   }
 
-  /** Takes a booking page off the screen, also after the command was cancelled, so without any wait that would stop for that. */
+  /** Takes a booking page off the screen, also after the command was cancelled, so without any wait that would stop for that. Not if the person has sent it meanwhile. */
   async #away(): Promise<void> {
     try {
+      const now = await Promise.race([this.#once<BookingState>({ op: "booking" }).catch(() => undefined), sleep(2_000).then(() => undefined)]);
+      if (now?.pressed) return;
       if ((await this.#place()) !== "lms") return;
       this.#session ??= (await this.#chrome.send("Target.attachToTarget", { targetId: this.#tab, flatten: true })).sessionId as string;
       await this.#chrome.send("Page.navigate", { url: "about:blank" }, this.#session); // Leaves at once, also when LMS does not answer.

@@ -202,13 +202,15 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     const row = (label: string, id: string, value: string) => [el("p", {}, label), el("p", trick === "no ids" ? {} : { id: `proposal-${id}-value` }, value)];
     const type = s.proposal === "document" ? t("Sol·licitud de document mèdic", "Solicitud de documento médico") : `${t("Sol·licitud de cita per a visita", "Solicitud de cita para visita")} ${phone ? "" : t("mèdica ", "médica ")}${kind}`;
     const head = [exit(), el("p", { id: "page-type-heading" }, type), el("h1", { id: "page-title" }, trick === "wrong title" ? t("Seguiment d'un problema de salut crònic", "Seguimiento de un problema de salud crónico") : title)];
-    const send = (required = false) => [el("h2", {}, required ? t("Motiu (Obligatori)", "Motivo (Obligatorio)") : t("Comentaris addicionals", "Comentarios adicionales")), el("p", {}, "x"), el("textarea", { id: "comments-textarea" }, S.comment!), button(t("Enviar sol·licitud", "Enviar solicitud"), () => { track("BOOK"); if (trick !== "send dead") void submit("sent by the tool"); }, { id: "submit-button", ...(trick === "send off" ? { disabled: "" } : {}) })];
+    const send = (required = false) => [el("h2", {}, required ? t("Motiu (Obligatori)", "Motivo (Obligatorio)") : t("Comentaris addicionals", "Comentarios adicionales")), el("p", {}, "x"), el("textarea", { id: "comments-textarea" }, S.comment!), button(t("Enviar sol·licitud", "Enviar solicitud"), () => { if (!byUser) track("BOOK"); if (trick !== "send dead") void submit(`sent by the ${byUser ? "user" : "tool"}`); }, { id: "submit-button", ...(trick === "send off" ? { disabled: "" } : {}) })];
     let slotSent = "";
+    let byUser = false;
     async function submit(by: string) {
       if (trick === "send asks") return void document.body.append(el("div", { role: "dialog" }, el("h2", {}, "Ja tens una altra cita. Vols continuar?"), button("Continuar")));
-      root.replaceChildren(trick === "silent sending" ? el("p", {}, "...") : spinner());
+      if (trick !== "slot stays" && trick !== "late error") root.replaceChildren(trick === "silent sending" ? el("p", {}, "...") : spinner());
       await wait(s.sendDelay);
       if (trick === "send error") return root.replaceChildren(...head, alert("alert", failure()));
+      if (trick === "late error") return root.prepend(alert("alert", failure()));
       if (trick !== "send refused") await fetch(`/book?${slotSent}`);
       track(by);
       if (current()) go(`${BOOKING}/${trick === "send refused" ? "error-solicitud" : "confirmada"}`);
@@ -244,7 +246,10 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
       if (userSends === "swaps") return void (sessionStorage.ward = "1");
       clearInterval(timer);
       if (userSends === "changes") return go(`${BOOKING}/proposta/modificar-data`);
-      await submit("sent by the user");
+      if (userSends === "leaves") return go(BOOKING);
+      const press = () => { byUser = true; document.getElementById("submit-button")!.click(); byUser = false; };
+      if (userSends !== "during the check") return press();
+      new MutationObserver((_, watch) => { if (document.querySelector("dialog.menu")) { watch.disconnect(); press(); } }).observe(document.body, { childList: true });
     }, 100);
     if (trick === "dialog") document.body.append(el("div", { role: "dialog" }, el("h2", {}, "Avís nou"), button("Acceptar")));
   }

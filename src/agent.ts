@@ -53,6 +53,7 @@ export interface BookingState {
   header: boolean; busy: boolean; captcha: boolean; expired: boolean; dialog: boolean; title: string;
   /** A message, a question or a field that the tool does not know. */ strange: boolean;
   /** Something is missing, or in another shape. */ odd: boolean;
+  /** The last button of this page was pressed, by the person or by the tool. */ pressed: boolean;
   /** LMS's messages by their name in labels.ts. "notices": the same in full, but for the one that holds the patient's phone number. */
   said: string[]; notices: string[];
   reasons: { section: string; title: string }[];
@@ -70,7 +71,7 @@ export type Shape = [number, number, number, number, number, Shape[]];
 /**
  * Runs inside the page, in an isolated world, as one self-contained function.
  * It reads only what is displayed. It never touches cookies, storage, history entries, the referrer or full addresses.
- * Its only clicks are the ones in "press" below.
+ * Its only clicks are the ones in "press" below. It writes one thing in the page: whether the last button of a booking was pressed.
  */
 export function agent(q: Query, L: Labels, origin: string, loginPaths: string): unknown {
   // Must stay first: this code can only ever look at a page on the exact LMS origin that is not a login page.
@@ -311,6 +312,16 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return [...reasons().found.map((f) => f.el), changeLink(), nextWeek(), ...cells().filter(openDay), ...hourButtons(), chooseButton(), wayOut(), ...all(loggingOut ?? null, "button").filter((b) => is(text(b), L.logoutAccept))];
   }
 
+  /** Notes in the page, for the commands that follow, that its last button was pressed: also by the person, and also when LMS shows no sign of sending. */
+  function watchLastButton() {
+    document.documentElement.dataset.salud = "not pressed";
+    addEventListener("click", ({ target }) => {
+      if (!(target instanceof Element) || !L.never.ids.some((id) => target.closest(`#${id}`))) return;
+      // The mark on the title goes away with the page that was sent, the one on the document does not.
+      for (const el of [document.documentElement, ...document.querySelectorAll("h1")]) el.dataset.salud = "pressed";
+    }, true);
+  }
+
   function booking(): BookingState {
     const B = L.booking;
     const where = (Object.keys(B.paths) as (keyof typeof B.paths)[]).find(bookingAt) ?? (bookingPage ? "unknown" : "elsewhere");
@@ -346,9 +357,13 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     const chosen = week.filter((c) => seen(c) && isChosen(c));
     // LMS can leave the hours of a day of another week on screen. Hours belong to the one day chosen in this week, or to none.
     const hours = chosen.length === 1 ? hourButtons().map((r) => ({ time: text(r), chosen: r.getAttribute("aria-checked") === "true" })) : [];
+    const title = all(main, "h1")[0] as HTMLElement | undefined;
+    // Without a title, LMS has put something else in the place of what was sent, such as "sending".
+    const pressed = where === "proposal" && document.documentElement.dataset.salud === "pressed" && (!title || title.dataset.salud === "pressed");
     return {
-      where, header: header(), busy: busy() || all(main, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), B.hoursLoading)), captcha: captcha(), expired: expired(), dialog: otherDialog(),
-      title: text(all(main, "h1")[0]),
+      where, header: header(), captcha: captcha(), expired: expired(), dialog: otherDialog(), pressed,
+      busy: busy() || (pressed && !named.includes("error")) || all(main, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), B.hoursLoading)),
+      title: text(title),
       strange: where !== "list" && (named.includes(undefined) || fields.length > 0 || (kind === "slot" && leaves(main!).some((el) => is(text(el), B.mustWrite)))),
       odd: odd || hours.some((h) => !/^\d{2}:\d{2}$/.test(h.time)) || (where === "calendar" && week.length > 0 && (week.length !== 7 || chosen.length > 1)),
       said: named.filter((n) => n !== undefined), notices: [...new Set(messages.filter((_, i) => named[i] !== "phone" && named[i] !== "updated" && (named[i] || where === "list")))],
@@ -494,7 +509,9 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       return booking();
     case "reason": {
       const { found } = reasons();
-      return press(!otherDialog() && JSON.stringify(found.map((f) => f.reason)) === q.signature ? found[q.index]?.el : undefined);
+      const reason = !otherDialog() && JSON.stringify(found.map((f) => f.reason)) === q.signature ? found[q.index]?.el : undefined;
+      if (reason) watchLastButton();
+      return press(reason);
     }
     case "change":
       return press(otherDialog() ? undefined : changeLink());
@@ -516,8 +533,9 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     case "send": {
       // The one press that changes something. Only LMS's own last button, under exactly the slot that was prepared, with nothing else open or asked.
       const s = booking();
+      if (s.pressed) return { pressed: true }; // By the person, a moment ago. Never twice.
       const buttons = (all(main, "button") as HTMLButtonElement[]).filter((b) => L.never.ids.includes(b.id) && labelled(b, L.booking.send) && !b.disabled);
-      return press(buttons.length === 1 && s.kind === "slot" && !s.busy && !s.dialog && !s.strange && !s.odd && !s.captcha && !s.expired && !s.said.includes("error") && JSON.stringify([s.title, s.rows]) === q.shown ? buttons[0] : undefined, true);
+      return press(document.documentElement.dataset.salud === "not pressed" && buttons.length === 1 && s.kind === "slot" && !s.busy && !s.dialog && !s.strange && !s.odd && !s.captcha && !s.expired && !s.said.includes("error") && JSON.stringify([s.title, s.rows]) === q.shown ? buttons[0] : undefined, true);
     }
     case "since": {
       // The field cannot be typed in. This takes one step towards the wanted day, from whatever is on screen now.

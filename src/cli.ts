@@ -32,7 +32,8 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
   salud book 4 YYYY-MM-DD 09:30
                                shows you exactly that slot and books it if you type yes
   salud book                   says what became of an earlier booking, if that is still open
-  salud login --ai             as login, and an AI program may read this session through salud mcp
+  salud login --ai             as login, and an AI program may read this session, and book a visit,
+                               through salud mcp
   salud mcp                    for AI programs: they start it themselves
   salud status                 whether a session is open
   salud logout                 log out of La Meva Salut, close Chrome, delete its data
@@ -90,7 +91,7 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
   }
   if (name === "status") {
     const { state, minutesLeft, ai } = data as Status;
-    say(state === "open" ? `A session is open. It closes by itself in ${minutesLeft} min or less if you don't use it.${ai ? " An AI program may read it through salud mcp." : ""}` : state === "not confirmed" ? named("A window is open, but no person was confirmed. Only salud inspect and salud logout work.") : named("A window is open, waiting for you to finish salud login."));
+    say(state === "open" ? `A session is open. It closes by itself in ${minutesLeft} min or less if you don't use it.${ai ? " An AI program may read it, and book a visit, through salud mcp." : ""}` : state === "not confirmed" ? named("A window is open, but no person was confirmed. Only salud inspect and salud logout work.") : named("A window is open, waiting for you to finish salud login."));
   } else if (name === "logout") {
     const { lmsLogout } = data as { lmsLogout: boolean | null };
     if (lmsLogout === false) say("La Meva Salut's own logout could not be confirmed.");
@@ -166,7 +167,7 @@ You can also press that button yourself in the Chrome window. The session stays 
     let answer: string;
     do answer = (await prompt("Type yes to book it. Press Enter if you decided not to, or if you pressed the button yourself: ", lost)).trim().toLowerCase(); while (answer && answer !== "yes");
     tell(`${answer ? "Booking it, and then reading" : "Reading"} your agenda. This can take a minute or more. Please leave the Chrome window alone.`);
-    const { visit, page } = (await ask(answer ? "book send" : "book check", options)) as Sent;
+    const { visit, page } = (await ask(answer ? `book send ${name.slice(5)}` : "book check", options)) as Sent;
     if (!visit && page) tell(`\n${PAGES[page]}`);
     if (!visit) throw new SaludError("booking_unknown");
     say(`\nBOOKED: your agenda in La Meva Salut now shows a visit on ${date} at ${time} that was not there before.\n   ${visit.map(line).join("\n   ")}`);
@@ -183,6 +184,10 @@ You can also press that button yourself in the Chrome window. The session stays 
 
 /** One question at the terminal. "meanwhile" can end it. Ctrl-C and the end of the input do too. */
 async function prompt(text: string, meanwhile?: Promise<never>): Promise<string> {
+  // What was typed before the question is no answer to it.
+  process.stdin.resume();
+  await new Promise((r) => { setTimeout(r, 100); });
+  process.stdin.pause();
   if (process.stdin.readableEnded) throw new SaludError("cancelled");
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   const closed = new Promise<never>((_, reject) => { terminal.once("close", () => reject(new SaludError("cancelled"))); });
