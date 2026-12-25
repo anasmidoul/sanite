@@ -358,6 +358,8 @@ nothing at all: open the page yourself first. A page that belongs to another sit
 After you choose a reason for a visit, every booking page except the calendar is refused, because its structure alone could
 tell the reason.
 
+If the Chrome window stays blank for more than half a minute, close it and run `salud login` again.
+
 If `login` stops at a La Meva Salut page and offers it, type `inspect` instead of only pressing Enter. The window then stays open
 for `salud inspect` alone; the commands that read your record refuse to work.
 
@@ -386,7 +388,7 @@ code. Until somebody has compared them with a real record, check what the tool p
 ## Development
 
 ```sh
-npm run check   # types, lint and tests. Needs Chrome; takes about ten minutes
+npm run check   # types, lint and tests. Needs Chrome; takes about a quarter of an hour
 ```
 
 The tests run the real commands and real Chrome against an invented portal with invented people
@@ -402,6 +404,8 @@ The tests run the real commands and real Chrome against an invented portal with 
 - [src/mcp.ts](src/mcp.ts): what an AI program can ask for. It uses the official
   [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), at one exact version. These two are the only packages the tool needs to run
 - [src/labels.ts](src/labels.ts): every Catalan and Spanish text the tool looks for
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) before you change something, and [SECURITY.md](SECURITY.md) to report a weakness.
 
 ## Licence
 

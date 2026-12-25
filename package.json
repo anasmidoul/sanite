@@ -2,7 +2,7 @@
   "name": "salud-cli",
   "version": "0.1.0",
   "private": true,
-  "description": "Unofficial command-line tool that shows you your own prescriptions, appointments and reports from La Meva Salut",
+  "description": "Unofficial command-line tool that shows you your own prescriptions, appointments, reports and notifications from La Meva Salut",
   "license": "MIT",
   "type": "module",
   "bin": {
