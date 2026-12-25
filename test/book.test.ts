@@ -6,7 +6,7 @@ import { type Scenario, SECRET } from "./portal.ts";
 import { CONTROL, failed, Login, raw, session, sleep, until, World } from "./harness.ts";
 
 const SLOT = ["2", "2033-01-05", "11:10"];
-const ENTER = "Type yes to book it, or no:";
+const ENTER = "Type the whole word yes to book it, or no to stop:";
 /** What the terminal sends after a yes. */
 const SEND = `book send ${SLOT.join(" ")}`;
 const mark = (w: World) => `${w.base}/booking`;
@@ -61,7 +61,7 @@ describe("booking", { concurrency: 3 }, () => {
       // The same slot a second time is refused before LMS hears of the reason.
       w.portal.scenario.userSends = false;
       w.portal.clicks.length = 0;
-      failed(await w.run("book", ...SLOT), 33);
+      failed(await w.run("book", "2", "5/1/2033", "11.10"), 33); // The same day and hour, as people write them.
       assert.deepEqual(w.portal.clicks, []);
     }, { lang, sendDelay: 2_500 }));
 
@@ -78,8 +78,8 @@ describe("booking", { concurrency: 3 }, () => {
     w.portal.scenario.booked = [["2033-01-05", "11:10"]];
     w.portal.clicks.length = 0;
     const later = book(w, "2", "2032-12-31", "08:45");
-    await later.sees("Type settled to go on");
-    assert.match(later.text, /still not known what became of an earlier booking[^]*Upcoming appointments of [^]*Dimecres 5 de gener, 2033 · 11:10h[^]*prepared on [^]*five minutes/);
+    await later.sees("type the word settled");
+    assert.match(later.text, /not known whether an earlier booking went through[^]*Upcoming appointments of [^]*Dimecres 5 de gener, 2033 · 11:10h[^]*prepared on [^]*five minutes/);
     await later.type("yes");
     const stopped = await later.done;
     assert.equal(stopped.code, 32);
@@ -87,7 +87,7 @@ describe("booking", { concurrency: 3 }, () => {
     assert.ok(existsSync(mark(w)));
 
     const again = book(w, "2", "2032-12-31", "08:45");
-    await again.sees("Type settled to go on");
+    await again.sees("type the word settled");
     await again.type(" Settled ");
     await again.sees(ENTER);
     assert.match(again.text, /Date +2032-12-31 [^]*Time +08:45/);
@@ -132,12 +132,12 @@ describe("booking", { concurrency: 3 }, () => {
       assert.equal((await w.run("appointments")).code, 0);
       // "salud book" alone settles it, without a new booking.
       const settling = new Login(w, w.spawn("book"));
-      await settling.sees("Type settled to go on");
+      await settling.sees("type the word settled");
       await settling.type("settled");
       assert.equal((await settling.done).code, 0);
       assert.ok(!existsSync(mark(w)));
       assert.match((await w.run("book")).out, /No prepared booking is open/);
-      for (const args of [["settled"], ["hold"], ["drop"], ["check"], ["2"], ["2", "2033-01-05"], ["2", "2033-01-05", "24:00"], ["2", "2033-01-05", "9:30"], ["2", "2033-01-08", "09:30"], ["2", "2020-01-31", "09:30"], ["2", "2033-01-05", "09:30", "--json"]]) assert.equal((await w.run("book", ...args)).code, 2, args.join(" "));
+      for (const args of [["settled"], ["hold"], ["drop"], ["check"], ["2"], ["2", "2033-01-05"], ["2", "2033-01-05", "24:00"], ["2", "2033-01-05", "930"], ["2", "2033-01-08", "09:30"], ["2", "2020-01-31", "09:30"], ["2", "2033-01-05", "09:30", "--json"]]) assert.equal((await w.run("book", ...args)).code, 2, args.join(" "));
     } finally { await w.close(); }
   });
 
@@ -181,7 +181,7 @@ describe("booking", { concurrency: 3 }, () => {
     w.portal.scenario.lateSwap = false;
 
     const settling = book(w, "2", "2032-12-31", "08:45");
-    await settling.sees("Type settled to go on");
+    await settling.sees("type the word settled");
     assert.ok(settling.text.includes(SECRET.visit));
     isClean(settling.text);
     await settling.type("settled");

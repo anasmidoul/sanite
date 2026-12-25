@@ -81,13 +81,13 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud reports` | The list of your reports and lab results of the last two years: date, title, centre and service, and whether each has a PDF or an image. **Each one has a number in front: 1, 2, 3...** It opens none of them |
 | `salud reports 1` | Prints the text of report number 1 of that list. For another one, type its number instead of 1. If the tool is not certain how to read it, it shows no values, says why and opens the original in the Chrome window |
 | `salud reports 1 --window` | Shows the original of report number 1 in a new tab of the Chrome window |
-| `salud reports --from 2020-01-31` | The same list, but from that day on. The day must be written like this, from 1990-01-01 up to today |
+| `salud reports --from 2020-01-31` | The same list, but from that day on: any day from 1990-01-01 up to today. `31/01/2020` is fine too. The numbers can change, so use the ones of the last list you saw |
 | `salud notifications` | The messages that La Meva Salut has sent you: date, title, whole text, whether it shows them as unread, and the text of their link. It opens none of them |
 | `salud notifications --window` | Shows the page with those messages in the Chrome window. On an account with La Meva Salut's older page, nobody knows whether that marks them as read |
 | `salud slots` | **Books a visit step by step.** It lists what a visit can be for, and you type a number. It shows the first free slot and the free hours of that day, and you type an hour or another day. Then it shows exactly that visit, and you type yes or no. See [below](#booking) |
-| `salud slots 4 [YYYY-MM-DD]` | Without questions: the first free slot for reason number 4 of that list, and the free hours of its day, or of the day you give, from Monday to Friday. It reserves nothing. See [below](#free-slots) |
+| `salud slots 4 [YYYY-MM-DD]` | Without questions: the first free slot for reason number 4 of that list, and the free hours of its day, or of the day you give, from Monday to Friday. First run `salud slots` once after each login, to see the list. It reserves nothing. See [below](#free-slots) |
 | `salud book 4 YYYY-MM-DD 09:30` | Without the first questions: shows you exactly that slot, and books it if you type yes |
-| `salud book` | If it is still open what became of an earlier booking: shows your next visits and lets you settle it. If not, the same as `salud slots` |
+| `salud book` | The same as `salud slots`. But if the tool could not tell whether an earlier visit was booked, it first shows your next visits and asks you about it |
 | `salud login --ai` | The same as `login`, and for this session an AI program may read your record and book a visit. See [below](#use-with-an-ai-assistant) |
 | `salud inspect meds` | The structure of a page without your data, to [report a problem](#reporting-a-problem). Also for `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` and `booking` |
 | `salud inspect page` | The same for the La Meva Salut page you have open, such as eConsulta. It presses nothing |
@@ -142,7 +142,7 @@ only known after asking for one reason.
 What to know before you ask for a reason:
 
 - **La Meva Salut receives the reason**, together with what it already knows about you, such as your age and sex. Its page also records the name of the reason you press.
-- One command makes one search. The tool never searches again by itself. Afterwards it leaves the page with La Meva Salut's own buttons.
+- Each reason, day or hour that you type makes one new search, and La Meva Salut receives the reason again. The tool never searches by itself. Afterwards it leaves the page with La Meva Salut's own buttons.
   If a search fails or you stop it, the tool opens your agenda instead, so that no slot stays on screen that you did not choose. After exit code 7 the page stays, because
   it needs you: do not send a slot from there that you did not choose.
 - **A slot that is shown is not reserved.** No reservation was found in La Meva Salut's public page code. The slot can be gone a minute later.
@@ -159,6 +159,7 @@ This is not for emergencies. Call 112, or 061 Salut Respon.
 
 `salud slots` takes you there step by step: what the visit is for, then the day and the hour, then yes or no. If you already know the first two, `salud book 4 YYYY-MM-DD 09:30` goes
 straight to the last step. It uses the numbers of the last list of reasons.
+You can type a day as `2033-01-05` or `5/1/2033`, and an hour as `09:30` or `9:30`.
 
 In that last step the tool looks for the slot again, chooses exactly that day and hour, checks that La Meva Salut
 now proposes the same, and prints the person, professional, service, centre, place and kind of visit. **Nothing is booked at that moment.** Check it, and type `yes` to book it.
@@ -171,16 +172,16 @@ If you type `no`, or press Enter without having pressed that button, the tool sa
 - Then it reads your agenda again. It says **BOOKED** only if a visit with that day and hour is there now and was not there before.
 - Otherwise it says **UNKNOWN** (exit code 34), never "not booked". La Meva Salut can keep an older copy of the agenda for about five minutes, so a new booking may
   not show at once. Look again later, or call your centre. The tool never tries again by itself.
-- NOT BOOKED is said only if that slot is still on screen and the page has noted no press of the last button since the tool chose the reason. From then on that button does nothing there. If you had
+- NOT BOOKED is said only if that slot is still on screen and the page has noted no press of the last button since the tool chose the reason. After NOT BOOKED, that button does nothing on that page. If you had
   gone to another page of La Meva Salut meanwhile, the result is UNKNOWN.
-- After UNKNOWN, or if you leave before the answer, the next `salud book`, also without a slot, first shows your upcoming appointments and when the earlier booking was prepared.
-  You must type that it is settled. If it was for another person, open that person's record first. To remember this, the tool
+- After UNKNOWN, or if you leave before the answer, the next `salud book`, also without a slot, first shows your upcoming appointments and when the earlier booking was prepared. `salud slots` does this at its last step.
+  Once you know what became of it, type `settled`. If it was for another person, open that person's record first. To remember this, the tool
   keeps one small file with only a date and a time in it, `~/Library/Caches/salud-cli/booking`. It stays after logout, until the question is settled.
 - If you press the button yourself, do it only after the tool has said that the slot is ready. If the command stops before that, the tool opens your agenda, unless you have already pressed. After exit code 7 the page stays too.
 - After you press the button, leave the page open until La Meva Salut has answered. The tool waits for that too, and after a minute and a half it stops and leaves that page alone. It notes in the page that the button was pressed, whoever did it.
   In a booking page that you opened yourself it cannot note that, and how the real page looks while it sends is not known: if it showed no change for more than six seconds, the tool could leave too early.
 - A later `salud` command that opens a page takes away a slot that you have not sent, or a request that you are writing in that window.
-- While it waits for you, the 15-minute limit does not count, and other commands are refused, except `salud status` and `salud logout`. The 60-minute limit still counts. If the session ends meanwhile, the
+- While it waits for your yes or no, the 15-minute limit does not count, and other commands are refused, except `salud status` and `salud logout`. The 60-minute limit still counts. If the session ends meanwhile, the
   result is UNKNOWN.
 - If there is already a visit on that day at that hour, or the slot is gone, it starts nothing (33, 31).
 
@@ -254,7 +255,7 @@ At `salud login --ai`, confirm the person, read the notice and type yes. `salud 
 - The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots.
 - **It can really book a primary care visit for you**, in two steps: it puts the slot on screen, and then it presses the last button. It is told to do that only if you ask for that visit, but the tool cannot check it.
   AI programs normally ask you before such a step: read that question, and never choose to always allow `send_booking`. An AI program can only send what an AI program prepared, once, and only if it names exactly that reason, day and hour again. It can never send a booking that you prepared. While a booking or a
-  request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. The 15-minute limit still counts then, except while `salud book` waits in the terminal. It does not notice other
+  request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book` or `salud slots`, pressed Enter in the terminal. The 15-minute limit still counts then, except while the tool waits for your yes or no in the terminal. It does not notice other
   pages on which you go on by hand, such as La Meva Salut's questions about a reason: ask the AI nothing until you are done there. After UNKNOWN, only you can allow a new booking, in the terminal: `salud book`.
 - An AI program gets at most about three minutes for one answer. With about 20 or more upcoming visits, fewer if La Meva Salut is slow, the list does not finish and
   the AI gets an error. `salud appointments` in the terminal has no such limit.
@@ -375,8 +376,8 @@ Without `npm link`, write these two lines instead: `command = "/full/path/to/nod
   keeps a cache inside the temporary profile, in `~/Library/Caches/salud-cli`, which is deleted when the session
   ends. After a crash or power cut, the next `salud` command deletes it. If it cannot be deleted, the tool says so (exit code 38).
 - Your terminal may keep what was printed in its scrollback.
-  It also saves the commands you type, in `~/.zsh_history` and `~/.zsh_sessions`. After `salud slots` or `salud book` that includes the number of the
-  reason, and the day and hour if you gave them. `salud logout` does not delete that.
+  It also saves the commands you type, in `~/.zsh_history` and `~/.zsh_sessions`. If you type them in the command, as in
+  `salud book 4 YYYY-MM-DD 09:30`, that includes the number of the reason, the day and the hour. `salud logout` does not delete that.
 - If the session ends by timeout or by closing Chrome, the tool does not press "Tancar sessió". The login data is deleted
   with the profile, but it is not known when La Meva Salut ends the login on its side. Use `salud logout` when you can.
 - **Other programs running as your macOS user can use an open session.** They could ask the tool for the same

@@ -209,14 +209,15 @@ describe("reports from an earlier day", { concurrency: 3 }, () => {
       await w.login();
       const before = w.portal.hits.length;
       const madrid = (ms: number) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
-      const bad = ["2020-02-30", "2021-02-29", "2020-13-01", "2020-1-31", "31/01/2020", "1989-12-31", madrid(Date.now() + 864e5), "2020-01-31T00:00", "+2020-01-31", "2020-01-31\n", "today", ""];
+      const bad = ["2020-02-30", "2021-02-29", "2020-13-01", "2020-1-31", "31/02/2020", "1989-12-31", madrid(Date.now() + 864e5), "2020-01-31T00:00", "+2020-01-31", "2020-01-31\n", "today", ""];
       for (const args of [...bad.map(from), ["reports", "--from"], ["reports", "--from", "2020-01-31", "--window"], ["reports", "--from", "2020-01-31", "3"], ["meds", "--past"], ["appointments", "--previous"], ["meds", "--previous", "--from", "2020-01-31"], ["reports", "from", "2020-01-31"]]) {
         const r = await w.run(...args);
         assert.deepEqual([r.code, r.out], [2, ""], args.join(" "));
       }
       for (const command of ["reports --from 2020-02-30", "reports --from 2020-01-31 --window", "previous-meds", "meds --previous x"]) assert.equal(await raw(w, command), "", command);
       assert.equal(w.portal.hits.length, before);
-      assert.equal((await w.run(...from(madrid(Date.now())))).code, 0);
+      // As people write it here.
+      assert.equal((await w.run(...from(madrid(Date.now()).split("-").reverse().join("/")))).code, 0);
     } finally { await w.close(); }
   });
 });

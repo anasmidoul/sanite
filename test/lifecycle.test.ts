@@ -135,7 +135,7 @@ describe("lifecycle", { concurrency: 3 }, () => {
     const [a, b] = [w.spawn("login"), w.spawn("login")];
     const texts = ["", ""];
     [a, b].forEach((c, i) => { c.stdout!.on("data", (d) => { texts[i] += d; }); c.stderr!.on("data", (d) => { texts[i] += d; }); });
-    await until(() => texts.some((t) => t.includes("Press Enter")) && texts.some((t) => t.includes("already open")), 15_000, () => texts.join("\n---\n"));
+    await until(() => texts.some((t) => t.includes("Press Enter")) && texts.some((t) => t.includes("already have a session open")), 15_000, () => texts.join("\n---\n"));
     a.kill(); b.kill();
     await gone(w);
   });

@@ -84,13 +84,13 @@ Si pots obrir l'historial de més d'una persona, primer tria la persona a la fin
 | `salud reports` | La llista dels teus informes i resultats de laboratori dels últims dos anys: data, títol, centre i servei, i si cadascun té un PDF o una imatge. **Cadascun porta un número al davant: 1, 2, 3...** No n'obre cap |
 | `salud reports 1` | Escriu el text de l'informe número 1 d'aquella llista. Per a un altre informe, escriu el seu número en lloc de l'1. Si l'eina no té la certesa de com s'ha de llegir, no mostra cap valor, diu per què i obre l'original a la finestra de Chrome |
 | `salud reports 1 --window` | Mostra l'original de l'informe número 1 en una pestanya nova de la finestra de Chrome |
-| `salud reports --from 2020-01-31` | La mateixa llista, però des d'aquell dia. El dia s'ha d'escriure així, des de 1990-01-01 fins avui |
+| `salud reports --from 2020-01-31` | La mateixa llista, però des d'aquell dia: qualsevol dia des de 1990-01-01 fins avui. També pots escriure `31/01/2020`. Els números poden canviar: fes servir els de l'última llista que has vist |
 | `salud notifications` | Els missatges que t'ha enviat La Meva Salut: data, títol, text sencer, si els mostra com a no llegits, i el text de l'enllaç. No n'obre cap |
 | `salud notifications --window` | Mostra la pàgina d'aquests missatges a la finestra de Chrome. Si el teu compte té la pàgina més antiga de La Meva Salut, no se sap si això els marca com a llegits |
 | `salud slots` | **Reserva una visita pas a pas.** Mostra per a què pot ser una visita, i tu escrius un número. Mostra la primera hora lliure i les hores lliures d'aquell dia, i tu escrius una hora o un altre dia. Després mostra exactament aquella visita, i tu escrius «yes» (sí) o «no». Mira [més avall](#reservar-una-cita) |
-| `salud slots 4 [YYYY-MM-DD]` | Sense preguntes: la primera hora lliure per al motiu número 4 d'aquella llista, i les hores lliures d'aquell dia, o del dia que indiquis, de dilluns a divendres. No reserva res. Mira [més avall](#hores-lliures) |
+| `salud slots 4 [YYYY-MM-DD]` | Sense preguntes: la primera hora lliure per al motiu número 4 d'aquella llista, i les hores lliures d'aquell dia, o del dia que indiquis, de dilluns a divendres. Abans, executa `salud slots` un cop després de cada inici de sessió, per veure la llista. No reserva res. Mira [més avall](#hores-lliures) |
 | `salud book 4 YYYY-MM-DD 09:30` | Sense les primeres preguntes: et mostra exactament aquella hora, i la reserva si escrius «yes» |
-| `salud book` | Si encara no se sap com va acabar una reserva anterior: mostra les teves properes visites i et deixa resoldre-ho. Si no, el mateix que `salud slots` |
+| `salud book` | El mateix que `salud slots`. Però si l'eina no va poder saber si una visita anterior va quedar reservada, primer mostra les teves properes visites i t'ho pregunta |
 | `salud login --ai` | El mateix que `login`, i durant aquesta sessió un programa d'IA pot llegir el teu historial i reservar una visita. Mira [més avall](#ús-amb-un-assistent-dia) |
 | `salud inspect meds` | L'estructura d'una pàgina sense les teves dades, per [informar d'un problema](#informar-dun-problema). També per a `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` i `booking` |
 | `salud inspect page` | El mateix per a la pàgina de La Meva Salut que tens oberta, com ara eConsulta. No hi prem res |
@@ -140,12 +140,12 @@ quan s'ha consultat un motiu concret.
 
 - Per a la majoria dels motius, La Meva Salut proposa un dia i una hora. A la llista no porten cap marca.
 - Els altres porten la marca `[only in the window: ...]` (només a la finestra), perquè La Meva Salut primer et fa preguntes, només accepta una sol·licitud escrita o obre una altra llista. L'eina no n'obre cap. Posa
-  la finestra de Chrome al davant i continues tu. No respon mai cap pregunta ni escriu cap text per tu.
+  la finestra de Chrome al davant, i allà continues tu. No respon mai cap pregunta ni escriu cap text per tu.
 
 Què has de saber abans de consultar un motiu:
 
 - **La Meva Salut rep el motiu**, juntament amb el que ja sap de tu, com ara l'edat i el sexe. La seva pàgina també registra el nom del motiu que prems.
-- Una ordre fa una sola cerca. L'eina no torna mai a cercar tota sola. Després surt de la pàgina amb els botons de La Meva Salut.
+- Cada motiu, dia o hora que escrius fa una cerca nova, i La Meva Salut torna a rebre el motiu. L'eina no cerca mai tota sola. Després surt de la pàgina amb els botons de La Meva Salut.
   Si una cerca falla o l'atures, l'eina obre la teva agenda, perquè no quedi a la pantalla cap hora que no hagis triat. Després del codi de sortida 7 la pàgina es queda oberta, perquè
   et necessita a tu: no hi enviïs cap hora que no hagis triat.
 - **Una hora que es mostra no està reservada.** Al codi públic de la pàgina de La Meva Salut no s'ha trobat res que la reservi. Un minut després, l'hora pot haver desaparegut.
@@ -162,6 +162,7 @@ Això no és per a urgències. Truca al 112, o al 061 Salut Respon.
 
 `salud slots` t'hi porta pas a pas: per a què és la visita, després el dia i l'hora, i després sí o no. Si ja saps les dues primeres coses, `salud book 4 YYYY-MM-DD 09:30` va
 directament a l'últim pas. Fa servir els números de l'última llista de motius.
+El dia es pot escriure `2033-01-05` o `5/1/2033`, i l'hora `09:30` o `9:30`.
 
 En aquest últim pas, l'eina torna a buscar aquella hora, tria exactament aquell dia i aquella hora, comprova que La Meva Salut
 ara proposa el mateix, i mostra la persona, el professional, el servei, el centre, el lloc i la modalitat de la visita. **En aquell moment no hi ha res reservat.** Comprova-ho, i escriu `yes` per reservar-la.
@@ -174,16 +175,16 @@ Si escrius `no`, o prems Enter sense haver premut aquell botó, l'eina diu **NOT
 - Després torna a llegir la teva agenda. Diu **BOOKED** (reservada) només si ara hi ha una visita aquell dia i a aquella hora, i abans no hi era.
 - Si no, diu **UNKNOWN** (no se sap; codi de sortida 34), mai «no reservada». La Meva Salut pot conservar una còpia més antiga de l'agenda durant uns cinc minuts, i per això una reserva nova
   pot no sortir de seguida. Torna-ho a mirar més tard, o truca al teu centre. L'eina no ho torna a provar mai tota sola.
-- NOT BOOKED només surt si aquella hora encara és a la pantalla i la pàgina no ha anotat que ningú hagi premut l'últim botó des que l'eina ha triat el motiu. A partir de llavors, aquell botó ja no hi fa res. Si mentrestant havies
+- NOT BOOKED només surt si aquella hora encara és a la pantalla i la pàgina no ha anotat que ningú hagi premut l'últim botó des que l'eina ha triat el motiu. Després de NOT BOOKED, aquell botó ja no fa res en aquella pàgina. Si mentrestant havies
   anat a una altra pàgina de La Meva Salut, el resultat és UNKNOWN.
-- Després d'UNKNOWN, o si marxes abans de la resposta, el següent `salud book`, també sense cap hora, primer mostra les teves properes cites i quan es va preparar la reserva anterior.
-  Has d'escriure que ja està resolta (en anglès: «settled»). Si era per a una altra persona, obre primer l'historial d'aquella persona. Per recordar-ho, l'eina
+- Després d'UNKNOWN, o si marxes abans de la resposta, el següent `salud book`, també sense cap hora, primer mostra les teves properes cites i quan es va preparar la reserva anterior. `salud slots` ho fa a l'últim pas.
+  Quan sàpigues com va acabar, escriu `settled` (resolta). Si era per a una altra persona, obre primer l'historial d'aquella persona. Per recordar-ho, l'eina
   conserva un fitxer petit que només conté una data i una hora, `~/Library/Caches/salud-cli/booking`. Es conserva després de tancar la sessió, fins que això queda resolt.
 - Si prems tu el botó, fes-ho només quan l'eina hagi dit que l'hora està a punt. Si l'ordre s'atura abans, l'eina obre la teva agenda, tret que ja l'hagis premut. Després del codi de sortida 7, la pàgina també es queda oberta.
 - Quan hagis premut el botó, deixa la pàgina oberta fins que La Meva Salut hagi respost. L'eina també ho espera, i passat un minut i mig s'atura i no toca aquella pàgina. Anota a la pàgina que el botó s'ha premut, tant si ho has fet tu com si ho ha fet ella.
   En una pàgina de cites que hagis obert tu no ho pot anotar, i no se sap quin aspecte té la pàgina real mentre envia: si no mostrés cap canvi durant més de sis segons, l'eina podria marxar-ne massa aviat.
 - Una ordre posterior de `salud` que obri una pàgina treu de la pantalla una hora que no hagis enviat, o una sol·licitud que estiguis escrivint en aquella finestra.
-- Mentre l'eina t'espera, el límit de 15 minuts no compta, i les altres ordres es rebutgen, menys `salud status` i `salud logout`. El límit de 60 minuts sí que compta. Si mentrestant s'acaba la sessió, el
+- Mentre l'eina espera el teu «yes» o «no», el límit de 15 minuts no compta, i les altres ordres es rebutgen, menys `salud status` i `salud logout`. El límit de 60 minuts sí que compta. Si mentrestant s'acaba la sessió, el
   resultat és UNKNOWN.
 - Si ja hi ha una visita aquell dia a aquella hora, o si l'hora ja no hi és, no comença res (33, 31).
 
@@ -200,7 +201,7 @@ Cada error té el seu propi missatge a la sortida d'errors i el seu propi codi d
 |---|---|
 | 0 | Fet |
 | 3 | No hi ha cap sessió oberta |
-| 4 | La Meva Salut ha acabat la sessió |
+| 4 | La Meva Salut ha tancat la sessió |
 | 5 / 6 | No està clar de qui és l'historial obert / l'historial ha canviat al d'una altra persona |
 | 7 | Una sala d'espera, una comprovació, un avís, una denegació, una altra llengua o una pàgina traduïda per Chrome. L'eina s'atura i ho deixa a les teves mans |
 | 8 | La pàgina és diferent de la que l'eina coneix |
@@ -257,7 +258,7 @@ Amb `salud login --ai`, confirma la persona, llegeix l'avís i escriu yes. `salu
 - La IA pot demanar l'estat de la sessió, qualsevol llista que `salud` et pugui mostrar a tu, el text d'un informe i les hores lliures.
 - **Pot reservar de debò una visita d'atenció primària per tu**, en dos passos: posa l'hora a la pantalla, i després prem l'últim botó. Se li diu que ho faci només si li demanes aquella visita, però l'eina no ho pot comprovar.
   Normalment, els programes d'IA et pregunten abans d'un pas així: llegeix aquella pregunta, i no triïs mai que `send_booking` estigui sempre permès. Un programa d'IA només pot enviar el que ha preparat un programa d'IA, una vegada, i només si torna a dir exactament aquell motiu, aquell dia i aquella hora. No pot enviar mai una reserva que hagis preparat tu. Mentre hi ha a la pantalla una reserva, o una
-  sol·licitud que escrius tu, l'eina rebutja qualsevol altra cosa que demani la IA, fins que s'hagi enviat o hagis marxat d'aquella pàgina amb «Sortir» («Salir») i, si has fet servir `salud book`, hagis premut Enter al terminal. Mentrestant, el límit de 15 minuts continua comptant, menys quan `salud book` espera al terminal. L'eina no s'adona d'altres
+  sol·licitud que escrius tu, l'eina rebutja qualsevol altra cosa que demani la IA, fins que s'hagi enviat o hagis marxat d'aquella pàgina amb «Sortir» («Salir») i, si has fet servir `salud book` o `salud slots`, hagis premut Enter al terminal. Mentrestant, el límit de 15 minuts continua comptant, menys quan l'eina espera el teu «yes» o «no» al terminal. L'eina no s'adona d'altres
   pàgines on continues tu a mà, com ara les preguntes de La Meva Salut sobre un motiu: no demanis res a la IA fins que hi hagis acabat. Després d'UNKNOWN, només tu pots permetre una reserva nova, al terminal: `salud book`.
 - Un programa d'IA té com a màxim uns tres minuts per a cada resposta. Amb unes 20 properes visites o més (amb menys, si La Meva Salut va lenta), la llista no s'acaba i
   la IA rep un error. `salud appointments` al terminal no té aquest límit.
@@ -378,8 +379,8 @@ Sense `npm link`, escriu aquestes dues línies en lloc seu: `command = "/full/pa
   té una memòria cau dins del perfil temporal, a `~/Library/Caches/salud-cli`, que s'esborra quan la sessió
   s'acaba. Després d'una fallada o d'un tall de corrent, l'esborra la següent ordre `salud`. Si no es pot esborrar, l'eina ho diu (codi de sortida 38).
 - El teu terminal pot conservar el que s'hi ha escrit, i es pot tornar a veure desplaçant-se amunt.
-  També desa les ordres que escrius, a `~/.zsh_history` i `~/.zsh_sessions`. Després de `salud slots` o `salud book`, això inclou el número del
-  motiu, i el dia i l'hora si els has indicat. `salud logout` no ho esborra.
+  També desa les ordres que escrius, a `~/.zsh_history` i `~/.zsh_sessions`. Si els escrius a l'ordre, com a
+  `salud book 4 YYYY-MM-DD 09:30`, això inclou el número del motiu, el dia i l'hora. `salud logout` no ho esborra.
 - Si la sessió s'acaba perquè s'esgota el temps o perquè tanques Chrome, l'eina no prem «Tancar sessió». Les dades d'inici de sessió s'esborren
   amb el perfil, però no se sap quan La Meva Salut dona la sessió per acabada al seu costat. Fes servir `salud logout` sempre que puguis.
 - **Altres programes que s'executen amb el teu usuari de macOS poden fer servir una sessió oberta.** Podrien demanar a l'eina les mateixes

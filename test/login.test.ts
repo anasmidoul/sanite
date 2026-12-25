@@ -22,7 +22,7 @@ test("zero bytes reach Chrome before Enter, whatever else is run", async () => {
     await sleep(5500); // The timer in daemon.ts that asks Chrome for its tabs runs every 5 s.
     assert.equal(sent(), "");
     await login.type("");
-    await login.sees("a page that needs you");
+    await login.sees("something that needs you");
     // Which tabs are open, and bring the window forward. Nothing is attached, because the only tab is not on LMS.
     assert.deepEqual(sent().split("\0").filter(Boolean).map((m) => JSON.parse(m).method), ["Target.getTargets", "Target.activateTarget"]);
     login.child.kill("SIGINT");
@@ -62,7 +62,7 @@ test("a hostile name cannot control the terminal, and a notice stops the login",
     const login = await w.openLogin();
     await w.userLogsIn();
     await login.type("");
-    await login.sees("a page that needs you");
+    await login.sees("something that needs you");
     await until(() => /type inspect[^]*Press Enter/.test(login.text));
     w.portal.scenario.dialog = false;
     await sleep(600);
