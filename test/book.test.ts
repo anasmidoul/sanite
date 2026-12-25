@@ -445,6 +445,15 @@ describe("booking", { concurrency: 3 }, () => {
     await b.sees("Reading your agenda");
     b.child.stdin!.end();
     assert.match((await b.done).out, /UNKNOWN/);
+    // Ctrl-C in the moment before the question ends it.
+    rmSync(mark(w));
+    const c = new Login(w, w.inTerminal("book", ...SLOT));
+    await new Promise<void>((seen) => { c.child.stdout!.on("data", () => { if (c.text.includes("60 minutes after login")) seen(); }); });
+    await sleep(40);
+    c.child.stdin!.write("\x03");
+    await c.sees("UNKNOWN");
+    c.child.stdin!.end();
+    await c.done;
     assert.equal(pressed(w), 0);
   }));
 

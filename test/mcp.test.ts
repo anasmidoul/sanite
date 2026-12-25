@@ -364,7 +364,7 @@ describe("AI access", { concurrency: 3 }, () => {
         for (const name of ["check_booking", "list_appointments"]) {
           const { isError, content: [answer] } = await call(name);
           assert.ok(isError);
-          assert.match(answer!.text, /may still be sending[^]*leave it yourself/);
+          assert.match(answer!.text, /may still be sending[^]*leave that page yourself/);
           assert.doesNotMatch(answer!.text, /call send_booking/);
         }
       }

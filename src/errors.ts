@@ -35,7 +35,7 @@ export const ERRORS = {
   booking_unknown: [34, "UNKNOWN: the tool cannot tell whether the visit is booked. This does NOT mean that it is not. The agenda does not show it, or could not be read. La Meva Salut can go on showing an older copy of the agenda for about five minutes. Do not send it again before you know. Wait five minutes, look at the agenda in the Chrome window or with salud appointments, or call your centre."],
   booking_waiting: [35, "A booking is on screen in the Chrome window. It waits for the patient, who sends it or not."],
   no_booking: [36, "No prepared booking is open."],
-  still_sending: [37, "La Meva Salut may still be sending a booking or a request, so the tool leaves that page alone. Wait a little and try again. If the page hangs, leave it yourself in the Chrome window."],
+  still_sending: [37, "La Meva Salut may still be sending a booking or a request, so the tool leaves that page alone. Wait a little and try again. If you see that nothing is being sent, leave that page yourself in the Chrome window."],
   not_deleted: [38, "The temporary data could not all be deleted. It is still in ~/Library/Caches/salud-cli and can hold your login and pages you saw. If your disk is full, free some space. Then run: salud status"],
   unsupported: [19, "This version only works on macOS."],
 } as const satisfies Record<string, readonly [number, string]>;
