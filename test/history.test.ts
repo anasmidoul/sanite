@@ -105,6 +105,7 @@ describe("finished prescriptions and past appointments", { concurrency: 3 }, () 
     for (const args of [PREVIOUS, PAST]) assert.equal((await go({ laterDelay: 2_500, delay: 1_000 }, ...args)).code, 0);
     for (const change of [{ unknownSection: true }, { meds: 0, asNeeded: 0 }]) assert.equal((await go(change, ...PREVIOUS)).code, 0);
     assert.equal((await go({ appointments: 0 }, ...PAST)).code, 0);
+    assert.match((await go({ pastLate: 1_100 }, ...PAST)).out, /\n2 past appointments\n/);
   }));
 
   test("the agenda gets more time than other pages", async () => {

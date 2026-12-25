@@ -468,6 +468,7 @@ describe("booking", { concurrency: 3 }, () => {
       assert.match(r.out, /\nNOT BOOKED\. Nobody pressed the last button, and the tool has left that page\.\n$/);
       assert.doesNotMatch(r.err, /UNKNOWN/);
       assert.ok(!existsSync(mark(w)));
+      assert.match((await w.run("inspect", "page")).out, /"Agenda"/);
       w.portal.scenario.userSends = true;
       await sleep(700);
       assert.deepEqual([w.portal.clicks.includes("Enviar sol·licitud"), w.portal.scenario.booked], [false, []]);
