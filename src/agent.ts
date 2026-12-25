@@ -402,6 +402,10 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       const after = next?.tagName === "P" ? next.nextElementSibling : next;
       return !is(text(el), known) || Boolean(after && after.tagName !== "H3" && seen(after) && (text(after) || after.querySelector("button,a")));
     });
+    // Before the first h2 only the title, and between the first heading and the next h2 only headings, each with its one text.
+    const near = (el: Element, at: Element, side: number) => Boolean(at.compareDocumentPosition(el) & side);
+    state.more ||= state.ready && first !== -1 && leaves(main!).some((el) => !el.closest('h1,h3,button,a,[role="alert"]') && !is(text(el), L.appointmentUntitled) &&
+      (near(el, parts[start]!, Node.DOCUMENT_POSITION_PRECEDING) || (near(el, parts[first]!, Node.DOCUMENT_POSITION_FOLLOWING) && (end === -1 || near(el, parts[end]!, Node.DOCUMENT_POSITION_PRECEDING)) && el.closest("p")?.previousElementSibling?.tagName !== "H3")));
     state.more ||= state.ready && parts.slice(start + 1).some((el) => el.tagName === "H2" && text(el) && !is(text(el), L.appointmentActions));
     for (const el of parts) {
       const next = el.nextElementSibling;

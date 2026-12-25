@@ -233,6 +233,16 @@ describe("free slots", { concurrency: 3 }, () => {
     const none = await go({ booking: false }, "slots");
     failed(none, 26);
     assert.match(none.err, /may not offer online booking/);
+    // Also when LMS does not answer: the way back to the agenda must not wait for it.
+    await go({}, "slots");
+    w.portal.clicks.length = 0;
+    const unanswered = w.spawn("slots", "2");
+    await until(() => w.portal.clicks.includes("reason Febre"));
+    await sleep(600);
+    w.portal.scenario.stalled = true;
+    unanswered.kill("SIGINT");
+    await sleep(1_000);
+    await nothingToSend("Ctrl-C, no answer");
   }));
 
   test("another person's record is never shown, and page text stays text", () => steps(async (go) => {

@@ -34,9 +34,11 @@ Type these lines in the Terminal app:
 ```sh
 git clone https://github.com/anasmidoul/salud-cli.git
 cd salud-cli
-npm ci             # installs the build tools and builds the tool
-npm link           # makes "salud" available in every terminal (undo: npm rm -g salud-cli)
+npm ci
+npm link
 ```
+
+`npm ci` installs the build tools and builds the tool. `npm link` makes `salud` available in every terminal. To undo it: `npm rm -g salud-cli`.
 
 Without `git`: on GitHub, choose Code > Download ZIP and unpack it. Type `cd ` with a space, drag the folder into the Terminal window, press Enter, and go on with `npm ci`.
 
@@ -49,21 +51,23 @@ repeat all the install steps in the new folder, also `npm link`. If an AI progra
 ## Use
 
 ```sh
-salud login          # opens Chrome. Log in, wait for the home page, come back and press Enter
-salud meds           # active prescriptions
-salud meds --previous                 # finished prescriptions
-salud appointments   # upcoming appointments
-salud appointments --past             # past appointments
-salud reports        # numbered list of reports and lab results of the last two years
-salud reports --from 2020-01-31       # the same, from that day on
-salud reports 3      # the text of report number 3 of the list you last saw
-salud notifications  # your notifications, with their whole text
-salud slots          # the reasons for a primary care visit, numbered
-salud slots 4        # the first free slot for reason number 4 of that list, and the free hours of that day
-salud slots 4 YYYY-MM-DD              # the same, with the free hours of that day (Monday to Friday)
-salud book 4 YYYY-MM-DD 09:30         # puts that slot on screen. You check it and send it yourself
-salud logout         # logs out, closes Chrome, deletes its data
+salud login
+salud meds
+salud meds --previous
+salud appointments
+salud appointments --past
+salud reports
+salud reports --from 2020-01-31
+salud reports 3
+salud notifications
+salud slots
+salud slots 4
+salud slots 4 YYYY-MM-DD
+salud book 4 YYYY-MM-DD 09:30
+salud logout
 ```
+
+After `salud login`, log in in the Chrome window, wait for the home page, come back and press Enter.
 
 La Meva Salut must be in **Catalan or Spanish**. If it shows its cookie notice, answer it before you press Enter: Chrome
 starts empty, so the notice comes back at every login.
@@ -84,7 +88,7 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud reports 3 --window` | Opens the original of report number 3 in a new tab of the Chrome window |
 | `salud notifications [--json]` | Date, title and text of every notification, whether La Meva Salut shows it as unread, and the text of its link if it shows one. It opens none of them |
 | `salud slots [--json]` | The reasons for a primary care visit that La Meva Salut lists, numbered and in sections, and whether each one leads to slots. It opens none of them |
-| `salud slots 4 [YYYY-MM-DD] [--json]` | The first free slot La Meva Salut proposes for reason number 4, and the hours it shows for that day or for the day you give. It reserves nothing. See [below](#free-slots) |
+| `salud slots 4 [YYYY-MM-DD] [--json]` | The first free slot La Meva Salut proposes for reason number 4, and the hours it shows for that day or for the day you give, from Monday to Friday. It reserves nothing. See [below](#free-slots) |
 | `salud book 4 YYYY-MM-DD 09:30` | Puts exactly that slot on screen in the Chrome window and waits. You send it or not. Then it looks at your agenda. See [below](#booking) |
 | `salud book` | If it is still open what became of an earlier booking: shows your upcoming appointments and lets you settle it |
 | `salud login --ai` | The same as `login`, and for this session an AI program may read your record. See [below](#use-with-an-ai-assistant) |
@@ -164,6 +168,7 @@ window and press "Enviar sol·licitud" ("Enviar solicitud") yourself, then press
 - After UNKNOWN, or if you leave before the answer, the next `salud book`, also without a slot, first shows your upcoming appointments and when the earlier booking was prepared.
   You must type that it is settled. If it was for another person, open that person's record first. To remember this, the tool
   keeps one small file with only a date and a time in it, `~/Library/Caches/salud-cli/booking`. It stays after logout, until the question is settled.
+- Press the button only after the tool has said that the slot is ready. If the command stops before that, the tool opens your agenda at once, even if you have already pressed.
 - After you press the button, leave the page open until La Meva Salut has answered. The tool waits for that too before it goes to another page. How the real page looks while it
   sends is not known: if it showed no change for more than six seconds, the tool could leave too early.
 - A later `salud` command that opens a page takes away a slot that you have not sent, or a request that you are writing in that window.
@@ -230,9 +235,11 @@ that item's `notFound`.
 It is **off** until you allow it, and only for one session at a time:
 
 ```sh
-salud login --ai     # log in as usual, confirm the person, read the notice, type yes
-salud logout         # ends the session, and the AI's access with it
+salud login --ai
+salud logout
 ```
+
+At `salud login --ai`, confirm the person, read the notice and type yes. `salud logout` also ends the AI's access.
 
 - **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms. The AI program
   may also keep the conversation on your disk. `salud` cannot take anything back.
@@ -280,6 +287,8 @@ tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
 
+Without `npm link`, write these two lines instead: `command = "/full/path/to/node"` and `args = ["/full/path/to/salud-cli/dist/main.js", "mcp"]`.
+
 ## Known limits
 
 - La Meva Salut may not show everything. Some centres are not connected to its agenda, and it can hide a
@@ -300,7 +309,9 @@ default_tools_approval_mode = "prompt"
   you that there is more in the Chrome window (`moreInWindow` in the JSON). La Meva Salut may fetch the document when the visit is opened.
 - La Meva Salut may add some things to an opened visit or prescription a moment later, such as the address, an attached document or the last dispensing. The tool waits
   about six seconds for them, on every visit, so a long agenda takes a while. "Not found", "-" or no line about a document can therefore also mean that La Meva Salut was slower than that, or could not load it.
-- Something the tool does not know on an opened prescription, or on its card or the card of a visit, is not printed. A line tells you that there is more in the Chrome window (`moreInWindow`).
+- An unknown block or row of an opened prescription, and an extra line on its card or on the card of a visit, are not printed: a line tells you that there is more in the
+  Chrome window (`moreInWindow`). Text that La Meva Salut might put elsewhere on an opened prescription or on a card would go unnoticed.
+- **Never read**: the format, type of treatment and number of a prescription, the group and code of the professional, how to contact the centre of a visit, and what can be done with a visit, such as changing it.
 - Finished prescriptions and past appointments are reached through La Meva Salut's own links. If the agenda shows no link to past appointments, you get exit code 26, which
   does not mean there are none.
 - La Meva Salut writes the centre and the service of a report as one text, and calls the report by its description or, if
@@ -353,6 +364,8 @@ default_tools_approval_mode = "prompt"
   keeps a cache inside the temporary profile, in `~/Library/Caches/salud-cli`, which is deleted when the session
   ends. After a crash or power cut, the next `salud` command deletes it. If it cannot be deleted, the tool says so (exit code 38).
 - Your terminal may keep what was printed in its scrollback.
+  It also saves the commands you type, in `~/.zsh_history` and `~/.zsh_sessions`. After `salud slots` or `salud book` that includes the number of the
+  reason, and the day and hour if you gave them. `salud logout` does not delete that.
 - If the session ends by timeout or by closing Chrome, the tool does not press "Tancar sessió". The login data is deleted
   with the profile, but it is not known when La Meva Salut ends the login on its side. Use `salud logout` when you can.
 - **Other programs running as your macOS user can use an open session.** They could ask the tool for the same
@@ -402,8 +415,10 @@ code. Until somebody has compared them with a real record, check what the tool p
 ## Development
 
 ```sh
-npm run check   # types, lint and tests. Needs Chrome; takes about a quarter of an hour
+npm run check
 ```
+
+It checks types and lint and runs the tests. It needs Chrome and takes about a quarter of an hour.
 
 The tests run the real commands and real Chrome against an invented portal with invented people
 ([test/portal.ts](test/portal.ts)). Never develop against your own record with an AI assistant watching.

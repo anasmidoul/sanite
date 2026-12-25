@@ -16,13 +16,15 @@ const SOURCE = "Some appointments may be missing without any warning: La Meva Sa
 const TITLE = "La Meva Salut picks some titles itself, and a title can name another speciality than the visit has. Trust the service more.";
 // Facts about LMS itself, from its public pages and code, that a list on its own would not reveal.
 const LIMITS: Record<Screen, string[]> = {
-  meds: [HOSPITAL, "A \"-\" or a missing last dispensing can also mean that La Meva Salut could not load it."],
+  meds: [HOSPITAL, "A \"-\" or a missing last dispensing can also mean that La Meva Salut could not load it.",
+    "Not read here: the format, type of treatment and number of a prescription, and the group and code of the professional. See the Chrome window."],
   "previous-meds": [
     "These prescriptions are finished. Only their name and end date are shown here.",
     "Older ones may be missing. When La Meva Salut has none to show, it speaks of the last 3 years only. With a list, it names no period.",
     HOSPITAL,
   ],
-  appointments: [SOURCE, TITLE, "A \"-\", a field that was not found, or no word about an attached document can also mean that La Meva Salut could not load it, or not in time."],
+  appointments: [SOURCE, TITLE, "A \"-\", a field that was not found, or no word about an attached document can also mean that La Meva Salut could not load it, or not in time.",
+    "Not read here: how to contact the centre, and what can be done with a visit, such as changing it. See the Chrome window."],
   "past-appointments": [SOURCE, TITLE, "Not in this list: a visit from earlier today, which is still among the upcoming ones, an eConsulta, and a video visit of more than a year ago."],
   reports: ["OLDER REPORTS MAY BE MISSING. La Meva Salut lists only the period above. For older ones, ask for an earlier first day, for example: reports --from 2020-01-31"],
   notifications: ["The tool opened no notification. As far as La Meva Salut's public page code shows, listing them marks none as read. Some may have a link that the list does not show."],

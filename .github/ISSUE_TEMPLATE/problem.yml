@@ -7,11 +7,11 @@ body:
         **This page is public. Never paste health data.** No output of `salud meds`, `appointments`, `reports` or similar, no names, dates, centres, medicines or results, and no screenshots.
   - type: input
     id: command
-    attributes: { label: Command, placeholder: salud reports }
+    attributes: { label: Command, description: "Without the numbers, days and hours you typed, for example: salud book. The number of a reason can tell why you need a visit.", placeholder: salud reports }
     validations: { required: true }
   - type: input
     id: code
-    attributes: { label: Error message and exit code, description: "The messages of the tool never contain your data. To see the exit code, run: echo $?" }
+    attributes: { label: Error message and exit code, description: "The messages hold no names or medical text, but one says how many reports you have: leave that number out. To see the exit code, run: echo $?" }
     validations: { required: true }
   - type: dropdown
     id: language

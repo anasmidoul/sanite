@@ -245,7 +245,7 @@ const isHeading = ({ runs }: Row) => runs.filter((r) => isHead(r.text)).length >
 /** "08:00", "30 min", "0'", "2025-06-03", "3 juny 25": when a sample was taken. */
 const WHEN = /^[+\-\u2212]?\d{1,3}([.,]\d\d?)? ?(['′´:]\d*'?( ?h\.?)?|min\.?|minuts?|minutos?|h\.?|hores|horas|hora)$|^\d{1,4}[-./ ](de |d')?(\d\d?|\p{L}{3,}\.?)[-./ ](de(l)? )?\d{2,4}( \d\d?:\d\d(:\d\d)?)?$/u;
 /** Not a number: it could be a heading that is not known here. */
-const isWord = ({ text }: Run) => isHead(text) || WHEN.test(text) || !/^[<>≤≥+\-\u2212]|^\d[\d.,]*([^\d.,\p{L}]|$)/u.test(text);
+const isWord = ({ text }: Run) => isHead(text) || WHEN.test(text) || /^10([⁰¹²³⁴⁵⁶⁷⁸⁹]|[*^]\d)/.test(text) || !/^[<>≤≥+\-\u2212]|^\d[\d.,]*([^\d.,\p{L}]|$)/u.test(text);
 const isPlain = ({ runs }: Row) => runs.length > 1 && runs.every(isWord);
 /** "apart": it begins or follows a row of several lines at different heights, which must be seen to belong together. */
 interface Row { runs: Run[]; y: number; h: number; apart: boolean }
@@ -471,7 +471,7 @@ function onGrid(pages: Row[][]): Pick<PdfPage, "lines" | "width">[] {
       if (counted || known.length) heads = [...heads, words];
     }
     heads = heads.filter((h) => h.length);
-    if (heads.length > 40) heads.splice(20, 1); // A long report must not take minutes. Headings are among the first, or near.
+    if (heads.length > 40) heads.splice(20, heads.length - 40); // A long report must not take minutes. Headings are among the first, or near.
     for (const c of mine) if (!titles.includes(c) || !isHead(c.run.text)) c.heads = heads; // Two tables can begin at different heights.
     if (mine.some((c) => c.run.text.endsWith(":"))) last = place = block = []; // "Data: 06/05/2031" is about the patient, no upper line of the headings below.
   }
