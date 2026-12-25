@@ -71,7 +71,7 @@ const id = (what: string, tool: string) => ({ type: "string", pattern: "^[1-9]\\
 const day = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "A working day, as YYYY-MM-DD." };
 const time = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "The hour as HH:MM, exactly as find_free_slots gave it." };
 const NEXT = "NOTHING IS BOOKED YET. Tell the patient what is on screen: person, date, time, professional, centre. The patient checks it in the Chrome window and presses «Enviar sol·licitud» («Enviar solicitud» in Spanish), or leaves that page with «Sortir» («Salir»). Wait until they tell you that they did one of the two, and then call check_booking. The session closes after 15 minutes without a request.";
-const UNKNOWN = "UNKNOWN: nobody can tell from here whether the visit is booked. This does NOT mean that it is not. The agenda does not show it, or could not be read. La Meva Salut can go on showing an older copy for about five minutes. The patient must not send it again before they know: wait five minutes, look at the agenda, or call the centre. A new booking is refused until the patient settles this in their own terminal: salud book";
+const UNKNOWN = "UNKNOWN: nobody can tell from here whether the visit is booked. This does NOT mean that it is not. The agenda does not show it, or could not be read. La Meva Salut can go on showing an older copy for about five minutes. The patient must not send it again before they know: after five minutes you can call check_booking again, or they look at the agenda or call the centre. A new booking is refused until the patient settles this in their own terminal: salud book";
 
 /** The server that an AI program starts. It holds nothing: the session process decides what an AI may read. */
 export function serve(options: Options): void {
@@ -142,8 +142,16 @@ export function serve(options: Options): void {
     tool<{ id: string; day?: string }>("find_free_slots", "The first free slot for one reason of kind \"slots\", and the free hours of that day or of the day given. This sends the reason to La Meva Salut, which may record it: only for a reason that the patient chose. One search per request, never a series to explore. Reserves nothing. Takes up to three minutes.", { id: id("reason", "list_visit_reasons"), day }, ["id"],
       (get, input) => slots(get, `slots ${input.id}${input.day ? ` ${input.day}` : ""}`), false);
     tool<{ id: string; day: string; time: string }>("prepare_booking", "Puts exactly one free slot on screen in the Chrome window, for the patient to send. Books nothing. Only for the reason, day and hour that the patient chose. Takes up to three minutes.", { id: id("reason", "list_visit_reasons"), day, time }, ["id", "day", "time"],
-      (get, input) => slots(get, `book ${input.id} ${input.day} ${input.time}`), false);
-    tool("check_booking", "Looks at the agenda once, after the patient said that they sent the prepared booking or left its page with «Sortir». While it is still on screen unsent, this is refused. Answers \"booked\" or \"unknown\".", {}, [], async (get) => {
+      async (get, input) => {
+        const before = hasQuestion(options.base);
+        try {
+          return await slots(get, `book ${input.id} ${input.day} ${input.time}`);
+        } catch (error) {
+          if (before || !hasQuestion(options.base)) throw error;
+          return { outcome: "unknown", meaning: `The tool stopped after it had chosen the slot, which may be on screen in the Chrome window. ${UNKNOWN}` };
+        }
+      }, false);
+    tool("check_booking", "Looks at the agenda, after the patient said that they sent the prepared booking or left its page with «Sortir». While it is still on screen unsent, this is refused. Answers \"booked\" or \"unknown\".", {}, [], async (get) => {
       try {
         const { visit, ...rest } = (await get("ai book check")) as CheckedBooking;
         if (visit) return { ...rest, outcome: "booked", meaning: "The agenda in La Meva Salut now shows a visit on that day at that hour that was not there before.", visit: deepClean(visit) };

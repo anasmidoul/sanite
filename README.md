@@ -144,6 +144,7 @@ window and press "Enviar sol·licitud" ("Enviar solicitud") yourself, then press
   keeps one small file with only a time in it, `~/Library/Caches/salud-cli/booking`. It stays after logout, until the question is settled.
 - After you press the button, leave the page open until La Meva Salut has answered. The tool waits for that too before it goes to another page. How the real page looks while it
   sends is not known: if it showed no change for more than six seconds, the tool could leave too early.
+- Any other `salud` command that you type later takes away a slot that you have not sent, or a request that you are writing in that window.
 - While it waits for you, the 15-minute limit does not count and other commands are refused. The 60-minute limit still counts. If the session ends meanwhile, the
   result is UNKNOWN.
 - If there is already a visit on that day at that hour, or the slot is gone, it starts nothing (33, 31).
@@ -213,7 +214,7 @@ salud logout         # ends the session, and the AI's access with it
   may also keep the conversation on your disk. `salud` cannot take anything back.
 - The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots.
 - It can put a booking on screen, like `salud book`. **It cannot send it: only you can**, in the Chrome window. While a booking or a
-  request that you write is on screen, the tool refuses the AI everything else, until you have sent it or left that page with "Sortir" ("Salir"). It does not notice other
+  request that you write is on screen, the tool refuses the AI everything else, until you have sent it or left that page with "Sortir" ("Salir"). The 15-minute limit still counts then. It does not notice other
   pages on which you go on by hand, such as La Meva Salut's questions about a reason: ask the AI nothing until you are done there. After UNKNOWN, only you can allow a new booking, in the terminal: `salud book`.
 - Looking for a free slot sends La Meva Salut the reason for the visit. The AI is told to do that only for a reason you chose, but the tool cannot check it.
 - It cannot log in, choose the person, turn its access on, show a report in the window, log out, or send, change or cancel anything. If La Meva

@@ -248,8 +248,9 @@ describe("AI access", { concurrency: 3 }, () => {
       const clicks = w.portal.clicks.length;
       for (const name of ["list_appointments", "list_visit_reasons"]) assert.match((await call(name)).content[0]!.text, /waits for the patient/);
       assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /waits for the patient/);
-      assert.equal(await raw(w, "book check"), '{"ok":false,"error":"booking_unknown"}');
       assert.equal(w.portal.clicks.length, clicks);
+      // A command of the person that opens no page changes nothing.
+      assert.equal((await w.run("slots", "2")).code, 22);
       // Nor by looking at the agenda before the person did anything.
       assert.match((await call("check_booking")).content[0]!.text, /waits for the patient/);
 
@@ -288,17 +289,34 @@ describe("AI access", { concurrency: 3 }, () => {
     const b = new Login(w, w.spawn("book", "2", SLOT.day, SLOT.time));
     await b.sees("Press Enter here after");
     const hits = w.portal.hits.length;
-    assert.equal(await raw(w, "ai book check"), '{"ok":false,"error":"booking_unknown"}');
-    assert.equal(await raw(w, "ai meds"), '{"ok":false,"error":"booking_waiting"}');
+    for (const line of ["ai book check", "ai meds"]) assert.equal(await raw(w, line), '{"ok":false,"error":"booking_waiting"}');
     b.child.kill("SIGKILL");
     await b.done;
-    assert.equal(await raw(w, "ai meds"), '{"ok":false,"error":"booking_waiting"}');
+    for (const line of ["ai book check", "ai meds"]) assert.equal(await raw(w, line), '{"ok":false,"error":"booking_waiting"}');
     assert.equal(w.portal.hits.length, hits);
     // The person's own command waits until LMS has sent it.
     w.portal.scenario.userSends = true;
     await new Promise((r) => { setTimeout(r, 400); });
     assert.equal((await w.run("meds")).code, 0);
     assert.deepEqual(w.portal.scenario.booked, [[SLOT.day, SLOT.time]]);
+    // Nothing is on screen any more, so the AI can go on.
+    assert.match(await raw(w, "ai meds"), /^{"ok":true/);
+    assert.match(await raw(w, "ai book check"), /"visit":\["Dimecres 5 de gener, 2033 · 11:10h"/);
+    assert.equal(await raw(w, "ai book check"), '{"ok":false,"error":"no_booking"}');
+  }));
+
+  test("does not disturb a booking that LMS sends for longer than the tool waits", () => world({ sendDelay: 14_000, bookingTrick: "silent sending" }, async (w) => {
+    await w.login("yes");
+    await client(w, async (call) => {
+      const { id } = read(await call("list_visit_reasons")).items[1];
+      assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
+      w.portal.scenario.userSends = true;
+      await new Promise((r) => { setTimeout(r, 400); });
+      assert.equal(read(await call("check_booking")).outcome, "unknown");
+      assert.match((await call("list_appointments")).content[0]!.text, /did not answer properly/);
+      while (!w.portal.clicks.includes("sent by the user")) await new Promise((r) => { setTimeout(r, 100); });
+      assert.equal(read(await call("check_booking")).outcome, "booked");
+    });
   }));
 
   test("leaves a request that the patient writes by hand alone, and says whose record it is", () => world({ proposal: "request", sendDelay: 2_500, ward: true }, async (w) => {
@@ -307,15 +325,14 @@ describe("AI access", { concurrency: 3 }, () => {
       const { items, ownRecord } = read(await call("list_visit_reasons"));
       assert.equal(ownRecord, false);
       assert.equal(read(await call("find_free_slots", { id: items[1].id })).outcome, "callback_or_request_only");
-      const refused = await call("list_appointments");
-      assert.match(refused.content[0]!.text, /waits for the patient/);
+      for (const name of ["list_appointments", "list_visit_reasons", "list_appointments"]) assert.match((await call(name)).content[0]!.text, /waits for the patient/);
       w.portal.scenario.userSends = true;
       await new Promise((r) => { setTimeout(r, 400); });
       assert.ok(!(await call("list_appointments")).isError);
       assert.ok(w.portal.clicks.includes("sent by the user"));
       // The same when LMS shows something that only the patient can judge.
       Object.assign(w.portal.scenario, { userSends: false, proposal: "slot", bookingTrick: "strange message" });
-      assert.match((await call("find_free_slots", { id: items[1].id })).content[0]!.text, /112/);
+      assert.match((await call("prepare_booking", { id: items[1].id, ...SLOT })).content[0]!.text, /112/);
       assert.match((await call("list_appointments")).content[0]!.text, /waits for the patient/);
     });
   }));

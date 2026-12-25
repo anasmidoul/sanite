@@ -664,11 +664,13 @@ export class Lms {
     return { person: expected, visits: cards.map((c) => [c.name, ...[...c.before, ...c.after].filter(Boolean)]), whole: !pager };
   }
 
-  /** Waits until LMS is not sending any more. Whether the slot is still there to send, so nobody sent it. */
+  /** Whether a slot or a request is on screen that only the person may send or take away. While LMS may be sending one, this waits. */
   async unsent(): Promise<boolean> {
     const unchanged = steady();
-    const { where, kind } = await this.#until<BookingState>({ op: "booking" }, (s) => !s.busy && !(s.where === "proposal" && s.kind === null) && unchanged(s) >= this.#options.settleMs, () => new SaludError("temporary"), this.#options.agendaMs);
-    return where === "proposal" && kind !== null;
+    const ended = (s: BookingState) => ["error", "none", "unavailable"].some((m) => s.said.includes(m));
+    const { where, kind, strange } = await this.#until<BookingState>({ op: "booking" }, (s) => !["proposal", "unknown"].includes(s.where)
+      || (!s.busy && (s.where === "unknown" || s.kind !== null || s.strange || ended(s)) && unchanged(s) >= this.#options.settleMs), () => new SaludError("temporary"), this.#options.agendaMs);
+    return where === "proposal" && (kind !== null || strange);
   }
 
   /** Goes back to the list of reasons with LMS's own buttons. What was read stays true if this fails, so it only says so. */

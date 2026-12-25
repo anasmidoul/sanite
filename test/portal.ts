@@ -81,7 +81,7 @@ export interface Scenario {
   proposalDelay: number | null; hourDelay: number; weekDelay: number;
   /** Another person's record opens with this page. */ swapAtBooking: "list" | "proposal" | "calendar" | "chosen" | null;
   bookingTrick: "" | "old page" | "no list" | "other h1" | "other section" | "bare section" | "other label" | "renamed" | "leaves" | "wrong title" | "no ids" | "no date" | "no centre" | "strange message" | "question" | "must write" | "dialog"
-    | "short week" | "deaf day" | "bad hour" | "hours error" | "calendar message" | "late slot" | "calendar error" | "expired" | "check" | "other failure" | "other hour" | "other day" | "deaf hour" | "no way out";
+    | "short week" | "deaf day" | "bad hour" | "hours error" | "calendar message" | "late slot" | "calendar error" | "expired" | "check" | "other failure" | "other hour" | "other day" | "deaf hour" | "silent sending" | "no way out";
   /** Visits in the agenda besides the usual ones, as [day, hour]. */ booked: [string, string][];
   /** The invented user presses the final button by hand; how long LMS then takes; LMS says "confirmed" but its agenda never shows it; its agenda shows the copy it had before. */
   userSends: boolean; sendDelay: number; lost: boolean; staleAgenda: boolean;

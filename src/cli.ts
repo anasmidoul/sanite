@@ -133,9 +133,15 @@ const SENDS = "La Meva Salut will receive the reason you chose. It may record th
 
 /** Prepares one booking, hands the window to the person, and then looks at the agenda. Only the person can send it. */
 async function book(name: Command, options: Options): Promise<number> {
-  const prepare = () => {
+  const prepare = async () => {
     tell(`${EMERGENCY}\n${SENDS}\nPreparing the booking. This can take three minutes or more. Nothing is sent. Please leave the Chrome window alone.`);
-    return ask(name, options) as Promise<Booking>;
+    const before = hasQuestion(options.base);
+    return (await ask(name, options).catch((error: unknown) => {
+      if (before || !hasQuestion(options.base)) throw error;
+      // The slot was already chosen, and may be on screen.
+      tell(`\nsalud: ${named(messageOf(error))}`);
+      throw new SaludError("booking_unknown");
+    })) as Booking;
   };
   let result: Booking;
   try {

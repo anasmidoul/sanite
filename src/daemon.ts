@@ -67,11 +67,9 @@ export async function runDaemon(options: Options): Promise<void> {
   let state: Status["state"] = "waiting for login";
   /** Only the person at the terminal can set this, while logging in. */
   let aiAllowed = false;
-  /** The slot that the person has in the window to send, and the terminals that wait for them meanwhile. */
-  let handed: { day: string; time: string; reader: Reader } | undefined;
+  /** The slot that the person had in the window to send, until the agenda shows it, and the terminals that wait for them meanwhile. */
+  let handed: { day: string; time: string } | undefined;
   const waiting = new Set<Socket>();
-  /** A page of LMS is left open for the person to go on by hand, and perhaps send a request. */
-  let byHand = false;
   /** Whether the person has seen the agenda since the last booking was handed over. */
   let agendaSeen = false;
   let running: Promise<unknown> | undefined;
@@ -108,14 +106,12 @@ export async function runDaemon(options: Options): Promise<void> {
     const active = lms;
     active.cancelled = false;
     running = (async () => {
-      let unsent = false;
-      if (handed || byHand) {
-        // LMS may still be sending what the person pressed. Going away now could stop that.
-        try { unsent = await active.unsent(); } catch (error) { if (!active.cancelled) { handed = undefined; byHand = false; } throw error; }
-        if (unsent && reader === "ai") throw new SaludError("booking_waiting"); // It is still on screen, and only the person takes it away.
-        handed = undefined;
-        byHand = false;
-      }
+      // The page itself says whether the person is about to send something, or LMS still sends it. Going away then could stop that.
+      const unsent = state === "open" && (await active.unsent().catch((error: unknown) => {
+        if (codeOf(error) !== "temporary" || handed || reader === "ai") throw error;
+        return false; // A page of LMS that never ends loading does not stop the person.
+      }));
+      if (unsent && reader === "ai") throw new SaludError("booking_waiting"); // Only the person takes it away.
       return job(active, unsent);
     })();
     try {
@@ -135,8 +131,8 @@ export async function runDaemon(options: Options): Promise<void> {
       const asked = command.slice(3) as Command | "book check";
       if (asked === "status") return handle(asked);
       if (!aiAllowed) throw new SaludError(person ? "ai_off" : "login_unfinished");
+      if (waiting.size) throw new SaludError("booking_waiting");
       if (asked === "book check") return { visit: await handle(asked, "ai"), ownRecord: person?.representedBy === null, sessionStarted } satisfies CheckedBooking;
-      if (handed) throw new SaludError("booking_waiting"); // The person is about to send it, or not.
       const { person: { representedBy }, ...rest } = (await handle(asked.replace(AI_ID, "$1 $2") as Command, "ai", AI_ID.exec(asked)?.[3])) as ReadResult | OpenedReport | Booking;
       return { ...rest, ownRecord: representedBy === null, sessionStarted } satisfies Unnamed<ReadResult | OpenedReport | Booking>;
     }
@@ -160,40 +156,40 @@ export async function runDaemon(options: Options): Promise<void> {
     }
     if (command === "book settled") {
       if (!agendaSeen) throw new SaludError("booking_open");
+      handed = undefined;
       return closeQuestion(options.base);
     }
     if (command === "book check") {
-      if (handed?.reader !== reader) throw new SaludError(hasQuestion(options.base) ? "booking_unknown" : "no_booking");
+      if (!handed) throw new SaludError(hasQuestion(options.base) ? "booking_unknown" : "no_booking");
       const { day, time } = handed;
       const visit = await exclusive(async (l, unsent) => {
+        if (unsent) handed = undefined; // Nobody sent it, so a visit there now is another one.
         const found = await l.visitAt(day, time, confirmed);
-        return unsent ? null : found; // Nobody sent it, so a visit there now is another one.
+        return unsent ? null : found;
       }, reader);
-      if (visit) closeQuestion(options.base);
+      if (visit) {
+        closeQuestion(options.base);
+        handed = undefined;
+      }
       return visit;
     }
     const [, number, day, time] = BOOK.exec(command) ?? [];
     if (day && time) {
-      if (hasQuestion(options.base)) throw new SaludError("booking_open");
       return exclusive(async (l) => {
+        if (hasQuestion(options.base)) throw new SaludError("booking_open");
         // Before the slot is on screen, where the person could send it: whatever happens next, it is remembered.
-        const chosen = () => { openQuestion(options.base); agendaSeen = false; handed = { day, time, reader }; };
+        const chosen = () => { openQuestion(options.base); agendaSeen = false; handed = { day, time }; };
         const forget = () => { closeQuestion(options.base); handed = undefined; };
         const booking = await l.booking({ number: Number(number), day, time }, confirmed, reader, list, chosen).catch((error: unknown) => { if (codeOf(error) === "slot_gone") forget(); throw error; });
         if (booking.outcome === "ready") await l.showWindow();
         else if (booking.left) forget();
         return booking;
-      });
+      }, reader);
     }
     const report = REPORT.exec(command);
     if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed, list), reader);
     const slots = SLOTS.exec(command);
-    if (slots) {
-      const found = await exclusive((l) => l.booking({ number: Number(slots[1] ?? 0), day: slots[2] }, confirmed, reader, list), reader)
-        .catch((error: unknown) => { byHand = codeOf(error) === "blocked"; throw error; });
-      byHand = !found.left;
-      return found;
-    }
+    if (slots) return exclusive((l) => l.booking({ number: Number(slots[1] ?? 0), day: slots[2] }, confirmed, reader, list), reader);
     const from = FROM.exec(command)?.[1];
     const answer = await exclusive((l) => l.read(from ? "reports" : LISTS[command as keyof typeof LISTS], confirmed, reader, from), reader);
     if (command === "appointments" && reader === "person") agendaSeen = true;
@@ -208,7 +204,7 @@ export async function runDaemon(options: Options): Promise<void> {
     if (state === "waiting for login") return { lmsLogout: null };
     // Whatever state the page is in, logout must reach the end, where Chrome is closed.
     const tooLong = new Promise<false>((r) => { setTimeout(r, Math.min(options.loadMs, 30_000), false); });
-    return { lmsLogout: await Promise.race([exclusive((l) => l.logOut()), tooLong]) };
+    return { lmsLogout: await Promise.race([exclusive((l) => l.logOut()).catch(() => false), tooLong]) };
   }
 
   function serve(socket: Socket) {

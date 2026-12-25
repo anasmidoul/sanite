@@ -228,18 +228,19 @@ describe("booking", { concurrency: 3 }, () => {
       assert.doesNotMatch(r.out, /NOTHING IS BOOKED YET|Ready in/);
     }
     // From "Seleccionar" on, the person could send that slot. Whatever happens then, it is remembered.
-    const left = async (change: Partial<Scenario>, code: number, ...slot: string[]) => {
+    const left = async (change: Partial<Scenario>, why: RegExp, ...slot: string[]) => {
       const r = await go(change, "book", ...slot);
-      assert.equal(r.code, code);
+      unknown(r);
+      assert.match(r.err, why);
       assert.equal(w.portal.clicks.at(-1), "Seleccionar");
       assert.ok(existsSync(mark(w)));
       rmSync(mark(w));
       return r;
     };
-    await left({ bookingTrick: "late slot" }, 7, ...SLOT); // LMS asks whether so late a visit is all right. Only the person can say.
-    await left({ swapAtBooking: "chosen" }, 6, ...SLOT);
+    await left({ bookingTrick: "late slot" }, /needs you/, ...SLOT); // LMS asks whether so late a visit is all right. Only the person can say.
+    await left({ swapAtBooking: "chosen" }, /not the person you confirmed/, ...SLOT);
     // The end of the input is not a decision either.
-    assert.match((await left({}, 34, "12", "2032-12-29", "10:15")).out, /La Meva Salut says: La baixa laboral no es pot sol·licitar per aquest canal/);
+    assert.match((await left({}, /./, "12", "2032-12-29", "10:15")).out, /La Meva Salut says: La baixa laboral no es pot sol·licitar per aquest canal/);
   }));
 
   test("the session stays open while the person reads, and nothing else can take the page away", () => world(async (w) => {
@@ -261,6 +262,15 @@ describe("booking", { concurrency: 3 }, () => {
       unknown(r);
       assert.match(r.err, /window was closed or the time limit passed/);
     });
+    // LMS still sends when the person logs out.
+    await world(async (w) => {
+      const b = await handedOver(w);
+      w.portal.scenario.userSends = true;
+      await sleep(400);
+      assert.equal((await w.run("logout")).code, 0);
+      unknown(await b.done);
+      assert.deepEqual(w.portal.scenario.booked, [["2033-01-05", "11:10"]]);
+    }, { sendDelay: 2_500, bookingTrick: "silent sending" });
     await world(async (w) => {
       const b = await handedOver(w);
       unknown(await b.done);

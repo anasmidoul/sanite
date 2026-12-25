@@ -230,7 +230,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
       if (!current()) return clearInterval(timer);
       if (!(await (await fetch("/scenario")).json()).userSends || !current()) return;
       clearInterval(timer);
-      root.replaceChildren(spinner());
+      root.replaceChildren(trick === "silent sending" ? el("p", {}, "...") : spinner());
       await wait(s.sendDelay);
       await fetch(`/book?day=${day}&time=${time}`);
       track("sent by the user");
