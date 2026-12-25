@@ -514,11 +514,12 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       const place = under === null ? main : under.length ? heading?.parentElement : document;
       if (otherDialog()) return { pressed: false, dialog: true };
       // A card can say more than its title, so there the title itself is pressed.
-      const found = q.to === "request" && main ? leaves(main) : all(place ?? null, 'a,button,[role="button"],[role="link"]');
-      // LMS leaves out the section of past visits when it has loaded none. A heading that is not known here could be that section under another name.
+      const controls = 'a,button,[role="button"],[role="link"]';
+      const found = q.to === "request" && main ? leaves(main) : all(place ?? null, controls);
+      // LMS leaves out the section of past visits when it has loaded none. A heading that is not known here could be that section under another name, and a message can say that something did not load.
       const A = L.appointments;
       const headings = all(main, "h1,h2").map(text);
-      const missing = onPath(A.path) && !heading && headings.some((h) => is(h, A.title)) && headings.every((h) => is(h, [...A.title, ...A.sections.upcoming, ...A.otherSections]));
+      const missing = onPath(A.path) && !heading && !alerts().length && !all(main, controls).some((el) => labelled(el, link)) && headings.some((h) => is(h, A.title)) && headings.every((h) => is(h, [...A.title, ...A.sections.upcoming, ...A.otherSections]));
       return { ...press(found.find((el) => labelled(el, link))), missing };
     }
     case "booking":

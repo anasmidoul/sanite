@@ -125,7 +125,10 @@ describe("notifications", { concurrency: 3 }, () => {
       assert.ok(![SECRET.heading, SECRET.notice, SECRET.noticeBody, SECRET.medA].some((x) => page.out.includes(x)));
     }
     failed(await go({ bell: false }, ...window), 26);
+    assert.doesNotMatch((await go({ bell: false }, "inspect", "page")).out, /dialog/); // The profile menu is closed again.
     failed(await go({ dialog: true }, ...window), 7);
+    failed(await go({ laterError: true }, ...window), 10);
+    failed(await go({ noticeTrick: "elsewhere" }, ...window), 8);
     failed(await go({ older: true, laterSwap: true }, ...window), 6);
     assert.equal(await raw(w, "ai notifications --window"), "");
     assert.equal((await go({}, ...window, "--json")).code, 2);

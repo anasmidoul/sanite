@@ -127,7 +127,7 @@ describe("booking", { concurrency: 3 }, () => {
       assert.equal(await raw(w, "book settled"), '{"ok":false,"error":"booking_open"}');
       // Without anybody at the terminal nothing starts.
       const alone = await w.run("book", ...SLOT);
-      assert.equal(alone.code, 15);
+      assert.equal(alone.code, 32);
       assert.ok(existsSync(mark(w)));
       assert.equal((await w.run("appointments")).code, 0);
       // "salud book" alone settles it, without a new booking.
@@ -267,8 +267,11 @@ describe("booking", { concurrency: 3 }, () => {
     assert.deepEqual(w.portal.scenario.booked, [["2033-01-05", "18:45"]]);
     assert.ok(existsSync(mark(w)));
     rmSync(mark(w));
-    // The end of the input is not a decision either.
-    assert.match((await left({}, /./, "12", "2032-12-29", "10:15")).out, /La Meva Salut says: La baixa laboral no es pot sol·licitar per aquest canal/);
+    // The end of the input is a no.
+    const ended = await go({}, "book", "12", "2032-12-29", "10:15");
+    assert.equal(ended.code, 15, ended.err);
+    assert.match(ended.out, /La Meva Salut says: La baixa laboral no es pot sol·licitar per aquest canal[^]*\nNOT BOOKED\./);
+    assert.ok(!existsSync(mark(w)));
   }));
 
   test("the session stays open while the person reads, and nothing else can take the page away", () => world(async (w) => {
@@ -448,24 +451,24 @@ describe("booking", { concurrency: 3 }, () => {
     await b.sees("NOT BOOKED");
     b.child.stdin!.end();
     await b.done;
-    // Ctrl-C in the moment before the question ends it.
+    // Ctrl-C is a no, also in the moment before the question.
     const c = new Login(w, w.inTerminal("book", ...SLOT));
     await new Promise<void>((seen) => { c.child.stdout!.on("data", () => { if (c.text.includes("60 minutes after login")) seen(); }); });
     await sleep(40);
     c.child.stdin!.write("\x03");
-    await c.sees("UNKNOWN");
+    await c.sees("NOT BOOKED");
     c.child.stdin!.end();
     await c.done;
     assert.equal(pressed(w), 0);
   }));
 
   test("a no is not booked, for certain, and that slot can no longer be sent", () => sending(async (w) => {
-    for (const answer of ["no", ""]) {
+    for (const answer of ["no", "N", ""]) {
       const b = await handedOver(w);
       await b.type(answer);
       const r = await b.done;
       assert.equal(r.code, 15, r.err);
-      assert.match(r.out, /\nNOT BOOKED\. Nobody pressed the last button, and the tool has left that page\.\n$/);
+      assert.match(r.out, /\nNOT BOOKED\. Nobody pressed the last button on that page, and the tool has left it\.\n$/);
       assert.doesNotMatch(r.err, /UNKNOWN/);
       assert.ok(!existsSync(mark(w)));
       assert.match((await w.run("inspect", "page")).out, /"Agenda"/);
@@ -482,6 +485,16 @@ describe("booking", { concurrency: 3 }, () => {
     await b.type("no");
     unknown(await b.done);
     assert.ok(w.portal.clicks.includes("sent by the user"));
+    assert.ok(existsSync(mark(w)));
+    // The same slot is sent from another tab, and this page knows nothing of it.
+    rmSync(mark(w));
+    Object.assign(w.portal.scenario, { userSends: false, lost: false, booked: [] });
+    const c = await handedOver(w);
+    w.portal.scenario.userSends = "in another tab";
+    await until(() => w.portal.scenario.booked.length > 0);
+    await sleep(700);
+    await c.type("no");
+    unknown(await c.done);
     assert.ok(existsSync(mark(w)));
   }, { sendDelay: 2_500 }));
 

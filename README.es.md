@@ -166,7 +166,7 @@ El día se puede escribir `2033-01-05` o `5/1/2033`, y la hora `09:30` o `9:30`.
 En ese último paso, la herramienta vuelve a buscar ese hueco, elige exactamente ese día y esa hora, comprueba que La Meva Salut
 propone ahora lo mismo, y escribe la persona, el profesional, el servicio, el centro, el lugar y el tipo de visita. **En ese momento todavía no se ha pedido ninguna cita.** Compruébalo y escribe `yes` para pedirla.
 Entonces la herramienta pulsa el último botón de La Meva Salut, "Enviar solicitud" ("Enviar sol·licitud"). También puedes pulsarlo tú en la ventana de Chrome, por ejemplo para añadir antes un comentario, y después pulsar Intro en el terminal.
-Si escribes `no`, o pulsas Intro sin haber pulsado ese botón, la herramienta dice **NOT BOOKED** (cita no pedida; código de salida 15) y sale de esa página.
+Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la herramienta dice **NOT BOOKED** (cita no pedida; código de salida 15) y sale de esa página.
 
 - **Esto pide la cita de verdad, y la herramienta no puede anularla.** Pulsa ese botón una vez como máximo, y nunca vuelve a hacerlo por sí sola. Justo antes, comprueba que está abierto el historial de la misma
   persona y que la página sigue mostrando exactamente lo que ha escrito. Si no, no lo pulsa. Si ya lo has pulsado tú, la herramienta lo ve y no vuelve a pulsarlo.
@@ -175,8 +175,8 @@ Si escribes `no`, o pulsas Intro sin haber pulsado ese botón, la herramienta di
 - Si no, dice **UNKNOWN** (no se sabe; código de salida 34), nunca "no concertada". La Meva Salut puede conservar una copia antigua de la agenda durante unos cinco minutos, así que una cita nueva puede
   no aparecer enseguida. Vuelve a mirar más tarde o llama a tu centro. La herramienta nunca lo intenta de nuevo por sí sola.
 - Solo dice NOT BOOKED si ese hueco sigue en pantalla y la página no ha anotado que nadie haya pulsado el último botón desde que la herramienta eligió el motivo. Después de NOT BOOKED, ese botón ya no hace nada en esa página. Si mientras tanto habías
-  ido a otra página de La Meva Salut, el resultado es UNKNOWN.
-- Después de UNKNOWN, o si te vas antes de la respuesta, el siguiente `salud book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes. `salud slots` lo hace en el último paso.
+  ido a otra página de La Meva Salut, o la tenías abierta en una segunda pestaña, el resultado es UNKNOWN.
+- Después de UNKNOWN, o si cierras el terminal antes de la respuesta, el siguiente `salud book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes. `salud slots` lo hace en el último paso.
   Cuando sepas qué pasó con ella, escribe `settled` (aclarada). Si era para otra persona, abre primero el historial de esa persona. Para recordarlo, la herramienta
   guarda un archivo pequeño que solo contiene una fecha y hora, `~/Library/Caches/salud-cli/booking`. Se conserva después de cerrar la sesión, hasta que la cuestión quede aclarada.
 - Si pulsas tú el botón, hazlo solo cuando la herramienta haya dicho que el hueco está listo. Si el comando se detiene antes, la herramienta abre tu agenda, salvo que ya lo hayas pulsado. Después del código de salida 7, la página también se queda abierta.

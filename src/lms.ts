@@ -153,12 +153,8 @@ export class Lms {
 
   /** First contact with the browser, only after the user pressed Enter. */
   async findTab(): Promise<void> {
-    let tabs: { id: string; place: Place }[] = [];
-    for (let i = 0; i === 0 || (i < 20 && tabs.some((t) => t.place === "moving")); i++) {
-      if (i) await sleep(100);
-      const { targetInfos } = await this.#chrome.send("Target.getTargets");
-      tabs = (targetInfos as { targetId: string; type: string; url: string }[]).filter((t) => t.type === "page").map((t) => ({ id: t.targetId, place: placeOf(t.url, this.#options) }));
-    }
+    let tabs = await this.#tabs();
+    for (let i = 0; i < 20 && tabs.some((t) => t.place === "moving"); i++) { await sleep(100); tabs = await this.#tabs(); }
     if (!tabs.length) throw new SaludError("session_closed");
     if (tabs.length > 1) throw new SaludError("several_tabs");
     const { id, place } = tabs[0]!;
@@ -167,6 +163,12 @@ export class Lms {
       throw new SaludError(place === "queue" || place === "other" ? "blocked" : place === "chooser" ? "person_unclear" : "login_unfinished");
     }
     this.#tab = id;
+  }
+
+  /** Every tab of that window. */
+  async #tabs(): Promise<{ id: string; place: Place }[]> {
+    const { targetInfos } = await this.#chrome.send("Target.getTargets");
+    return (targetInfos as { targetId: string; type: string; url: string }[]).filter((t) => t.type === "page").map((t) => ({ id: t.targetId, place: placeOf(t.url, this.#options) }));
   }
 
   async showWindow(tab = this.#tab): Promise<void> {
@@ -409,10 +411,11 @@ export class Lms {
     try {
       await this.#follow("notifications");
     } catch (error) {
-      if (codeOf(error) !== "no_link" || !(await this.#menu()).old) throw error;
-      if (alsoOld) return void (await this.#follow("old-notifications"));
+      if (codeOf(error) !== "no_link") throw error;
+      const { old } = await this.#menu();
+      if (old && alsoOld) return void (await this.#follow("old-notifications"));
       await this.#press({ op: "person.close" }, "person_unclear");
-      throw new SaludError("old_screen");
+      throw old ? new SaludError("old_screen") : error;
     }
   }
 
@@ -421,6 +424,8 @@ export class Lms {
     await this.#visit(LABELS.links.notifications.from, expected);
     await this.#toNotifications(true);
     await this.#settle({ from: LABELS.appointments.path });
+    const { onPath, error } = await this.#until<ListState>({ op: "list", screen: "notifications" }, () => true, () => new SaludError("temporary"));
+    if (!onPath || error) throw new SaludError(error ? "temporary" : "page_changed");
     await this.#check(expected);
     await this.showWindow();
   }
@@ -732,7 +737,9 @@ export class Lms {
   /** The person decided against the slot that "booking" left on screen. True only if nobody has pressed LMS's last button. Then nobody can any more, and the page is left. */
   async drop(): Promise<boolean> {
     const shown = this.#ready;
-    const dropped = shown !== undefined && (await this.#once<{ dropped?: boolean }>({ op: "drop", shown }))?.dropped === true;
+    // The same slot can have been sent from another tab of LMS. A report that the tool opened there is no page of LMS.
+    const alone = (await this.#tabs()).every((t) => t.id === this.#tab || t.place === "other");
+    const dropped = alone && shown !== undefined && (await this.#once<{ dropped?: boolean }>({ op: "drop", shown }))?.dropped === true;
     if (dropped) await this.#away(undefined);
     return dropped;
   }

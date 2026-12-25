@@ -58,7 +58,7 @@ export interface Scenario {
   notifications: number; /** How many of them, from the newest on, are unread. */ unread: number;
   /** Empty titles and texts, links, and texts that read like LMS's own; LMS's notice for who represents others; what is strange about that page. */
   variety: boolean; associated: boolean;
-  noticeTrick: "" | "old page" | "old page first" | "blank" | "alert" | "no h1" | "no h2" | "no button" | "no date" | "missing part" | "strange item" | "strange state" | "other label" | "wrong count" | "one more" | "one more unread" | "late items" | "false menu" | "lost" | "extra part" | "stray button" | "odd pager" | "wrong total";
+  noticeTrick: "" | "old page" | "old page first" | "blank" | "alert" | "no h1" | "no h2" | "no button" | "no date" | "missing part" | "strange item" | "strange state" | "other label" | "wrong count" | "one more" | "one more unread" | "late items" | "false menu" | "lost" | "extra part" | "stray button" | "odd pager" | "wrong total" | "elsewhere";
   /** Another person's record opens on the second page. Where LMS sends the browser when that page opens. */
   swapAtPage: boolean; laterAway: "login" | "queue" | null;
   /** Finished prescriptions, past visits. */ finished: number; past: number;
@@ -76,7 +76,7 @@ export interface Scenario {
   /** A card has one more text than LMS puts there; LMS shows its login help instead of the page; a notice opens over the calendar; the login page opens this long after the agenda; the person changes once the reports are there. */
   laterExtra: boolean; laterHelp: boolean; laterNotice: boolean; leaveAfter: number | null; lateSwap: boolean;
   /** LMS links to its own requests under the finished prescriptions. Whether the agenda links to the past visits. */
-  pxm: boolean; pastLink: boolean; /** Milliseconds until the agenda adds its section for past visits. */ pastLate: number;
+  pxm: boolean; pastLink: boolean; /** Milliseconds until the agenda adds its section for past visits. */ pastLate: number; /** On an older agenda: the link to them without its heading; a message that the tool does not know. */ pastTrick: "" | "bare link" | "message";
   /** Booking: LMS's assistant and its flu campaign; the first slot proposed; the free hours by day; what comes instead of a slot. */
   assistant: boolean; campaign: boolean; first: string; free: Record<string, string[]>;
   proposal: "slot" | "phone" | "home" | "document" | "request" | "unavailable" | "none" | "error" | "too many" | "too many later";
@@ -88,14 +88,14 @@ export interface Scenario {
     | "send refused" | "send dead" | "send asks" | "send error" | "send off" | "slot stays" | "late error";
   /** Visits in the agenda besides the usual ones, as [day, hour]. */ booked: [string, string][];
   /** The invented user presses the final button by hand, at once or while the tool reads whose record is open, or does something else there; how long LMS then takes; LMS says "confirmed" but its agenda never shows it; its agenda shows the copy it had before. */
-  userSends: boolean | "during the check" | "during a slow check" | "changes" | "swaps" | "leaves"; sendDelay: number; lost: boolean; staleAgenda: boolean;
+  userSends: boolean | "during the check" | "during a slow check" | "changes" | "swaps" | "leaves" | "in another tab"; sendDelay: number; lost: boolean; staleAgenda: boolean;
 }
 
 export const NORMAL: Scenario = {
   itemTrick: "", loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
   dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, unread: 1, variety: false, associated: false, noticeTrick: "", swapAtPage: false, laterAway: null, finished: 2, past: 2, booking: true, byHand: null, older: false, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
-  since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, laterExtra: false, laterHelp: false, laterNotice: false, leaveAfter: null, lateSwap: false, pxm: false, pastLink: true, pastLate: 0,
+  since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, laterExtra: false, laterHelp: false, laterNotice: false, leaveAfter: null, lateSwap: false, pxm: false, pastLink: true, pastLate: 0, pastTrick: "",
   // A Wednesday, in a week that ends in another year.
   assistant: false, campaign: false, first: "2032-12-29 09:30", free: { "2032-12-29": ["09:30", "10:15", "12:00"], "2032-12-31": ["08:45"], "2033-01-05": ["11:00", "11:10"], "2033-01-26": ["16:20"], "2033-01-28": ["17:00"], "2033-02-02": ["10:00"] },
   proposal: "slot", proposalDelay: null, hourDelay: 60, weekDelay: 20, swapAtBooking: null, bookingTrick: "", booked: [], userSends: false, sendDelay: 100, lost: false, staleAgenda: false,
@@ -208,7 +208,7 @@ function app(this: void) {
     document.body.replaceChildren(el("main", {}, el("div", {}, el("section", {},
       el("a", {}, t("Saltar al contingut principal", "Saltar al contenido principal")),
       el("section", {},
-        el("header", {}, el("div", {}, el("button", { "aria-label": "Idioma" }), s.bell && !s.older ? el("button", { "aria-label": s.noticeTrick === "lost" || (s.unread && s.notifications) ? t("Tens notificacions pendents de llegir.", "Tienes notificaciones pendientes de leer.") : t("No tens notificacions pendents de llegir.", "No tienes notificaciones pendientes de leer."), onclick: () => go("/llistat-notificacions") }, el("span", {}, "•")) : null, el("span", {}, el("button", { "aria-label": t("Obrir el menú de perfil", "Abrir el menú de perfil"), onclick: menu })))),
+        el("header", {}, el("div", {}, el("button", { "aria-label": "Idioma" }), s.bell && !s.older ? el("button", { "aria-label": s.noticeTrick === "lost" || (s.unread && s.notifications) ? t("Tens notificacions pendents de llegir.", "Tienes notificaciones pendientes de leer.") : t("No tens notificacions pendents de llegir.", "No tienes notificaciones pendientes de leer."), onclick: () => go(s.noticeTrick === "elsewhere" ? "/home" : "/llistat-notificacions") }, el("span", {}, "•")) : null, el("span", {}, el("button", { "aria-label": t("Obrir el menú de perfil", "Abrir el menú de perfil"), onclick: menu })))),
         el("nav", {}, link(t("Inici", "Inicio")), link(t("Medicació", "Medicación")), link(t("Cites i agenda", "Citas y agenda"), "/cites-agenda"))),
       el("section", {}, el("div", { id: "Layout", role: "region", "aria-label": t("Contingut principal", "Contenido principal") })),
       el("div", { role: "status" }), el("section", {}, el("p", {}, "Peu de pàgina"), el("a", { href: "#" }, "Contacte"))))));
@@ -322,7 +322,7 @@ function app(this: void) {
       el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => { track(`visit ${i}`); go("/cites-agenda/agenda/detall-cita", { i }); } },
         el("div", {}, el("h3", {}, v.date ? `${v.date} · ${v.time}` : ""), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, s.title ?? nasty(S.visit!)), el("p", {}, s.title ?? "Servei de zimbre"), /noplace$|dash$/.test(s.itemTrick) ? "" : el("p", {}, s.itemTrick === "visit phone unknown" ? "La visita es farà al telèfon que el centre té registrat." : S.centre!), ...(s.itemTrick === "card says more" || s.itemTrick.startsWith("visit cancelled") ? [el("p", {}, "Anul·lada pel centre")] : []))))))))]
       : [el("div", {}, el("p", {}, s.older ? t("No consta cap cita registrada.", "No consta ninguna cita registrada.") : t("Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.")))]),
-      s.unknownSection ? el("section", {}, el("h2", {}, S.heading!)) : "", s.older || s.pastLate ? "" : past);
+      s.unknownSection ? el("section", {}, el("h2", {}, S.heading!)) : "", s.pastTrick === "bare link" ? past.lastElementChild! : s.pastTrick === "message" ? el("div", { role: "alert" }, el("p", {}, "No s'han pogut carregar totes les cites.")) : s.older || s.pastLate ? "" : past);
   }
 
   async function visit(root: HTMLElement, me: number) {

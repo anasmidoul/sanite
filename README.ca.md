@@ -167,7 +167,7 @@ El dia es pot escriure `2033-01-05` o `5/1/2033`, i l'hora `09:30` o `9:30`.
 En aquest últim pas, l'eina torna a buscar aquella hora, tria exactament aquell dia i aquella hora, comprova que La Meva Salut
 ara proposa el mateix, i mostra la persona, el professional, el servei, el centre, el lloc i la modalitat de la visita. **En aquell moment no hi ha res reservat.** Comprova-ho, i escriu `yes` per reservar-la.
 Llavors l'eina prem l'últim botó de La Meva Salut, «Enviar sol·licitud» («Enviar solicitud»). També el pots prémer tu a la finestra de Chrome, per exemple per afegir-hi abans un comentari, i després prémer Enter al terminal.
-Si escrius `no`, o prems Enter sense haver premut aquell botó, l'eina diu **NOT BOOKED** (no reservada; codi de sortida 15) i surt d'aquella pàgina.
+Si escrius `no`, prems Ctrl-C, o prems Enter sense haver premut aquell botó, l'eina diu **NOT BOOKED** (no reservada; codi de sortida 15) i surt d'aquella pàgina.
 
 - **Això reserva la visita de debò, i l'eina no la pot anul·lar.** Prem aquest botó com a màxim una vegada, i no ho torna a fer mai tota sola. Just abans, comprova que hi ha obert l'historial de la mateixa
   persona i que la pàgina encara mostra exactament el que ha escrit. Si no, no el prem. Si ja l'has premut tu, l'eina ho veu i no el torna a prémer.
@@ -176,8 +176,8 @@ Si escrius `no`, o prems Enter sense haver premut aquell botó, l'eina diu **NOT
 - Si no, diu **UNKNOWN** (no se sap; codi de sortida 34), mai «no reservada». La Meva Salut pot conservar una còpia més antiga de l'agenda durant uns cinc minuts, i per això una reserva nova
   pot no sortir de seguida. Torna-ho a mirar més tard, o truca al teu centre. L'eina no ho torna a provar mai tota sola.
 - NOT BOOKED només surt si aquella hora encara és a la pantalla i la pàgina no ha anotat que ningú hagi premut l'últim botó des que l'eina ha triat el motiu. Després de NOT BOOKED, aquell botó ja no fa res en aquella pàgina. Si mentrestant havies
-  anat a una altra pàgina de La Meva Salut, el resultat és UNKNOWN.
-- Després d'UNKNOWN, o si marxes abans de la resposta, el següent `salud book`, també sense cap hora, primer mostra les teves properes cites i quan es va preparar la reserva anterior. `salud slots` ho fa a l'últim pas.
+  anat a una altra pàgina de La Meva Salut, o la tenies oberta en una segona pestanya, el resultat és UNKNOWN.
+- Després d'UNKNOWN, o si tanques el terminal abans de la resposta, el següent `salud book`, també sense cap hora, primer mostra les teves properes cites i quan es va preparar la reserva anterior. `salud slots` ho fa a l'últim pas.
   Quan sàpigues com va acabar, escriu `settled` (resolta). Si era per a una altra persona, obre primer l'historial d'aquella persona. Per recordar-ho, l'eina
   conserva un fitxer petit que només conté una data i una hora, `~/Library/Caches/salud-cli/booking`. Es conserva després de tancar la sessió, fins que això queda resolt.
 - Si prems tu el botó, fes-ho només quan l'eina hagi dit que l'hora està a punt. Si l'ordre s'atura abans, l'eina obre la teva agenda, tret que ja l'hagis premut. Després del codi de sortida 7, la pàgina també es queda oberta.

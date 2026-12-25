@@ -255,6 +255,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
       clearInterval(timer);
       if (userSends === "changes") return go(`${BOOKING}/proposta/modificar-data`);
       if (userSends === "leaves") return go(BOOKING);
+      if (userSends === "in another tab") return void fetch(`/book?${slotSent}`).then(() => open("/v2/home"));
       const press = () => { byUser = true; document.getElementById("submit-button")!.click(); byUser = false; };
       if (userSends === true) return press();
       new MutationObserver((_, watch) => {

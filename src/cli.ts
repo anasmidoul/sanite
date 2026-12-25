@@ -176,9 +176,9 @@ async function report(name: Command, options: Options): Promise<number> {
   } catch (error) {
     if (!codeOf(error).startsWith("pdf_")) throw error;
     tell(`salud: ${messageOf(error)}\nOpening the original in the Chrome window instead. Please leave that window alone until it is there.`);
-    await get(`${name} --window` as Command);
-    tell("It is open now, in a new tab. Close that tab when you finish. The tool saves no file.");
-    return ERRORS[codeOf(error)][0];
+    const failed = await get(`${name} --window` as Command).then(() => null, (second: unknown) => second);
+    tell(failed ? `salud: ${named(messageOf(failed))}` : "It is open now, in a new tab. Close that tab when you finish. The tool saves no file.");
+    return ERRORS[codeOf(error)][0]; // Of the first failure, which is about this report.
   }
 }
 
@@ -263,7 +263,7 @@ NOTHING IS BOOKED YET.
 - If you type yes, the tool presses «Enviar sol·licitud» («Enviar solicitud» in Spanish) and books exactly this visit. It cannot cancel it afterwards.
 - If you type no, nothing is booked, and the tool leaves that page.
 - You can also press that button yourself in the Chrome window. Then press Enter here, and the tool looks at your agenda.
-- To stop, type no. Do not press Ctrl-C or close this terminal window: then the tool cannot check whether the visit is booked.
+- To stop, type no or press Ctrl-C. Do not close this terminal window: then the tool cannot check whether the visit is booked.
 The session stays open while you read, but not longer than 60 minutes after login.
 `);
   const { date, time } = result.proposal!;
@@ -274,12 +274,17 @@ The session stays open while you read, but not longer than 60 minutes after logi
   try {
     const lost = ask("book hold", options, left.signal).then(() => { throw new SaludError("session_closed"); });
     lost.catch(() => {});
+    // Ctrl-C, and the end of the input, are a no.
+    const no = (error: unknown) => { if (codeOf(error) !== "cancelled") throw error; return "no"; };
     let answer: string;
-    do answer = (await prompt("Type the whole word yes to book it, or no to stop: ", lost)).trim().toLowerCase(); while (!["yes", "no", ""].includes(answer));
+    do answer = (await prompt("Type the whole word yes to book it, or no to stop: ", lost).catch(no)).trim().toLowerCase(); while (!["yes", "no", "n", ""].includes(answer));
     // Enter and "no" are the same: the page itself knows whether somebody pressed the button.
-    if (answer !== "yes" && (await ask("book drop", options))) {
-      say("\nNOT BOOKED. Nobody pressed the last button, and the tool has left that page.");
-      return ERRORS.cancelled[0];
+    if (answer !== "yes") {
+      tell("\nLooking whether somebody pressed the last button. Please wait a few seconds.");
+      if (await ask("book drop", options)) {
+        say("\nNOT BOOKED. Nobody pressed the last button on that page, and the tool has left it.");
+        return ERRORS.cancelled[0];
+      }
     }
     tell(`${answer === "yes" ? "Booking it, and then reading" : "Reading"} your agenda. This can take a minute or more. Please leave the Chrome window alone.`);
     const { visit, page } = (await ask(answer === "yes" ? `book send ${name.slice(5)}` : "book check", options)) as Sent;

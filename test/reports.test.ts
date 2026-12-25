@@ -51,6 +51,16 @@ describe("opening a report", { concurrency: 3 }, () => {
         if (code !== 10) assert.match(r.err, /no values are shown[^]*Opening the original in the Chrome window instead[^]*It is open now, in a new tab/);
         assert.equal(w.portal.clicks.filter((c) => c.startsWith("Descarregar")).length, code === 10 ? 1 : 2);
       }
+      // The original does not open either. What is wrong with the report is still what counts.
+      w.portal.scenario.file = "scan";
+      w.portal.clicks.length = 0;
+      const going = w.run("reports", "1");
+      await until(() => w.portal.clicks.includes("saved"));
+      w.portal.scenario.file = "none";
+      const twice = await going;
+      assert.deepEqual([twice.code, twice.out], [23, ""]);
+      assert.match(twice.err, /a picture, not text[^]*\nsalud: La Meva Salut did not answer properly/);
+      assert.doesNotMatch(twice.err, /It is open now/);
       assert.deepEqual(saved(w), []);
       // It arrives after the tool gave up. Chrome must refuse to save it.
       Object.assign(w.portal.scenario, { file: "text", fileDelay: 5_500 });

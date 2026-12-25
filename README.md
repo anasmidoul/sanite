@@ -164,7 +164,7 @@ You can type a day as `2033-01-05` or `5/1/2033`, and an hour as `09:30` or `9:3
 In that last step the tool looks for the slot again, chooses exactly that day and hour, checks that La Meva Salut
 now proposes the same, and prints the person, professional, service, centre, place and kind of visit. **Nothing is booked at that moment.** Check it, and type `yes` to book it.
 The tool then presses La Meva Salut's last button, "Enviar sol·licitud" ("Enviar solicitud"). You can also press it yourself in the Chrome window, for example to add a comment first, and then press Enter in the terminal.
-If you type `no`, or press Enter without having pressed that button, the tool says **NOT BOOKED** (exit code 15) and leaves that page.
+If you type `no`, press Ctrl-C, or press Enter without having pressed that button, the tool says **NOT BOOKED** (exit code 15) and leaves that page.
 
 - **This really books the visit, and the tool cannot cancel it.** It presses that button once at most, and never again by itself. Right before, it checks that the same person's record
   is open and that the page still shows exactly what it printed. If not, it does not press. If you already pressed it yourself, the tool sees that and does not press it again.
@@ -173,8 +173,8 @@ If you type `no`, or press Enter without having pressed that button, the tool sa
 - Otherwise it says **UNKNOWN** (exit code 34), never "not booked". La Meva Salut can keep an older copy of the agenda for about five minutes, so a new booking may
   not show at once. Look again later, or call your centre. The tool never tries again by itself.
 - NOT BOOKED is said only if that slot is still on screen and the page has noted no press of the last button since the tool chose the reason. After NOT BOOKED, that button does nothing on that page. If you had
-  gone to another page of La Meva Salut meanwhile, the result is UNKNOWN.
-- After UNKNOWN, or if you leave before the answer, the next `salud book`, also without a slot, first shows your upcoming appointments and when the earlier booking was prepared. `salud slots` does this at its last step.
+  gone to another page of La Meva Salut meanwhile, or had it open in a second tab, the result is UNKNOWN.
+- After UNKNOWN, or if you close the terminal before the answer, the next `salud book`, also without a slot, first shows your upcoming appointments and when the earlier booking was prepared. `salud slots` does this at its last step.
   Once you know what became of it, type `settled`. If it was for another person, open that person's record first. To remember this, the tool
   keeps one small file with only a date and a time in it, `~/Library/Caches/salud-cli/booking`. It stays after logout, until the question is settled.
 - If you press the button yourself, do it only after the tool has said that the slot is ready. If the command stops before that, the tool opens your agenda, unless you have already pressed. After exit code 7 the page stays too.

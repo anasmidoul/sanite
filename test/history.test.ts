@@ -68,6 +68,7 @@ describe("finished prescriptions and past appointments", { concurrency: 3 }, () 
     assert.deepEqual((({ status, items, limits }) => [status, items, /did not load/.test(limits[0])])(JSON.parse((await go({ older: true }, ...PAST, "--json")).out)), ["empty", [], true]);
     // It could have that section under another name. And an agenda that failed says nothing about it.
     failed(await go({ older: true, unknownSection: true }, ...PAST), 26);
+    for (const pastTrick of ["bare link", "message"] as const) failed(await go({ older: true, pastTrick }, ...PAST), 26);
     failed(await go({ older: true, error: true }, ...PAST), 10);
     failed(await go({ older: true, screen: "unknown" }, ...PAST), 8);
     failed(await go({ older: true, screen: "framed" }, ...PAST), 9);
