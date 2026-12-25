@@ -50,14 +50,27 @@ describe("finished prescriptions and past appointments", { concurrency: 3 }, () 
     assert.match(JSON.parse((await go({ appointments: 0 }, "appointments", "--json")).out).limits.join(), /Some appointments may be missing/);
   }));
 
-  test("none is said only when LMS says it", () => session(async (go) => {
+  test("none is said only when LMS says it", () => session(async (go, w) => {
     for (const lang of ["ca", "es"] as const) {
       const meds = await go({ lang, finished: 0, pxm: true }, ...PREVIOUS);
       assert.equal(meds.code, 0, meds.err);
       assert.match(meds.out, /\nLa Meva Salut shows no finished prescriptions\.\n[^]*last 3 years/);
       const visits = await go({ lang, past: 0 }, ...PAST);
       assert.match(visits.out, /\nLa Meva Salut shows no past appointments\.\n[^]*may be missing without any warning/);
+      // Without past visits, the agenda has no section for them. An older account has none of LMS's newer things either.
+      for (const appointments of [0, 2]) {
+        const older = await go({ lang, older: true, appointments }, ...PAST);
+        assert.equal(older.code, 0, older.err);
+        assert.match(older.out, new RegExp(`^Person: ${SECRET.person}\\n[^]*\\nLa Meva Salut shows no past appointments\\.\\n[^]*Note: La Meva Salut shows the same when they did not load, or when all of them were by video\\.\\n`));
+        assert.deepEqual(w.portal.clicks, []);
+      }
     }
+    assert.deepEqual((({ status, items, limits }) => [status, items, /did not load/.test(limits[0])])(JSON.parse((await go({ older: true }, ...PAST, "--json")).out)), ["empty", [], true]);
+    // It could have that section under another name. And an agenda that failed says nothing about it.
+    failed(await go({ older: true, unknownSection: true }, ...PAST), 26);
+    failed(await go({ older: true, error: true }, ...PAST), 10);
+    failed(await go({ older: true, screen: "unknown" }, ...PAST), 8);
+    failed(await go({ older: true, screen: "framed" }, ...PAST), 9);
     assert.equal(JSON.parse((await go({ past: 0 }, ...PAST, "--json")).out).status, "empty");
     // The text of the other screen, or a new one, is not the word of LMS about this list.
     failed(await go({ finished: 0, laterText: "Ara mateix no consta cap medicament." }, ...PREVIOUS), 8);
@@ -115,6 +128,7 @@ describe("finished prescriptions and past appointments", { concurrency: 3 }, () 
     }
     failed(await go({ hostile: true, laterSwap: true }, ...PREVIOUS), 6);
     failed(await go({ hostile: true, laterSwap: true }, ...PAST), 6);
+    failed(await go({ hostile: true, older: true, lateSwap: true }, ...PAST), 6);
   }, { hostile: true }));
 });
 

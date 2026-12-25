@@ -38,16 +38,20 @@ describe("opening a report", { concurrency: 3 }, () => {
     } finally { await w.close(); }
   });
 
-  test("a scan, a damaged file or an unclear text shows no values", async () => {
+  test("a scan, a damaged file or an unclear text shows no values, and the original opens instead", async () => {
     const w = await World.create();
     try {
       await w.login();
-      for (const [file, code] of [["scan", 23], ["unclear", 24], ["broken", 25], ["none", 10]] as const) {
+      for (const [file, code, why] of [["scan", 23, /a picture, not text/], ["unclear", 24, /not certain how to read this report[^]*\(check \d+\)/], ["broken", 25, /damaged, locked or larger/], ["none", 10, /did not answer/]] as const) {
         w.portal.scenario.file = file;
+        w.portal.clicks.length = 0;
         const r = await w.run("reports", "1");
         assert.deepEqual([r.code, r.out], [code, ""], r.err);
-        if (code !== 10) assert.match(r.err, /no values are shown.*--window/);
+        assert.match(r.err, why);
+        if (code !== 10) assert.match(r.err, /no values are shown[^]*Opening the original in the Chrome window instead[^]*It is open now, in a new tab/);
+        assert.equal(w.portal.clicks.filter((c) => c.startsWith("Descarregar")).length, code === 10 ? 1 : 2);
       }
+      assert.deepEqual(saved(w), []);
       // It arrives after the tool gave up. Chrome must refuse to save it.
       Object.assign(w.portal.scenario, { file: "text", fileDelay: 5_500 });
       w.portal.clicks.length = 0;

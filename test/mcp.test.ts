@@ -223,7 +223,6 @@ describe("AI access", { concurrency: 3 }, () => {
       await refused(NO_ID);
       // A new login: the same number, date and title can now be of somebody else. Nothing is opened to find out.
       assert.equal((await w.run("logout")).code, 0);
-      w.portal.ready = 0;
       await w.login("yes");
       assert.equal(read(await call("list_reports", { from: "2020-01-31" })).items[2].title, third.title);
       await refused(id);
@@ -379,7 +378,7 @@ describe("AI access", { concurrency: 3 }, () => {
     await w.login("yes");
     await w.run("slots");
     const b = new Login(w, w.spawn("book", "2", SLOT.day, SLOT.time));
-    await b.sees("Type yes to book it.");
+    await b.sees("Type yes to book it, or no:");
     const hits = w.portal.hits.length;
     for (const line of [`ai book send 2-${"0".repeat(16)} ${SLOT.day} ${SLOT.time}`, "ai book check", "ai meds"]) assert.equal(await raw(w, line), '{"ok":false,"error":"booking_waiting"}');
     b.child.kill("SIGKILL");

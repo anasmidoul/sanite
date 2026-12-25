@@ -17,7 +17,8 @@ interface Mark { x: number; y: number; toX: number; toY: number; box: boolean }
 /** "width" is how wide the terminal must be to keep the columns. */
 export interface PdfPage { lines: string[]; width: number; sideways: string[]; pictures: number }
 
-const unclear = (): never => { throw new SaludError("pdf_unclear"); };
+/** "check" says which one stopped, and holds nothing of the report. A number keeps its meaning: a new check gets a new one. */
+const unclear = (check: number): never => { throw new SaludError("pdf_unclear", check); };
 
 // pdf.js is made to show something at any price. These changes make it stop, or say "unknown", where it would guess or skip.
 const PATCHES: Record<string, [string, string][]> = {
@@ -94,11 +95,11 @@ export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
       const view = page.getViewport({ scale: 1 });
       const { fnArray, argsArray } = await broken(page.getOperatorList());
       const seen = drawn(fnArray, argsArray, OPS, view.transform, Util.transform, view.width * view.height, (layer) => layers.isVisible(layer));
-      if (seen.hidden) unclear();
+      if (seen.hidden) unclear(1);
       // Stamps, crossings-out, notes and filled-in fields lie on top of the page and are not part of its text.
       for (const a of await broken(page.getAnnotations({ intent: "any" }))) {
         if (a.subtype === "Widget" && a.fieldType === "Sig") seen.pictures += a.hasAppearance ? 1 : 0;
-        else if (a.subtype !== "Link" && a.subtype !== "Popup" && !(a.subtype === "Widget" && a.fieldType === "Btn" && (a.pushButton || !a.fieldValue || a.fieldValue === "Off"))) unclear();
+        else if (a.subtype !== "Link" && a.subtype !== "Popup" && !(a.subtype === "Widget" && a.fieldType === "Btn" && (a.pushButton || !a.fieldValue || a.fieldValue === "Off"))) unclear(2);
       }
 
       const unit = Math.hypot(view.transform[0]!, view.transform[1]!);
@@ -111,12 +112,12 @@ export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
         // An accent on its own takes no place in a terminal. "fi" can be drawn as one shape.
         item.str = item.str.normalize("NFC").replace(/[\uFB00-\uFB04]/g, (c) => c.normalize("NFKD"));
         // Right-to-left writing and letters two places wide would not keep their place in the terminal.
-        if (/[\u0590-\u08FF\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7FF\uF900-\uFAFF\uFB1D-\uFDFF\uFE30-\uFFEF\u{1F000}-\u{3FFFF}]/u.test(item.str)) unclear();
+        if (/[\u0590-\u08FF\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7FF\uF900-\uFAFF\uFB1D-\uFDFF\uFE30-\uFFEF\u{1F000}-\u{3FFFF}]/u.test(item.str)) unclear(3);
         // oxlint-disable-next-line no-control-regex
-        if (/[\uFFFD\p{Co}\p{Cn}\x00-\x08\x0b-\x1f\x7f-\x9f]/u.test(item.str)) unclear();
+        if (/[\uFFFD\p{Co}\p{Cn}\x00-\x08\x0b-\x1f\x7f-\x9f]/u.test(item.str)) unclear(4);
         const [a, b, c, d, x, y] = Util.transform(view.transform, item.transform) as number[] as [number, number, number, number, number, number];
         const h = Math.hypot(c, d);
-        if (!h || !(a * d - b * c < 0)) unclear(); // Mirrored.
+        if (!h || !(a * d - b * c < 0)) unclear(5); // Mirrored.
         const w = Math.hypot(a, b);
         const [toX, toY] = [x + (item.width * unit * a) / w, y + (item.width * unit * b) / w];
         const along = (x * a + y * b) / w, end = along + item.width * unit, up = (y * a - x * b) / w;
@@ -124,7 +125,7 @@ export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
         const { op, block } = item as unknown as { op: number; block: number };
         mine.push({ angle, s: item.str, x: along, end, y: up, h, font: item.fontName, page: n, op, block });
         if (!item.str.trim()) continue;
-        if (Math.min(x, y, toX, toY) < -1 || Math.max(x, toX) > view.width + 1 || Math.max(y, toY) > view.height + 1) unclear(); // Cut off by the edge of the paper.
+        if (Math.min(x, y, toX, toY) < -1 || Math.max(x, toX) > view.width + 1 || Math.max(y, toY) > view.height + 1) unclear(6); // Cut off by the edge of the paper.
       }
       const angles = new Set(mine.filter((w) => w.s.trim()).map((w) => w.angle));
       // A page of its own kind: nothing but a picture, or letters drawn as shapes.
@@ -284,9 +285,9 @@ function whole(words: Piece[]): { pieces: Piece[]; habit: Habit } {
     const { w, last, blanks } = step, before = pieces.at(-1)!, space = written(step);
     if (((space && (unit ? same(step) : !cells || (last!.op === w.op && Math.abs(w.x - blanks[0]!.end) < 0.01 * w.h))) || (same(step) && !blanks.length)) && Math.abs(w.y - last!.y) < 0.01 * w.h && Math.abs(w.h - last!.h) < 0.01 * w.h) {
       const set = !spaces && w.x - last!.end >= 0.12 * w.h;
-      if (!spaces && !set && w.x - last!.end > 0.05 * w.h) unclear();
+      if (!spaces && !set && w.x - last!.end > 0.05 * w.h) unclear(7);
       if (space || set) apart = true;
-      else if (GLUED.test(before.s.slice(-2) + w.s.slice(0, 2))) unclear();
+      else if (GLUED.test(before.s.slice(-2) + w.s.slice(0, 2))) unclear(8);
       before.s += (space || set ? " " : "") + w.s;
       Object.assign(before, { end: w.end, font: w.font });
     } else pieces.push({ ...w, after: space ? before : undefined });
@@ -302,8 +303,10 @@ function rowsOf(input: Piece[], drawings: Mark[], habit: Habit): Row[] {
   const upright = (p: Piece, from: number, to: number) => drawings.some((m) => Math.abs(m.toX - m.x) < 2 && Math.min(m.x, m.toX) > from && Math.max(m.x, m.toX) < to && Math.min(m.y, m.toY) < p.y - 0.3 * p.h && Math.max(m.y, m.toY) > p.y - 0.3 * p.h);
   /** One stands between two texts, the first of them on the left. */
   const ruled = (a: Piece, b: Piece) => upright(b, a.end - 1, b.x + 1);
-  // Crossed out, or two cells written in one go.
-  for (const p of input) if (drawings.reduce((sum, m) => sum + through(m, p), 0) > 0.25 * p.h || upright(p, p.x + 1, p.end - 1)) unclear();
+  for (const p of input) {
+    if (drawings.reduce((sum, m) => sum + through(m, p), 0) > 0.25 * p.h) unclear(9); // Crossed out.
+    if (upright(p, p.x + 1, p.end - 1)) unclear(10); // Two cells written in one go.
+  }
   const pieces: Piece[] = [];
   // Some programs print the same text twice, a hair apart, to make it bold.
   for (const p of input) if (!pieces.some((q) => q.s === p.s && Math.abs(q.x - p.x) < 0.12 * p.h && Math.abs(q.y - p.y) < 0.12 * p.h)) pieces.push(p);
@@ -318,14 +321,16 @@ function rowsOf(input: Piece[], drawings: Mark[], habit: Habit): Row[] {
       ?? beside.find((q) => q.shift && q.x < p.x && Math.abs(q.h - p.h) < 0.05 * p.h && Math.abs(q.y - p.y) > 0.07 * p.h && Math.abs(q.y - p.y) < p.h);
     if (!base) {
       // An exponent with a table line right between it and its number.
-      if (pieces.some((q) => q !== p && p.h <= 0.95 * q.h && q.y - p.y >= 0.1 * q.h && q.y - p.y <= 0.7 * q.h && Math.abs(p.x - q.end) < 0.1 * q.h)) unclear();
+      if (pieces.some((q) => q !== p && p.h <= 0.95 * q.h && q.y - p.y >= 0.1 * q.h && q.y - p.y <= 0.7 * q.h && Math.abs(p.x - q.end) < 0.1 * q.h)) unclear(11);
       continue;
     }
     // A little higher, with a space before it, or with a number such as "12 - 16" or "1,5", it can be a cell of its own: a result after a name,
     // a range after a result. Only a power of ten has a place after a space.
     const higher = base.y - p.y;
     const gap = Math.min(...pieces.filter((q) => q === base || (q.shift && q.y === base.y)).map(space));
-    if ((higher > 0 && higher < 0.2 * base.h) || /[\s.,]\d|\p{L}{2}|%/u.test(p.s) || (gap > 0.1 * base.h && !(/[x×·]\s*10$/.test(base.s) && /^[-+\u2212]?\d+$/.test(p.s)))) unclear();
+    if (higher > 0 && higher < 0.2 * base.h) unclear(12);
+    if (/[\s.,]\d|\p{L}{2}|%/u.test(p.s)) unclear(13);
+    if (gap > 0.1 * base.h && !(/[x×·]\s*10$/.test(base.s) && /^[-+\u2212]?\d+$/.test(p.s))) unclear(14);
     p.shift = higher > 0 ? "up" : "down";
     p.y = base.y;
   }
@@ -333,7 +338,7 @@ function rowsOf(input: Piece[], drawings: Mark[], habit: Habit): Row[] {
   // The power of a ten that went on to the next line looks like a result there.
   const before = (q: Piece) => pieces.find((o) => o.x < q.x && Math.abs(o.end - q.x) < 0.4 * q.h && Math.abs(o.y - q.y) < 0.1 * q.h);
   const begin = (q: Piece): number => { const o = before(q); return o ? begin(o) : q.x; };
-  for (const p of pieces) if (!p.shift && /^[-+\u2212]?\d+$/.test(p.s) && pieces.some((q) => p.h < 0.9 * q.h && p.y > q.y && p.y - q.y < 2.5 * q.h && p.x < q.end && p.end > begin(q) && `${before(q)?.s}${q.s}`.endsWith("10"))) unclear();
+  for (const p of pieces) if (!p.shift && /^[-+\u2212]?\d+$/.test(p.s) && pieces.some((q) => p.h < 0.9 * q.h && p.y > q.y && p.y - q.y < 2.5 * q.h && p.x < q.end && p.end > begin(q) && `${before(q)?.s}${q.s}`.endsWith("10"))) unclear(15);
 
   const top = (line: Piece[]) => Math.min(...line.map((p) => p.y));
   const bottom = (line: Piece[]) => Math.max(...line.map((p) => p.y));
@@ -349,7 +354,7 @@ function rowsOf(input: Piece[], drawings: Mark[], habit: Habit): Row[] {
   }
   const lines = levels.map((l) => l.all);
   // Raised and lowered text never leaves the text it belongs to.
-  for (const p of pieces) if (p.shift) (lines.find((l) => l.some((q) => !q.shift && q.y === p.y)) ?? unclear()).push(p);
+  for (const p of pieces) if (p.shift) (lines.find((l) => l.some((q) => !q.shift && q.y === p.y)) ?? unclear(16)).push(p);
   for (const line of lines) line.sort((a, b) => a.x - b.x);
   // Two texts neither level nor clearly on separate lines: nobody can say which row a value belongs to.
   // The less level a line is, the further away the others must be.
@@ -384,8 +389,8 @@ function rowsOf(input: Piece[], drawings: Mark[], habit: Habit): Row[] {
     for (const other of lines.slice(i + 1)) {
       if ([line, other].every((l) => isHead(l.map((p, k) => (k && p.x - l[k - 1]!.end < 0.12 * p.h ? "" : " ") + p.s).join("")))) continue; // A heading of two lines beside others of one.
       if (blocks.has(line) && blocks.get(line) === blocks.get(other)) continue;
-      if (top(other) - bottom(line) < Math.max(uneven(line), uneven(other))) unclear();
-      for (const p of line) for (const q of other) if (Math.abs(q.y - p.y) < 0.75 * q.h) unclear(); // The lower one reaches up beside the other.
+      if (top(other) - bottom(line) < Math.max(uneven(line), uneven(other))) unclear(17);
+      for (const p of line) for (const q of other) if (Math.abs(q.y - p.y) < 0.75 * q.h) unclear(18); // The lower one reaches up beside the other.
     }
 
   /** Where a run goes on although the file does not say that it is one text. "tight": a number right after a letter. "filled": the space could be the end of a cell filled up with spaces. */
@@ -396,29 +401,29 @@ function rowsOf(input: Piece[], drawings: Mark[], habit: Habit): Row[] {
     for (const p of line) {
       const h = last ? (p.shift || last.shift ? Math.max : Math.min)(last.h, p.h) : 0;
       const gap = last ? p.x - last.end : 0;
-      if (last && gap < -0.25 * h) unclear(); // Printed over each other.
-      if (last && gap < 0.25 * h && !p.shift && !last.shift && Math.abs(p.y - last.y) > 0.1 * h) unclear(); // A raised number of the same size?
-      if (last && gap < 0.12 * h && ruled(last, p)) unclear(); // Two cells, or one text that runs over the line.
+      if (last && gap < -0.25 * h) unclear(19); // Printed over each other.
+      if (last && gap < 0.25 * h && !p.shift && !last.shift && Math.abs(p.y - last.y) > 0.1 * h) unclear(20); // A raised number of the same size?
+      if (last && gap < 0.12 * h && ruled(last, p)) unclear(21); // Two cells, or one text that runs over the line.
       const run = runs.at(-1);
       /** Not just a sign that the font of the rest lacks. */
       const own = last && (last.font === p.font || ![last, p].some((q) => /^[^ -~\p{Script=Latin}]+$/u.test(q.s)));
       const near = last && (gap < WIDE * h || p.after === last) && !ruled(last, p);
       if (near && p.after !== last && !p.shift && !(last!.s.endsWith(":") && gap >= 0.12 * h) && !(/[<>≤≥=±]$/.test(last!.s) && /^[-+\u2212]?\d/.test(p.s)) && !p.s.startsWith("±")) {
-        if (gap >= 0.12 * h) unclear(); // Without a space that the file writes, two words of one cell look like two cells.
+        if (gap >= 0.12 * h) unclear(22); // Without a space that the file writes, two words of one cell look like two cells.
         // No cell but a date begins with a small letter right after another letter, and none in the middle of "7,35".
         const inside = (/^\S*\d/.test(p.s) ? /\d[.,]\d?$/ : /\p{L}\p{Ll}$/u).test(run!.text.slice(-2) + p.s[0]);
         const off = gap / h - habit.letter;
         if (last!.shift) {
-          if (!(last!.shift === "up" ? /^[/)\],.;:]/ : /^[\p{L}/)\],.;:]/u).test(p.s)) unclear(); // "10⁹/L", but never "10⁹5".
-        } else if (habit.letters ? off > 0.03 || off < (/^\d/.test(p.s) ? -0.03 : -0.12) || Math.abs(p.h - last!.h) > 0.05 * h : last!.op === p.op ? !inside || Math.abs(gap) > (/\p{Lu}$/u.test(last!.s) ? 0.12 : 0.06) * h : own || /^[≤≥↑↓]/.test(p.s)) unclear();
+          if (!(last!.shift === "up" ? /^[/)\],.;:]/ : /^[\p{L}/)\],.;:]/u).test(p.s)) unclear(23); // "10⁹/L", but never "10⁹5".
+        } else if (habit.letters ? off > 0.03 || off < (/^\d/.test(p.s) ? -0.03 : -0.12) || Math.abs(p.h - last!.h) > 0.05 * h : last!.op === p.op ? !inside || Math.abs(gap) > (/\p{Lu}$/u.test(last!.s) ? 0.12 : 0.06) * h : own || /^[≤≥↑↓]/.test(p.s)) unclear(habit.letters ? 24 : last!.op === p.op ? 25 : 26);
         if (!inside) doubts.push({ run: run!, row, at: p.x, tight: /\p{L}$/u.test(last!.s) && /^\d/.test(p.s) });
       }
       if (near && p.after === last && habit.apart) {
         const filled = own && !last!.shift && !last!.s.endsWith(":");
-        if (filled && /\d/.test(p.s)) unclear();
+        if (filled && /\d/.test(p.s)) unclear(27);
         doubts.push({ run: run!, row, at: p.x, filled });
       }
-      if (last && !near && !habit.spaces && gap < h && !ruled(last, p)) unclear(); // As wide as a space can be.
+      if (last && !near && !habit.spaces && gap < h && !ruled(last, p)) unclear(28); // As wide as a space can be.
       if (near) {
         const space = gap >= 0.12 * h && !p.shift;
         run!.text += (space ? " " : "") + written(p);
@@ -433,11 +438,12 @@ function rowsOf(input: Piece[], drawings: Mark[], habit: Habit): Row[] {
   // Nobody can say that a run is one text where two other rows of the table have two texts there, or its headings alone.
   const tops = rows.map((_, row) => rows.findLastIndex((r, i) => i <= row && r.runs.length > 1 && isHeading(r)));
   for (const { run, row, at, tight, filled } of doubts) {
-    if (filled && (rows[row]!.runs.length > 1 || isHead(run.text))) unclear();
+    if (filled && (rows[row]!.runs.length > 1 || isHead(run.text))) unclear(29);
     const alone = rows[row]!.runs.length === 1 && !tight; // A sentence can run over several columns.
     // Where another table has its columns says nothing about this one.
     const two = rows.map((_, i) => i).filter((i) => i !== row && tops[i] === tops[row] && rows[i]!.runs.some((q, k, { [k + 1]: v }) => v && q.end > run.x + 0.3 * rows[row]!.h && v.x < run.end - 0.3 * rows[row]!.h && q.x < at && v.end > at && (!alone || Math.abs(v.x - at) < 0.5 || Math.abs(v.end - run.end) < 0.5)));
-    if (two.length > (isHeading(rows[row]!) || isPlain(rows[row]!) ? 0 : 1) || two.includes(tops[row]!) || GLUED.test(run.text) || /\d\p{Lu}|\/\d{5}|\d-\d\d?-\d{5}|\d{3}\/(19|20)\d\d|\p{Lu}{3}\p{Ll}{2}/u.test(run.text)) unclear();
+    if (two.length > (isHeading(rows[row]!) || isPlain(rows[row]!) ? 0 : 1) || two.includes(tops[row]!)) unclear(30);
+    if (GLUED.test(run.text) || /\d\p{Lu}|\/\d{5}|\d-\d\d?-\d{5}|\d{3}\/(19|20)\d\d|\p{Lu}{3}\p{Ll}{2}/u.test(run.text)) unclear(31);
   }
   return rows;
 }
@@ -508,7 +514,7 @@ function onGrid(pages: Row[][]): Pick<PdfPage, "lines" | "width">[] {
       const near = Math.min(...far.map((f) => f.page)), here = Math.min(...far.filter((f) => f.page < near + 0.01).map((f) => f.here));
       return far.every((f) => here < f.here || f.page - near < 0.6 * letter);
     })) && all.every((a) => all.every((b) => (b.row === a.row ? b.run.x <= a.run.x || b.at >= a.at + a.length + 2 : b.run.x <= a.run.end || alone(a) || alone(b) || b.at >= a.at + a.length)));
-  })) unclear();
+  })) unclear(32);
 
   return pages.map((page) => {
     const lines: string[] = [];

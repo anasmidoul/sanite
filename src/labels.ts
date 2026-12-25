@@ -176,8 +176,13 @@ export const LABELS = {
       from: "appointments" as const, under: [],
       link: [...UNREAD, "No tens notificacions pendents de llegir.", "No tienes notificaciones pendientes de leer."],
     },
-    // LMS shows it only where its own online booking is in use.
+    // LMS shows it only where its new online booking is in use.
     booking: { from: "appointments" as const, under: null, link: ["Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria"] },
+    // The other way there, for every account: the header, and then a card on the page of that section.
+    visits: { from: "appointments" as const, under: [], link: ["Cites i agenda", "Citas y agenda"] },
+    request: { from: "appointments" as const, under: null, link: ["Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria", "Sol·licitud de cites i consultes", "Solicitud de citas y consultas"] },
+    // In the profile menu, only while LMS uses its older page of notifications. Then there is no bell.
+    "old-notifications": { from: "appointments" as const, under: [], link: ["Notificacions rebudes", "Notificaciones recibidas"] },
   },
 
   /**

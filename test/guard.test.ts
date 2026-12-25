@@ -15,6 +15,11 @@ const report = { section: "", name: "X", before: ["01/01/2031"], after: ["Y", "p
 const day = (chosen: boolean) => Array.from({ length: 7 }, (_, i) => `<td role="gridcell" data-ymd="2033-01-0${i + 3}" aria-disabled="false" aria-selected="${chosen && i === 2}" ${i === 2 ? "T" : ""}>${i + 3}</td>`).join("");
 const table = (chosen = false) => `<table><tbody><tr>${day(chosen)}</tr></tbody></table>`;
 
+const SEND = `<button T id="submit-button">Enviar sol·licitud</button>`;
+const slot = (button = SEND) => main(`<h1>Febre</h1><section><h2>Proposta de cita</h2><p>Data</p><p id="proposal-date-value">Dimecres 5 de gener, 2033</p><p>Hora</p><p id="proposal-time-value">11:10h</p></section><textarea></textarea>${button}`);
+/** What the tool knows that slot by. */
+const shown = JSON.stringify(["Febre", { date: "Dimecres 5 de gener, 2033", time: "11:10h" }]);
+
 const hours = (chosen: string, more = "") => `<div role="radiogroup" aria-label="Seleccionar Hora"><button role="radio" aria-checked="true">${chosen}</button>${more}</div>`;
 
 /** For every query that presses something: a page on which it finds what it looks for. "T" marks that control. */
@@ -35,6 +40,9 @@ const PRESSES: [Query, string, string][] = [
   [{ op: "follow", to: "past-appointments" }, "/cites-agenda/agenda", main(`<div><h2>Cites anteriors</h2><a T>Veure cites anteriors</a></div>`)],
   [{ op: "follow", to: "notifications" }, "/cites-agenda/agenda", `<button T aria-label="Tens notificacions pendents de llegir."></button>`],
   [{ op: "follow", to: "booking" }, "/cites-agenda/agenda", main(`<button T>Sol·licitar cita d'atenció primària</button>`)],
+  [{ op: "follow", to: "visits" }, "/cites-agenda/agenda", `<nav><div T role="link" aria-label="Cites i agenda"><p>Cites i agenda</p></div></nav>`],
+  [{ op: "follow", to: "request" }, "/cites-agenda", main(`<h1>Cites i agenda</h1><a><h2 T>Sol·licitud de cites i consultes</h2><p>Demana una visita.</p></a>`)],
+  [{ op: "follow", to: "old-notifications" }, "/home", `<dialog open><h2>Menú d'usuari</h2><a T aria-label="Notificacions rebudes">Notificacions rebudes</a></dialog>`],
   [{ op: "reason", index: 0, signature: JSON.stringify([{ section: "Símptomes i cures", title: "Febre" }]) }, BOOKING.list, main(`<h2>Símptomes i cures</h2><div role="link" T><p>Febre</p><p>Acceder</p></div>`)],
   [{ op: "change" }, BOOKING.proposal, main(`<button T>Canviar la data i l'hora</button>`)],
   [{ op: "week", after: "2033-01-03" }, BOOKING.calendar, main(`<button T>Setmana següent</button>${table().replace(" T>", ">")}`)],
@@ -96,7 +104,7 @@ describe("what may never be pressed", () => {
   test("every press of the tool is refused when the control sends, or has one that sends in it or around it", async () => {
     const presses = new Set(PRESSES.map(([q]) => q.op));
     const reads = ["person.read", "back", "list", "detail", "still", "inspect", "booking"];
-    const sends = ["send"]; // It has a test of its own, below.
+    const sends = ["send", "drop"]; // They have tests of their own, below.
     // A new query that presses something must be added above.
     const all = [...agent.toString().matchAll(/case "([a-z.]+)":/g)].map((m) => m[1]!);
     assert.deepEqual(all.filter((op) => !reads.includes(op) && !sends.includes(op) && !(presses as Set<string>).has(op)), []);
@@ -139,9 +147,6 @@ describe("what may never be pressed", () => {
   });
 
   test("the last button of a booking is pressed only by the query that sends, and only under exactly the slot it names", async () => {
-    const SEND = `<button T id="submit-button">Enviar sol·licitud</button>`;
-    const slot = (button = SEND) => main(`<h1>Febre</h1><section><h2>Proposta de cita</h2><p>Data</p><p id="proposal-date-value">Dimecres 5 de gener, 2033</p><p>Hora</p><p id="proposal-time-value">11:10h</p></section><textarea></textarea>${button}`);
-    const shown = JSON.stringify(["Febre", { date: "Dimecres 5 de gener, 2033", time: "11:10h" }]);
     const none = { pressed: false, clicks: 0 };
     const mark = (text: string) => `document.documentElement.dataset.salud = "${text}";`;
     const watched = mark("not pressed");
@@ -155,32 +160,51 @@ describe("what may never be pressed", () => {
     for (const other of ["", "[]", shown.replace("11:10h", "11:00h"), shown.replace("5 de gener", "6 de gener"), shown.replace("Febre", "Tos")]) assert.deepEqual(await press({ op: "send", shown: other }, BOOKING.proposal, slot(), watched), none, other);
     for (const path of [BOOKING.list, BOOKING.calendar, BOOKING.refused, BOOKING.confirmed, `${BOOKING.list}/cita-presencial`, "/cites-agenda/agenda"]) assert.deepEqual(await press({ op: "send", shown }, path, slot(), watched), none, path);
     const box = (html: string) => `const b = document.createElement("div"); b.innerHTML = ${JSON.stringify(html)}; t.before(b)`;
+    // Without exactly that, "nobody has pressed it" is not certain either. No press here, whatever it answers.
+    const drop = async (change: string, path = BOOKING.proposal, other = shown) => { const { dropped } = await run({ op: "drop", shown: other }, path, slot(), change); assert.equal(await page("clicks"), 0); return Boolean(dropped); };
+    assert.equal(await drop(watched), true);
+    for (const change of ["pressed", "gone on", "dropped"]) assert.equal(await drop(mark(change)), false, change);
+    assert.equal(await drop("delete document.documentElement.dataset.salud"), false);
+    assert.equal(await drop(watched, BOOKING.calendar), false);
+    assert.equal(await drop(watched, BOOKING.proposal, shown.replace("11:10h", "11:00h")), false);
     for (const change of [
       `t.disabled = true`, `t.id = "x"`, `t.textContent = "Sol·licitar cita"`, `t.hidden = true`, `t.before(t.cloneNode(true))`, `document.querySelector("h2").textContent = "Destinatari de la sol·licitud"`,
       `document.querySelector("#proposal-time-value").textContent = "11:00h"`, `document.querySelector("#proposal-date-value").textContent = "Dijous 6 de gener, 2033"`,
       box(`<div role="progressbar">x</div>`), box(`<div role="alert"><p>Truca al 112.</p></div>`), box(`<div role="alert"><p>S'ha produït un error en processar la teva sol·licitud.</p></div>`),
       box(`<fieldset><input type="radio"></fieldset>`), box(`<h2>Motiu (Obligatori)</h2>`), box(`<iframe src="about:blank"></iframe>`),
       `const d = document.createElement("div"); d.setAttribute("role", "dialog"); d.textContent = "Truca al 112"; document.body.append(d)`,
-    ]) assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), watched + change), none, change);
+    ]) {
+      assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), watched + change), none, change);
+      assert.equal(await drop(watched + change), false, change);
+    }
   });
 
   test("the page remembers a press of the last button until LMS has gone on or says that it failed", async () => {
-    const slot = (message = "") => main(`${message}<h1>Febre</h1><button T id="submit-button">Enviar sol·licitud</button><button>Sortir</button>`);
+    const empty = (message = "") => main(`${message}<h1>Febre</h1><button T id="submit-button">Enviar sol·licitud</button><button>Sortir</button>`);
     const error = "<p>S'ha produït un error en processar la teva sol·licitud.</p>";
-    const failed = slot(`<div role="alert">${error}</div>`);
+    const failed = empty(`<div role="alert">${error}</div>`);
     const state = async (html: string, change = "") => { const { pressed, busy } = await run({ op: "booking" }, BOOKING.proposal, html, change); return [pressed, busy]; };
     const [reason, list, reasons] = PRESSES.find(([q]) => q.op === "reason")!;
     await run(reason, list, reasons);
     await page("globalThis.byHand = true");
-    assert.deepEqual(await state(slot()), [false, false]);
-    assert.deepEqual(await state(slot(), "t.click()"), [true, true]);
-    assert.deepEqual(await state(slot()), [true, true]); // LMS has drawn the same page anew.
-    assert.deepEqual(await press({ op: "leave" }, BOOKING.proposal, slot()), { pressed: false, clicks: 0 });
+    assert.deepEqual(await state(empty()), [false, false]);
+    assert.deepEqual(await state(empty(), "t.click()"), [true, true]);
+    assert.deepEqual(await state(empty()), [true, true]); // LMS has drawn the same page anew.
+    assert.deepEqual(await press({ op: "leave" }, BOOKING.proposal, empty()), { pressed: false, clicks: 0 });
     assert.deepEqual(await state(failed), [true, false]);
     assert.deepEqual(await state(failed, "t.click()"), [true, true]); // A second try, with the error of the first one still there.
-    assert.deepEqual(await state(slot(`<div role="alert"></div>`), `t.click(); document.querySelector("[role=alert]").innerHTML = ${JSON.stringify(error)}`), [true, false]); // The place for messages was there before.
+    assert.deepEqual(await state(empty(`<div role="alert"></div>`), `t.click(); document.querySelector("[role=alert]").innerHTML = ${JSON.stringify(error)}`), [true, false]); // The place for messages was there before.
     // LMS goes on, and the person opens another slot by hand. The tool sees nothing of that page in between.
     await page(`history.pushState(null, "", ${JSON.stringify(`/v2${BOOKING.confirmed}`)})`);
-    assert.deepEqual(await state(slot()), [true, false]);
+    assert.deepEqual(await state(empty()), [true, false]);
+    // The person said no. From then on the button does nothing, whoever presses it, until the tool chooses a reason again.
+    await page("globalThis.byHand = false");
+    await run(reason, list, reasons);
+    await page("globalThis.byHand = true");
+    const reached = async (change = "") => { await page("globalThis.reached = 0"); await run({ op: "booking" }, BOOKING.proposal, slot(), `t.addEventListener("click", () => reached++); ${change}`); return page("t = document.querySelector('[data-t]'), t.click(), reached"); };
+    assert.equal((await run({ op: "drop", shown }, BOOKING.proposal, slot())).dropped, true);
+    assert.equal(await reached(), 0);
+    assert.deepEqual(await state(slot()), [false, false]);
+    assert.equal(await reached(`document.documentElement.dataset.salud = "not pressed"`), 1);
   });
 });

@@ -39,6 +39,7 @@ const FOR_AI: Partial<Record<ErrorCode, string>> = {
   no_reason: CHANGED,
   login_unfinished: "The patient has not finished the login. The next step is in their own terminal, where salud login --ai waits for an answer: press Enter once logged in, confirm the person and type yes. If nothing waits there, or they started it without --ai, only salud logout and then salud login --ai gives you access.",
   blocked: `${ERRORS.blocked[1]} ${EMERGENCY}`,
+  old_screen: "The patient has the older version of that page, which this tool cannot read. This does NOT mean that it is empty. They can look at it in the Chrome window. For notifications: salud notifications --window, which may mark them as read.",
   no_link: "There is no link to that page. The centre or the record may not have it, or La Meva Salut did not load it. This does NOT mean there is nothing to see. For slots, the centre may not offer online booking.",
   slot_gone: "La Meva Salut does not show that day and hour as free now, or proposes another one, or the day is out of the tool's reach: it looks from the first day proposed up to four weeks after that week. La Meva Salut shows the same when something fails on its side. Nothing is booked, and nothing is ready to send. Ask the patient before you look for another slot.",
   booking_open: "It is still not known what became of an earlier booking, so no new one is started. Only the patient can settle that, in their own terminal: salud book",

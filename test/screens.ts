@@ -18,9 +18,9 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
   /** 6 to a page, all of them loaded at once. The pager is in Catalan and the label of an item in Spanish, whatever the language. */
   async function notifications(root: HTMLElement) {
     const trick = s.noticeTrick;
-    if (trick.startsWith("old")) {
+    if (s.older || trick.startsWith("old")) {
       root.replaceChildren(el("iframe", { title: "notifications", src: `/group/cps/llistat-notificacions?token=${S.token}`, width: "600", height: "400" }));
-      if (trick === "old page") return;
+      if (trick !== "old page first") return;
       await new Promise((r) => setTimeout(r, 1_000));
       if (!current()) return;
     }
@@ -162,13 +162,20 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     setTimeout(() => node.setAttribute("aria-label", `${t("Enllaç a", "Enlace a")} ${s.bookingTrick === "other label" && title === "Tos" ? "Febre" : title}`), 200);
     return node;
   }
+  /** LMS's own page for visits and agenda. Its cards say more than their title. */
+  function section(root: HTMLElement) {
+    const card = (title: string, words: string, press: () => void) => el("div", { role: "link", tabindex: "0", onclick: press }, el("img", { alt: "" }), el("div", {}, el("h2", {}, title), el("p", {}, words)));
+    const ask = s.older ? t("Sol·licitud de cites i consultes", "Solicitud de citas y consultas") : t("Sol·licitud de cites d’atenció primària", "Solicitud de citas de atención primaria");
+    root.replaceChildren(el("h1", {}, t("Cites i agenda", "Citas y agenda")), el("div", {}, card("Agenda", t("Consulta les teves cites.", "Consulta tus citas."), () => go("/cites-agenda/agenda")),
+      s.bookingTrick === "no card" ? "" : card(ask, t("Demana una visita al teu centre.", "Pide una visita en tu centro."), () => { track("request"); go(BOOKING); })));
+  }
   async function reasons(root: HTMLElement) {
     const trick = s.bookingTrick;
     root.replaceChildren(spinner());
     await wait(s.laterDelay ?? s.delay);
     if (!current()) return;
     if (s.swapAtBooking === "list") sessionStorage.ward = "1";
-    if (trick === "old page") return root.replaceChildren(el("h1", {}, t("Sol·licitud de cites i consultes", "Solicitud de citas y consultas")), el("p", {}, "x"), el("ul", {}, el("li", {}, el("h2", {}, "Cites i consultes d'atenció primària"), button(t("Accedir", "Acceder")))));
+    if (s.older || trick === "old page") return root.replaceChildren(el("h1", {}, t("Sol·licitud de cites i consultes", "Solicitud de citas y consultas")), el("p", {}, "x"), el("ul", {}, el("li", {}, el("h2", {}, "Cites i consultes d'atenció primària"), button(t("Accedir", "Acceder")))));
     const head = [el("h1", {}, trick === "other h1" ? "Una altra cosa" : t("Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria"))];
     if (trick === "no list") return root.replaceChildren(...head, alert("alert", failure()));
     const named = (title: string) => (trick === "renamed" && title === "Febre" ? "Febre alta" : title);
@@ -347,6 +354,6 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
 
   return {
     "/llistat-notificacions": notifications, "/e-consulta": eConsulta, "/e-consulta/atencio-primaria": mailbox, "/medicacio/historial": previousMeds,
-    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": proposal, "/cites-agenda/solicitud/error-solicitud": refused, "/cites-agenda/solicitud/confirmada": confirmed, "/cites-agenda/solicitud/refinament-verola-mico": steps, "/pxm/cites/refinament-verola-mico": steps, "/gestions-tramits/baixa-medica": steps, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
+    "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda": section, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": proposal, "/cites-agenda/solicitud/error-solicitud": refused, "/cites-agenda/solicitud/confirmada": confirmed, "/cites-agenda/solicitud/refinament-verola-mico": steps, "/pxm/cites/refinament-verola-mico": steps, "/gestions-tramits/baixa-medica": steps, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
   };
 }
