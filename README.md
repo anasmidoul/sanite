@@ -1,5 +1,7 @@
 # salud
 
+English | [Català](README.ca.md) | [Castellano](README.es.md)
+
 A command-line tool for macOS that shows you **your own** prescriptions, appointments,
 reports, notifications and free appointment slots from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
 
@@ -39,6 +41,10 @@ npm link           # makes "salud" available in every terminal (undo: npm rm -g 
 Without `git`: on GitHub, choose Code > Download ZIP and unpack it. Type `cd ` with a space, drag the folder into the Terminal window, press Enter, and go on with `npm ci`.
 
 If you skip `npm link`, or it ends with `EACCES` (usual with the installer from nodejs.org), don't use `sudo`: write `node dist/main.js` wherever this page says `salud`.
+This works only inside the salud-cli folder: in every new Terminal window, first type `cd ` with a space, drag the folder into the window and press Enter.
+
+To update: run `salud logout`, then `git pull` and `npm ci` in the salud-cli folder. `git pull` alone changes nothing. With a ZIP, unpack the new one and
+repeat all the install steps in the new folder, also `npm link`. If an AI program uses `salud`, restart it afterwards.
 
 ## Use
 
@@ -234,6 +240,8 @@ salud logout         # ends the session, and the AI's access with it
 - It can put a booking on screen, like `salud book`. **It cannot send it: only you can**, in the Chrome window. While a booking or a
   request that you write is on screen, the tool refuses the AI everything else, until you have sent it or left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. The 15-minute limit still counts then. It does not notice other
   pages on which you go on by hand, such as La Meva Salut's questions about a reason: ask the AI nothing until you are done there. After UNKNOWN, only you can allow a new booking, in the terminal: `salud book`.
+- An AI program gets at most about three minutes for one answer. With about 20 or more upcoming visits, fewer if La Meva Salut is slow, the list does not finish and
+  the AI gets an error. `salud appointments` in the terminal has no such limit.
 - Looking for a free slot sends La Meva Salut the reason for the visit. The AI is told to do that only for a reason you chose, but the tool cannot check it.
 - It cannot log in, choose the person, turn its access on, show a report in the window, log out, or send, change or cancel anything. If La Meva
   Salut asks for you while the AI reads, the Chrome window comes to the front.
@@ -292,7 +300,7 @@ default_tools_approval_mode = "prompt"
   you that there is more in the Chrome window (`moreInWindow` in the JSON). La Meva Salut may fetch the document when the visit is opened.
 - La Meva Salut may add some things to an opened visit or prescription a moment later, such as the address, an attached document or the last dispensing. The tool waits
   about six seconds for them, on every visit, so a long agenda takes a while. "Not found", "-" or no line about a document can therefore also mean that La Meva Salut was slower than that, or could not load it.
-- A block that the tool does not know on an opened prescription is not printed. A line tells you that there is more in the Chrome window (`moreInWindow`).
+- Something the tool does not know on an opened prescription, or on its card or the card of a visit, is not printed. A line tells you that there is more in the Chrome window (`moreInWindow`).
 - Both are reached through La Meva Salut's own links. If the agenda shows no link to past appointments, you get exit code 26, which
   does not mean there are none.
 - La Meva Salut writes the centre and the service of a report as one text, and calls the report by its description or, if
@@ -312,7 +320,9 @@ default_tools_approval_mode = "prompt"
 - The tool cannot tell two cells apart if the file writes them as one text, or if one instruction of the file writes them
   with hardly any room between them. The tests use invented reports, so a layout that none of them has could still come
   out wrong. A value about halfway between two headings, or between the lines of two names, stays about halfway: look at
-  the original.
+  the original. Dates, times and small whole numbers are known as headings. With other numbers as headings, such as "1/10", "0.5" or "2000", the value stays in its order but can
+  come out nearer to the heading beside its own.
+- A PDF that unpacks to hundreds of megabytes can end the command with an error of Node.js instead of a clear message. No values are shown then.
 - La Meva Salut's page has nothing that marks a report as read. Whether its server notes that you opened one is not known; assume it does.
 - **Free slots**: only reasons that lead straight to a proposal, and only La Meva Salut's new booking page. Its old one opens another application, which the tool
   cannot read. The page can be slow: a search may take two minutes or more. La Meva Salut's AI assistant is never opened, because it can book by itself.
@@ -335,7 +345,9 @@ default_tools_approval_mode = "prompt"
 - To read a report, a small piece of the tool's code runs in the page itself while the report arrives ([`catchFile`](src/agent.ts)):
   usually a few seconds, at most 40. It only takes the PDF from memory, or opens it in a new tab, and stops it from being saved. From the first report on, that Chrome window saves no file at
   all, not even one you ask for yourself, until the session ends. A file that you saved from it before is in the temporary folder and is **deleted with it**: move it out first.
-- The tool writes no health data to disk and sends nothing to anybody but La Meva Salut. It has no telemetry and no log. Chrome itself
+- The tool writes no health data to disk and sends nothing to anybody but La Meva Salut. It has no telemetry and no log.
+  La Meva Salut's own pages also start an outside analytics service (Piwik PRO), according to their public code, as they do in any browser. What it
+  records is not known and may depend on your answer to the cookie notice. Chrome itself
   keeps a cache inside the temporary profile, in `~/Library/Caches/salud-cli`, which is deleted when the session
   ends. After a crash or power cut, the next `salud` command deletes it. If it cannot be deleted, the tool says so (exit code 38).
 - Your terminal may keep what was printed in its scrollback.
