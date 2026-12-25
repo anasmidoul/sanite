@@ -1,7 +1,7 @@
 // Every failure the user can see. Messages are fixed text: they never carry page text, names or addresses.
 export const ERRORS = {
   internal: [1, "Something went wrong inside the tool. Nothing was read."],
-  usage: [2, "Unknown command, or a date that is not accepted. Run: salud help"],
+  usage: [2, "Unknown command, or a day that is not accepted. Write a day as YYYY-MM-DD: Monday to Friday from today on for slots and book, 1990-01-01 up to today for reports. Run: salud help"],
   not_logged_in: [3, "No session is open. Run: salud login"],
   session_expired: [4, "La Meva Salut ended the session. The window was closed. Run: salud login"],
   person_unclear: [5, "Could not tell whose record is open. Choose a person in the La Meva Salut window, then try again."],
@@ -36,6 +36,7 @@ export const ERRORS = {
   booking_waiting: [35, "A booking is on screen in the Chrome window. It waits for the patient, who sends it or not."],
   no_booking: [36, "No prepared booking is open."],
   still_sending: [37, "La Meva Salut may still be sending a booking or a request, so the tool leaves that page alone. Wait a little and try again. If the page hangs, leave it yourself in the Chrome window."],
+  not_deleted: [38, "The temporary data could not all be deleted. It is still in ~/Library/Caches/salud-cli and can hold your login and pages you saw. If your disk is full, free some space. Then run: salud status"],
   unsupported: [19, "This version only works on macOS."],
 } as const satisfies Record<string, readonly [number, string]>;
 

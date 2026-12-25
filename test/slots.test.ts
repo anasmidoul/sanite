@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { SECRET } from "./portal.ts";
-import { failed, session } from "./harness.ts";
+import { CONTROL, failed, session } from "./harness.ts";
 
 const FEVER = { ca: "Febre", es: "Fiebre" };
 /** What the tool presses to see the first day, and to leave again. The proposal is in LMS's history twice after its calendar. */
@@ -223,8 +223,7 @@ describe("free slots", { concurrency: 3 }, () => {
       const r = await go({ hostile: true }, ...args);
       assert.equal(r.code, 0, r.err);
       assert.ok(r.out.includes(SECRET.address));
-      // oxlint-disable-next-line no-control-regex
-      assert.doesNotMatch(r.out, /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
+      assert.doesNotMatch(r.out, CONTROL);
     }
     failed(await go({ hostile: true, swapAtBooking: "list" }, "slots"), 6);
     for (const swapAtBooking of ["list", "proposal", "calendar"] as const) failed(await go({ hostile: true, swapAtBooking }, "slots", "2"), 6);
@@ -234,7 +233,7 @@ describe("free slots", { concurrency: 3 }, () => {
   test("only a working day from today on is accepted", () => session(async (go, w) => {
     const before = w.portal.hits.length;
     for (const args of [["0"], ["2", "2033-02-29"], ["2", "2020-01-31"], ["2", "2033-01-01"], ["2", "2033-01-02"], ["2", "2033-1-3"], ["2", "2033-01-03", "09:30"], ["2", "3"], ["100"], ["--from", "2033-01-03"]])
-      assert.deepEqual(await go({}, "slots", ...args), { code: 2, out: "", err: "salud: Unknown command, or a date that is not accepted. Run: node test/cli-entry.ts help\n" }, args.join(" "));
+      assert.deepEqual(await go({}, "slots", ...args), { code: 2, out: "", err: "salud: Unknown command, or a day that is not accepted. Write a day as YYYY-MM-DD: Monday to Friday from today on for slots and book, 1990-01-01 up to today for reports. Run: node test/cli-entry.ts help\n" }, args.join(" "));
     assert.equal(w.portal.hits.length, before);
   }));
 });

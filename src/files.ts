@@ -53,7 +53,7 @@ function startOf(pid: number): string | null {
   }
 }
 
-function readOwner(dir: string): Owner | null {
+export function readOwner(dir: string): Owner | null {
   try {
     const s = lstatSync(`${dir}/${OWNER}`);
     if (!s.isFile() || !mine(s)) return null;
@@ -97,7 +97,7 @@ export async function destroy(dir: string, owner = readOwner(dir)): Promise<void
     // Somebody else may have cleaned up meanwhile, and the name may already belong to a new session.
     if (JSON.stringify(readOwner(dir)) !== JSON.stringify(owner)) return;
     if (!pids.length) break;
-    if (i === 50) throw new SaludError("internal");
+    if (i === 50) throw new SaludError("not_deleted");
     for (const pid of pids) {
       try { process.kill(pid, i < 15 ? "SIGTERM" : "SIGKILL"); } catch { /* already gone */ }
     }
@@ -105,13 +105,20 @@ export async function destroy(dir: string, owner = readOwner(dir)): Promise<void
   }
   const doomed = `${dirname(dir)}/new-${randomUUID()}`;
   try {
-    renameSync(dir, doomed);
     // The marker goes last: if this process dies halfway, the next start can still tell that the rest is ours.
     const options = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
+    try {
+      renameSync(dir, doomed);
+    } catch (error) {
+      // A full disk refuses to rename, but still deletes. That also makes room for the rename.
+      if ((error as NodeJS.ErrnoException).code !== "ENOSPC") throw error;
+      for (const name of ["profile", "downloads"]) await rm(`${dir}/${name}`, options);
+      renameSync(dir, doomed);
+    }
     for (const name of readdirSync(doomed)) if (name !== OWNER) await rm(`${doomed}/${name}`, options);
     await rm(doomed, options);
   } catch {
-    if (existsSync(doomed) || JSON.stringify(readOwner(dir)) === JSON.stringify(owner ?? "none")) throw new SaludError("internal");
+    if (existsSync(doomed) || JSON.stringify(readOwner(dir)) === JSON.stringify(owner ?? "none")) throw new SaludError("not_deleted");
   }
 }
 

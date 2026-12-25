@@ -42,7 +42,7 @@ export interface DetailState {
   /** Medication: the collapsible blocks, by key. */
   blocks: Record<string, { open: boolean; rows: Row[]; meals: Row[] }>;
   /** Appointment. */
-  ready: boolean; modality: string[]; rows: Row[]; contact: Row[];
+  ready: boolean; /** Something is on it that "rows" does not hold. */ more: boolean; modality: string[]; rows: Row[]; contact: Row[];
 }
 
 /** Online booking: what is on screen, whichever of its pages it is. */
@@ -183,6 +183,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     const found: { el: Element; card: Card }[] = [];
     const filled = new Set<string>();
     let odd = false;
+    let strange = false; // Under a heading that the tool does not know.
     const known = Object.entries(S.sections) as [string, string[]][];
     for (const el of all(main, "h1,h2,h3,li,article,tr,button,[role=button],a")) {
       const button = el.closest('button,[role="button"],a');
@@ -190,6 +191,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       if (/^H[12]$/.test(el.tagName)) {
         section = known.find(([, labels]) => is(text(el), labels))?.[0] ?? (is(text(el), S.otherSections) ? "" : null);
         if (section) filled.delete(section);
+        strange = section === null && el.tagName === "H2" && text(el) !== "";
         continue;
       }
       const heading = button ? all(el, "h3") : [];
@@ -209,7 +211,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
         // The kind and the title of a visit can each be missing. Only their place in the card tells which is which.
         const [beside, inside] = [true, false].map((b) => all(el, "p").filter((p) => (p.parentElement === heading[0]!.parentElement) === b).map(text));
         found.push({ el, card: screen === "past-appointments" ? { section, name, before: inside!, after: beside!, titles: heading.slice(1).map(text) } : { section, name, before, after } });
-      } else if (section && (el.tagName === "H3" || (button && !isPager(el)) || (/^(LI|ARTICLE|TR)$/.test(el.tagName) && !all(el, "button h3,a h3,[role=button] h3").length))) {
+      } else if ((section || (strange && !button)) && (el.tagName === "H3" || (button && !isPager(el)) || (/^(LI|ARTICLE|TR)$/.test(el.tagName) && !all(el, "button h3,a h3,[role=button] h3").length))) {
         odd = true; // Something is listed that is not a card we understand.
       }
     }
@@ -368,7 +370,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     const S = L[screen];
     const state: DetailState = {
       onPath: onPath(S.detailPath), busy: busy(), expired: expired(), error: all(main, "p").some((p) => is(text(p), S.errors)),
-      title: text(all(main, "h1").find((h) => !h.closest("button"))), alerts: alerts(), blocks: {}, ready: false, modality: [], rows: [], contact: [],
+      title: text(all(main, "h1").find((h) => !h.closest("button"))), alerts: alerts(), blocks: {}, ready: false, more: false, modality: [], rows: [], contact: [],
     };
     if (screen === "meds") {
       for (const { key, button } of accordions()) {
@@ -384,6 +386,15 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     state.ready = start !== -1;
     const first = parts.findIndex((el, i) => i > start && el.tagName === "H3");
     if (state.ready && first !== -1) state.modality = parts.slice(start + 1, first).map(text).filter(Boolean);
+    const end = parts.findIndex((el, i) => i > start && el.tagName === "H2");
+    const known = [...Object.values(L.appointmentRows).flat(), ...L.appointmentPlace];
+    // A heading is followed by one text and nothing else until the next heading.
+    state.more = first !== -1 && parts.slice(first, end === -1 ? undefined : end).some((el) => {
+      if (el.tagName !== "H3") return false;
+      const next = el.nextElementSibling;
+      const after = next?.tagName === "P" ? next.nextElementSibling : next;
+      return !is(text(el), known) || Boolean(after && after.tagName !== "H3" && seen(after) && (text(after) || after.querySelector("button,a")));
+    });
     for (const el of parts) {
       const next = el.nextElementSibling;
       if (next?.tagName !== "P") continue;

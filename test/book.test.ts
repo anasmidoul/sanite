@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { connect } from "node:net";
 import { describe, test } from "node:test";
 import type { Options } from "../src/config.ts";
 import { type Scenario, SECRET } from "./portal.ts";
-import { failed, Login, session, sleep, until, World } from "./harness.ts";
+import { CONTROL, failed, Login, raw, session, sleep, until, World } from "./harness.ts";
 
 const SLOT = ["2", "2033-01-05", "11:10"];
 const ENTER = "Press Enter here after you pressed it";
@@ -35,11 +34,6 @@ const unknown = (r: { code: number | null; out: string; err: string }) => {
   assert.match(r.err, /UNKNOWN: the tool cannot tell whether the visit is booked\. This does NOT mean that it is not\.[^]*older copy[^]*Do not send it again before you know[^]*call your centre/);
   assert.doesNotMatch(r.out + r.err, /BOOKED:|was not booked\.$|not been booked/);
 };
-/** What the session answers to one line. Empty means that it hung up. */
-const raw = (w: World, line: string) => new Promise<string>((resolve) => {
-  let text = "";
-  connect(`${w.base}/session/socket`).setEncoding("utf8").on("data", (d: string) => { text += d; }).on("error", () => {}).on("close", () => resolve(text)).write(`${line}\n`);
-});
 
 describe("booking", { concurrency: 3 }, () => {
   for (const lang of ["ca", "es"] as const)
@@ -161,8 +155,7 @@ describe("booking", { concurrency: 3 }, () => {
   });
 
   test("page text stays text in what booking prints, and Ctrl-C or another person's agenda is still unknown", () => world(async (w) => {
-    // oxlint-disable-next-line no-control-regex
-    const isClean = (text: string) => assert.doesNotMatch(text, /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
+    const isClean = (text: string) => assert.doesNotMatch(text, CONTROL);
     const b = await handedOver(w);
     assert.match(b.text, /112[^]*La Meva Salut will receive the reason you chose/);
     w.portal.scenario.userSends = true;

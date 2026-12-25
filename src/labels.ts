@@ -97,7 +97,7 @@ export const LABELS = {
     detailPath: "/cites-agenda/agenda/detall-cita",
     title: ["Agenda"],
     sections: { upcoming: ["Properes cites", "Próximas citas"] },
-    otherSections: ["Cites anteriors", "Citas anteriores"],
+    otherSections: ["Cites anteriors", "Citas anteriores", "Accions relacionades", "Acciones relacionadas"],
     empty: [
       "Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.",
       "No consta cap cita registrada.", "No consta ninguna cita registrada.",
@@ -112,7 +112,7 @@ export const LABELS = {
     path: "/cites-agenda/agenda/cites-anteriors",
     title: ["Cites anteriors", "Citas anteriores"],
     sections: { past: ["Llistat de cites anteriors", "Listado de citas anteriores"] },
-    otherSections: [] as string[],
+    otherSections: ["Accions relacionades", "Acciones relacionadas"],
     empty: ["No consta cap cita registrada.", "No consta ninguna cita registrada."],
     errors: AGENDA_ERRORS,
     notices: [
@@ -324,13 +324,9 @@ export const PLAIN_LABELS: string[] = [
 export const CARE_LABELS: string[] = [
   "eConsulta", "eConsulta d'atenció primària", "eConsulta de atención primaria", "eConsulta d'altres especialitats", "eConsulta de otras especialidades",
   // Booking. No reason, day, hour, place or outcome.
-  "Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria", "Sol·licitud de cites i consultes", "Solicitud de citas y consultas",
-  "Cites i consultes d'atenció primària", "Accedir", "Acceder", "Cerca assistida", "Búsqueda asistida", "Cerca directa", "Búsqueda directa",
-  "Destacats", "Destacados", "Símptomes i cures", "Síntomas y curas", "Medicació i vacunes", "Medicación y vacunas", "Seguiment i control", "Seguimiento y control",
-  "Altres consultes de salut", "Otras consultas de salud", "Sol·licitar cita o gestió", "Solicitar cita o gestión", "Assistent digital", "Asistente digital",
-  "Sortir", "Salir", "Botó, Sortir", "Botón, Salir",
-  "Seleccionar", "Seleccionar Hora",
-  "Navegació de la setmana", "Navegación de la semana", "Setmana anterior", "Semana anterior", "Setmana següent", "Semana siguiente",
+  ...[LABELS.booking.title, LABELS.booking.oldTitle, LABELS.booking.sections, LABELS.booking.linkAction, LABELS.booking.assistant, LABELS.booking.leave, LABELS.booking.choose, LABELS.booking.hours, LABELS.booking.nextWeek].flat(),
+  "Cites i consultes d'atenció primària", "Accedir", "Cerca assistida", "Búsqueda asistida", "Cerca directa", "Búsqueda directa", "Sol·licitar cita o gestió", "Solicitar cita o gestión",
+  "Navegació de la setmana", "Navegación de la semana", "Setmana anterior", "Semana anterior",
 ];
 
 /** In this order: the page answers with positions in it. */

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { describe, test } from "node:test";
 import { SECRET } from "./portal.ts";
-import { fake, sleep, until, World } from "./harness.ts";
+import { CONTROL, fake, sleep, until, World } from "./harness.ts";
 
 describe("login", { concurrency: 3 }, () => {
 test("zero bytes reach Chrome before Enter, whatever else is run", async () => {
@@ -42,7 +42,7 @@ test("logging out or giving up before Enter also sends nothing", async () => {
   } finally { await w.close(); }
 });
 
-test("an unfinished login, extra tabs and the person chooser are refused until fixed", async () => {
+test("an unfinished login and an extra tab are refused until fixed", async () => {
   const w = await World.create({ loginTab: true }, { loadMs: 25_000 }); // Chrome can be slow to answer right after it starts.
   try {
     const login = await w.openLogin();
@@ -63,23 +63,13 @@ test("a hostile name cannot control the terminal, and a notice stops the login",
     await w.userLogsIn();
     await login.type("");
     await login.sees("a page that needs you");
+    await until(() => /type inspect[^]*Press Enter/.test(login.text));
     w.portal.scenario.dialog = false;
     await sleep(600);
     await login.type("");
     await login.sees("right person?");
     assert.ok(login.text.includes(`Record open: ${SECRET.person}[31m]0;pwned2J\n`));
-    // oxlint-disable-next-line no-control-regex
-    assert.doesNotMatch(login.text, /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
-  } finally { await w.close(); }
-});
-
-test("two LMS tabs are refused", async () => {
-  const w = await World.create({ secondTab: true });
-  try {
-    const login = await w.openLogin();
-    await w.userLogsIn();
-    await login.type("");
-    await login.sees("More than one tab");
+    assert.doesNotMatch(login.text, CONTROL);
   } finally { await w.close(); }
 });
 
@@ -90,6 +80,8 @@ test("the person chooser asks the user to choose", async () => {
     await w.userLogsIn();
     await login.type("");
     await login.sees("Could not tell whose record is open");
+    await until(() => /Could not tell[^]*Press Enter/.test(login.text));
+    assert.doesNotMatch(login.text, /type inspect/); // There it would be refused.
   } finally { await w.close(); }
 });
 

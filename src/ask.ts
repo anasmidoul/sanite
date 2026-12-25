@@ -9,7 +9,7 @@ import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts"
 /** Sends one command to the background process. */
 export async function ask(name: Command | AiCommand | BookStep, options: Options, signal?: AbortSignal): Promise<unknown> {
   let answer: string | null = null;
-  for (const end = Date.now() + 15_000; answer === null; ) {
+  for (const end = Date.now() + 15_000; ; ) {
     await cleanLeftovers(options.base);
     if (!existsSync(sessionDir(options.base))) throw new SaludError("not_logged_in");
     if (checkSocket(options.base)) answer = await talk(name, options, signal);

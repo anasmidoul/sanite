@@ -11,7 +11,8 @@ The tool changes `pdf.worker.mjs` and `pdf.mjs` in memory each time it loads the
 them. Every change is listed under `PATCHES` in [src/pdf.ts](src/pdf.ts): they make pdf.js stop, or say "unknown", where it would
 guess a character or skip a damaged part.
 
-`pdfjs-dist` also carries fonts and WebAssembly modules under other licences (`standard_fonts/LICENSE_*`, `wasm/LICENSE_*`). The
+`pdfjs-dist` also carries fonts, character maps, a colour profile and WebAssembly modules under other licences (`standard_fonts/LICENSE_*`,
+`cmaps/LICENSE`, `iccs/LICENSE`, `wasm/LICENSE_*`), and `npm` installs `@napi-rs/canvas` 1.2.1 (MIT), a drawing library, with it. The
 tool does not use them.
 
 ## MCP TypeScript SDK (`@modelcontextprotocol/server` 2.6.0)

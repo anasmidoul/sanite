@@ -44,6 +44,8 @@ test("a date in words is read in Catalan and Spanish, or not at all", () => {
 
 test("terminal control characters never reach the terminal", () => {
   assert.equal(clean("a\u001b[31mb\u0007c\u009b2Jd\u202ee\u0000\u007f\rf\tg"), "a[31mbc2Jde\nf g");
+  // Characters that show nothing can carry a hidden order. A soft hyphen shows where a number was broken, so it stays.
+  assert.equal(clean("a\u{e0149}\ufe0f\u3164\u034f\u{e0041}b 4,1\u00ad6,2"), "ab 4,1\u00ad6,2");
   const nasty = "\u001b]0;x\u0007\n2. FAKE ITEM";
   const med = {
     name: nasty, asNeeded: false, activeIngredient: nasty, doseAndFrequency: nasty, mealDoses: [{ meal: nasty, dose: nasty }], route: null, duration: null, validity: null, comments: null,

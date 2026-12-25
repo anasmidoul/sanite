@@ -3,7 +3,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { Chrome } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { codeOf, type ErrorCode, SaludError } from "./errors.ts";
-import { claim, cleanLeftovers, closeQuestion, destroy, hasQuestion, openQuestion, socketPath } from "./files.ts";
+import { claim, cleanLeftovers, closeQuestion, destroy, hasQuestion, openQuestion, readOwner, socketPath } from "./files.ts";
 import { INSPECTIONS, LISTS } from "./labels.ts";
 import { type Booking, Lms, type OpenedReport, type Person, type Reader, type ReadResult } from "./lms.ts";
 
@@ -81,10 +81,12 @@ export async function runDaemon(options: Options): Promise<void> {
   const end = (last?: (clean: boolean) => Promise<void>) => {
     if (last) farewells.push(last);
     return (ending ??= (async () => {
-      server?.close();
+      // If the folder was deleted by hand, a newer session can have that name now. Closing the server would delete its socket too.
+      const replaced = () => dir !== undefined && ![process.pid, undefined].includes(readOwner(dir)?.pid);
+      if (!replaced()) server?.close();
       lms?.cancel();
       await chrome?.close().catch(() => {});
-      const clean = !dir || (await destroy(dir).then(() => true, () => false));
+      const clean = !dir || replaced() || (await destroy(dir).then(() => true, () => false));
       await Promise.all(farewells.map((f) => f(clean)));
       process.exit(0);
     })());
@@ -249,7 +251,7 @@ export async function runDaemon(options: Options): Promise<void> {
       const over = command === "logout" || (!leaving && !result.ok && (result.error === "session_expired" || result.error === "session_closed"));
       if (!over) return void send();
       await end((clean) => {
-        if (!clean) result = { ok: false, error: "internal" };
+        if (!clean) result = { ok: false, error: "not_deleted" };
         return send();
       });
     });
@@ -277,7 +279,7 @@ export async function runDaemon(options: Options): Promise<void> {
     return end();
   }
 
-  setInterval(() => { if (overLimit()) void end(); }, Math.min(5000, options.idleMs / 4));
+  setInterval(() => { if (overLimit() || readOwner(dir!)?.pid !== process.pid) void end(); }, Math.min(5000, options.idleMs / 4));
 
   // Until the login is settled, this process lives only as long as the terminal command that started it.
   let settled = false;
