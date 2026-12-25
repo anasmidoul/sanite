@@ -37,6 +37,7 @@ const ORIGINAL = "The patient can see the original in the Chrome window: first s
 const FOR_AI: Partial<Record<ErrorCode, string>> = {
   usage: "That day is not accepted. Give a day that exists, as YYYY-MM-DD. For reports: from 1990-01-01 up to today. For slots: from today on, no Saturday or Sunday.",
   no_reason: CHANGED,
+  login_unfinished: "The patient has not finished the login. The next step is in their own terminal, where salud login --ai waits for an answer: press Enter once logged in, confirm the person and type yes. If nothing waits there, or they started it without --ai, only salud logout and then salud login --ai gives you access.",
   blocked: `${ERRORS.blocked[1]} ${EMERGENCY}`,
   no_link: "There is no link to that page. The centre or the record may not have it, or La Meva Salut did not load it. This does NOT mean there is nothing to see. For slots, the centre may not offer online booking.",
   slot_gone: "La Meva Salut does not show that day and hour as free now, or proposes another one, or the day is out of the tool's reach: it looks from the first day proposed up to four weeks after that week. La Meva Salut shows the same when something fails on its side. Nothing is booked, and nothing is ready to send. Ask the patient before you look for another slot.",
@@ -71,7 +72,7 @@ const from = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "
 const id = (what: string, tool: string) => ({ type: "string", pattern: "^[1-9]\\d{0,3}-[0-9a-f]{16}$", description: `The id of the ${what} in your last answer from ${tool}.` });
 const day = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "A working day, as YYYY-MM-DD." };
 const time = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "The hour as HH:MM, exactly as find_free_slots gave it." };
-const NEXT = "NOTHING IS BOOKED YET. Tell the patient what is on screen: person, date, time, professional, centre. The patient checks it in the Chrome window and presses «Enviar sol·licitud» («Enviar solicitud» in Spanish), or leaves that page with «Sortir» («Salir»). Wait until they tell you that they did one of the two, and then call check_booking. The session closes after 15 minutes without a request.";
+const NEXT = "NOTHING IS BOOKED YET. Tell the patient what is on screen: person, date, time, professional, centre. The patient checks it in the Chrome window and presses «Enviar sol·licitud» («Enviar solicitud» in Spanish), or leaves that page with «Sortir» («Salir»). Wait until they tell you that they did one of the two, and then call check_booking. The session closes after 15 minutes without a request, and always 60 minutes after login. session_status says how many minutes are left: tell the patient.";
 const UNKNOWN = "UNKNOWN: nobody can tell from here whether the visit is booked. This does NOT mean that it is not. The agenda does not show it, or could not be read. La Meva Salut can go on showing an older copy for about five minutes. The patient must not send it again before they know: after five minutes you can call check_booking again, or they look at the agenda or call the centre. A new booking is refused until the patient settles this in their own terminal: salud book";
 
 /** Fixed texts only. The message of an unknown error could hold page text. */
@@ -105,7 +106,7 @@ export function serve(options: Options): void {
       });
 
     const list = (name: string, command: keyof typeof LISTS, description: string, properties = {}) =>
-      tool<{ start?: string; from?: string }>(name, `${description} Takes up to two minutes.`, { ...properties, start }, [], async (get, input) => {
+      tool<{ start?: string; from?: string }>(name, `${description} Takes up to three minutes. If a long list needs more, it ends in an error: the patient can then read it in the terminal.`, { ...properties, start }, [], async (get, input) => {
         const asked = input.from ? (`reports --from ${input.from}` as const) : command;
         if (!isList(asked)) throw new SaludError("usage");
         const { ownRecord, sessionStarted, list, ...result } = (await get(`ai ${asked}`)) as Unnamed<ReadResult>;
@@ -121,8 +122,8 @@ export function serve(options: Options): void {
       })) as Omit<Status, "state" | "sessionStarted"> & { state: Status["state"] | "closed"; sessionStarted: string | null };
       const next = {
         closed: "Only the patient can open a session for you: salud login --ai, in their own terminal.",
-        "waiting for login": messageOf(new SaludError("login_unfinished")),
-        "not confirmed": "The patient has not finished the login in their terminal. AI access comes on only if they started it with salud login --ai, confirm the person and type yes there.",
+        "waiting for login": FOR_AI.login_unfinished,
+        "not confirmed": FOR_AI.login_unfinished,
         open: messageOf(new SaludError("ai_off")),
       };
       return { ...status, aiAccess: ai, ...(ai ? {} : { next: next[status.state] }) };

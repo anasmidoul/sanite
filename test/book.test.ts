@@ -231,7 +231,26 @@ describe("booking", { concurrency: 3 }, () => {
       return r;
     };
     await left({ bookingTrick: "late slot" }, /needs you/, ...SLOT); // LMS asks whether so late a visit is all right. Only the person can say.
+    // Another record, or another hour. If the tool stops then, nothing of it may stay on screen, ready to send.
+    const nothingToSend = async (why: string) => {
+      w.portal.scenario.userSends = true;
+      await sleep(700);
+      assert.deepEqual(w.portal.scenario.booked, [], why);
+      w.portal.scenario.userSends = false;
+    };
     await left({ swapAtBooking: "chosen" }, /not the person you confirmed/, ...SLOT);
+    await nothingToSend("another record");
+    await go({}, "slots");
+    w.portal.scenario.bookingTrick = "other hour";
+    w.portal.clicks.length = 0;
+    const stopped = w.spawn("book", ...SLOT);
+    await until(() => w.portal.clicks.includes("Seleccionar"));
+    await sleep(700);
+    stopped.kill("SIGINT");
+    await sleep(1_500);
+    await nothingToSend("Ctrl-C");
+    assert.ok(existsSync(mark(w)));
+    rmSync(mark(w));
     // The end of the input is not a decision either.
     assert.match((await left({}, /./, "12", "2032-12-29", "10:15")).out, /La Meva Salut says: La baixa laboral no es pot sol·licitar per aquest canal/);
   }));

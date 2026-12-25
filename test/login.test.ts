@@ -19,7 +19,7 @@ test("zero bytes reach Chrome before Enter, whatever else is run", async () => {
       assert.equal(r.code, 16);
       assert.equal(r.out, "");
     }
-    await sleep(1500);
+    await sleep(5500); // The timer in daemon.ts that asks Chrome for its tabs runs every 5 s.
     assert.equal(sent(), "");
     await login.type("");
     await login.sees("a page that needs you");
