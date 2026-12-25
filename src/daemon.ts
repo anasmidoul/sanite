@@ -279,7 +279,12 @@ export async function runDaemon(options: Options): Promise<void> {
     return end();
   }
 
-  setInterval(() => { if (overLimit() || readOwner(dir!)?.pid !== process.pid) void end(); }, Math.min(5000, options.idleMs / 4));
+  setInterval(() => {
+    if (overLimit() || readOwner(dir!)?.pid !== process.pid) return void end();
+    // On a Mac, Chrome goes on without a window, still logged in. Before Enter, nothing may be sent to it.
+    if (state === "waiting for login" || running) return;
+    chrome!.send("Target.getTargets").then(({ targetInfos }) => { if (!running && !targetInfos.some((t: { type: string }) => t.type === "page")) void end(); }, () => {});
+  }, Math.min(5000, options.idleMs / 4));
 
   // Until the login is settled, this process lives only as long as the terminal command that started it.
   let settled = false;

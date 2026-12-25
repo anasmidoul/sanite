@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { connect } from "node:net";
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -76,6 +76,15 @@ describe("AI access", { concurrency: 3 }, () => {
     mkdirSync(w.base, { mode: 0o700 });
     openQuestion(w.base);
     assert.equal(read(await call("check_booking")).meaning, without.meaning);
+    // Nor when the data of an old session cannot be deleted.
+    const old = `${w.base}/new-00000000-0000-4000-8000-000000000000`;
+    mkdirSync(`${old}/profile/locked/in`, { recursive: true, mode: 0o700 });
+    writeFileSync(`${old}/owner.json`, JSON.stringify({ tool: "salud-cli", pid: 999_999, started: "x" }), { mode: 0o600 });
+    chmodSync(`${old}/profile/locked`, 0o500);
+    const { meaning } = read(await call("check_booking"));
+    for (const name of readdirSync(w.base)) if (name !== "booking") chmodSync(`${w.base}/${name}/profile/locked`, 0o700);
+    assert.match(meaning, /^The agenda was not read\.[^]*could not all be deleted/);
+    assert.doesNotMatch(meaning, /salud book/);
   })));
 
   test("gives what the terminal gives, without the name", () => world({ ward: true, file: "logo" }, async (w) => {

@@ -89,13 +89,14 @@ function browsersOf(dir: string): number[] {
 
 /**
  * Ends any browser left on the profile, then deletes the folder. It is first renamed, in one step, so that a new
- * login can take the name "session" at once and this cleanup can never touch it.
+ * login can take the name "session" at once and this cleanup can never touch it. Only on a full disk it must delete first.
  */
 export async function destroy(dir: string, owner = readOwner(dir)): Promise<void> {
+  // Somebody else may have cleaned up meanwhile, and the name may already belong to a new session.
+  const replaced = () => JSON.stringify(readOwner(dir)) !== JSON.stringify(owner);
   for (let i = 0; ; i++) {
     const pids = browsersOf(dir);
-    // Somebody else may have cleaned up meanwhile, and the name may already belong to a new session.
-    if (JSON.stringify(readOwner(dir)) !== JSON.stringify(owner)) return;
+    if (replaced()) return;
     if (!pids.length) break;
     if (i === 50) throw new SaludError("not_deleted");
     for (const pid of pids) {
@@ -112,7 +113,10 @@ export async function destroy(dir: string, owner = readOwner(dir)): Promise<void
     } catch (error) {
       // A full disk refuses to rename, but still deletes. That also makes room for the rename.
       if ((error as NodeJS.ErrnoException).code !== "ENOSPC") throw error;
-      for (const name of ["profile", "downloads"]) await rm(`${dir}/${name}`, options);
+      for (const name of ["profile", "downloads"]) {
+        await rm(`${dir}/${name}`, options);
+        if (replaced()) return;
+      }
       renameSync(dir, doomed);
     }
     for (const name of readdirSync(doomed)) if (name !== OWNER) await rm(`${doomed}/${name}`, options);

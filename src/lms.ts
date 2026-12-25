@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { agent, type BookingState, type Card, catchFile, type DetailState, type ListState, type Query, type Row, type Shape, type Stillness } from "./agent.ts";
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
-import { SaludError } from "./errors.ts";
+import { codeOf, SaludError } from "./errors.ts";
 import { CARE_LABELS, INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Inspection, type ItemScreen, LABELS, type LinkedPage, PLAIN_LABELS, type Screen } from "./labels.ts";
 
 /** Whose record is open. "representedBy" is the account holder when it is somebody else's record, as LMS marks it. */
@@ -13,7 +13,7 @@ export interface Medication {
   mealDoses: { meal: string; dose: string }[]; route: string | null; duration: string | null; validity: string | null; comments: string | null;
   prescriber: { name: string | null; specialty: string | null; centre: string | null };
   lastDispensing: { product: string | null; date: string | null; place: string | null };
-  availability: string | null; notices: string[]; notFound: string[];
+  availability: string | null; /** LMS shows a block that the tool does not know. */ moreInWindow: boolean; notices: string[]; notFound: string[];
 }
 
 export interface Appointment {
@@ -194,6 +194,7 @@ export class Lms {
       const expression = `(${agent.toString()})(${JSON.stringify(query)},${JSON.stringify(LABELS)},${JSON.stringify(this.#options.origin)},${JSON.stringify(LOGIN_PATHS.source)})`;
       const answer = await this.#chrome.send("Runtime.evaluate", { expression, contextId: this.#world, returnByValue: true }, this.#session);
       const value = answer.result?.value;
+      if (value?.translated) throw new SaludError("blocked");
       if (!answer.exceptionDetails && value && !value.gone) return value as T;
     } catch (error) {
       if (!(error instanceof ProtocolError)) throw error;
@@ -542,13 +543,14 @@ export class Lms {
       await this.showWindow();
       return result(reason.kind === "request_only" ? "callback_or_request_only" : (reason.kind ?? "unknown_reason"), { reason, left: false });
     }
+    let handing = false;
     try {
       await this.#press({ op: "reason", index: number - 1, signature }, "page_changed");
       const { proposal, notices } = await this.#proposal(reason);
       const free = await this.#freeDay(day ?? proposal.date, proposal.date);
       await this.#check(expected);
       if (time) {
-        const chosen = free.hours.includes(time) ? await this.#choose(reason, free.date, time, choosing) : null;
+        const chosen = free.hours.includes(time) ? await this.#choose(reason, free.date, time, () => { choosing(); handing = true; }) : null;
         // The person, once more: this page goes to them now.
         await this.#check(expected);
         if (chosen) return result("ready", { reason, proposal: chosen.proposal, lmsNotices: [...list.notices, ...chosen.notices], left: false });
@@ -557,7 +559,11 @@ export class Lms {
       }
       return result("slots", { reason, proposal, day: free, lmsNotices: [...list.notices, ...notices], left: await this.#leave() });
     } catch (error) {
-      if (!(error instanceof Ended)) throw error;
+      if (!(error instanceof Ended)) {
+        // LMS's own first proposal can be on screen, ready to send, and nobody asked for it. What blocks stays: the person must see it.
+        if (!handing && !["blocked", "slot_gone"].includes(codeOf(error))) await this.#away();
+        throw error;
+      }
       await this.#check(expected);
       // These two go on with a text that only the patient can write, on the page that is now open.
       const goesOn = error.outcome === "callback_or_request_only" || error.outcome === "document_request";
@@ -671,6 +677,16 @@ export class Lms {
     return where === "calendar" || kind !== null;
   }
 
+  /** Takes a booking page off the screen, also after the command was cancelled, so without any wait that would stop for that. */
+  async #away(): Promise<void> {
+    try {
+      if ((await this.#place()) !== "lms") return;
+      this.#session ??= (await this.#chrome.send("Target.attachToTarget", { targetId: this.#tab, flatten: true })).sessionId as string;
+      await this.#chrome.send("Page.navigate", { url: `${this.#options.origin}/v2${LABELS.appointments.path}` }, this.#session);
+      this.#world = undefined;
+    } catch { /* The error that brought it here is the one to tell. */ }
+  }
+
   /** Goes back to the list of reasons with LMS's own buttons. What was read stays true if this fails, so it only says so. */
   async #leave(): Promise<boolean> {
     try {
@@ -687,7 +703,7 @@ export class Lms {
     return false;
   }
 
-  /** "whole": nothing that LMS asks for separately is missing. It may still be on its way, so without it the page must stay the same for longer. */
+  /** "whole": everything that LMS asks for separately is there. The rest may still be on its way, so until then the page must stay the same for longer. */
   async #detail(screen: ItemScreen, ready: (state: DetailState) => boolean, whole?: (state: DetailState) => boolean): Promise<DetailState> {
     const unchanged = steady();
     return this.#until<DetailState>({ op: "detail", screen }, (s) => {
@@ -741,6 +757,7 @@ export class Lms {
         place: get("lastDispensing.place", "dispensing", R.dispensedPlace),
       },
       availability: availability || null,
+      moreInWindow: state.more,
       notices: state.alerts,
       notFound,
     };
@@ -749,7 +766,7 @@ export class Lms {
   async #appointment(card: Card): Promise<Appointment> {
     const R = LABELS.appointmentRows;
     const state = await this.#detail("appointments", (s) => s.ready && [R.date, R.time].every((labels) => s.rows.some(([label]) => labels.some((l) => sameLabel(l, label)))),
-      (s) => s.rows.some(([label, value]) => value && value !== "-" && LABELS.appointmentPlace.some((l) => sameLabel(l, label))));
+      () => false); // LMS asks for the address and the document separately, and nothing tells when both have ended.
     const notFound: string[] = [];
     const get = (field: string, labels: string[], rows = state.rows) => pick(rows, labels, field, notFound);
     const date = get("date", R.date);

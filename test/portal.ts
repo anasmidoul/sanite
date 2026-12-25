@@ -21,7 +21,7 @@ export interface Scenario {
   loggedIn: boolean; lang: "ca" | "es"; ward: boolean; chooser: boolean;
   meds: number; asNeeded: number; appointments: number;
   /** What LMS adds to a list or an opened item that the tool does not know, or adds late. */
-  itemTrick: "" | "hospital" | "late dispensing" | "late place" | "two places" | "attachment" | "only attachment" | "two paragraphs";
+  itemTrick: "" | "hospital" | "late dispensing" | "late place" | "two places" | "attachment" | "only attachment" | "late attachment" | "late only attachment" | "two paragraphs" | "other part" | "translated";
   screen: "new" | "framed" | "unknown" | "refused";
   delay: number; staleEmpty: boolean; error: boolean; detailError: boolean;
   pager: boolean; filter: boolean; missingRow: boolean; unknownSection: boolean; brokenTitle: boolean; emptyText: string | null;
@@ -291,6 +291,7 @@ function app(this: void) {
         accordion(t("Com es pren", "Cómo se toma"), () => [el("div", {}, el("ul", {}, row(t("Dosi i freqüència", "Dosis y frecuencia"), S.dose!), row(t("Administració", "Administración"), "Vía oral"), row(t("Comentaris", "Comentarios"), `${S.comment}\nSegona línia`)),
           i === 0 ? el("ul", {}, ...["Esmorzar", "Dinar"].map((m, k) => el("li", {}, el("img", { alt: "icon" }), el("span", {}, m), el("span", {}, k ? "-" : "1,5")))) : null)]),
         accordion(t("Professional que l'ha prescrit", "Profesional que lo ha prescrito"), () => [el("ul", {}, row(t("Nom complet", "Nombre completo"), S.doctor!), row(t("Especialitat", "Especialidad"), "Zimbrologia"), row(t("Centre", "Centro"), S.centre!))]),
+        ...(s.itemTrick === "other part" ? [accordion("Avisos de seguretat", () => [el("p", {}, "x")])] : []),
         ...(i === 0 && s.itemTrick !== "late dispensing" ? [accordion(t("Última dispensació", "Última dispensación"), () => [el("ul", {}, row(t("Nom del medicament o producte sanitari ", "Nombre del medicamento o producto sanitario"), names()[0]!), row(t("Dia en què es va recollir", "Dia en que se recogió"), "05/06/2031"), row(t("Farmàcia o lloc de dispensació", "Farmacia o lugar de dispensación"), S.pharmacy!))])] : [])));
   }
 
@@ -328,10 +329,12 @@ function app(this: void) {
     const v = visits()[i]!;
     const attached = () => el("div", {}, el("label", {}, "Document adjunt_01.pdf"), el("button", { "aria-label": "Descarregar document adjunt: Document adjunt_01.pdf", onclick: () => track("DOWNLOAD") }, "Descarregar"));
     if (s.itemTrick === "late place") setTimeout(() => { for (const h of root.querySelectorAll("h3")) if (h.textContent === "Lloc") h.nextElementSibling!.textContent = S.address!; }, 700);
+    if (s.itemTrick.startsWith("late")) setTimeout(() => root.querySelector("#notes")?.append(...(s.itemTrick.endsWith("attachment") ? [attached()] : [])), 1_000);
     const f = (label: string, value: string) => el("div", {}, el("h3", {}, label), el("p", {}, value));
     root.replaceChildren(el("p", {}, t("Detall de la cita", "Detalle de la cita")), el("h1", {}, s.untitled ? t("Detall de la cita", "Detalle de la cita") : s.title ?? nasty(S.visit!)), el("h2", { class: "sr" }, t("Informació principal de la cita", "Información principal de la cita")),
       el("div", {}, el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), f(t("Data", "Fecha"), s.wrongDetail ? "Diumenge 1 de juny, 2031" : v.date), f("Hora", v.phone ? `${v.time} (Hora orientativa)` : v.time), v.phone ? f(t("Telèfon de contacte", "Teléfono de contacto"), "+00 000 111") : f(t("Lloc", "Lugar"), s.itemTrick === "late place" ? "-" : S.address!), ...(s.itemTrick === "two places" ? [f("Lloc", "Un altre edifici 7, planta 2")] : [])),
-      el("div", {}, f(t("Servei", "Servicio"), s.title ?? "Servei de zimbre"), ...(s.missingRow ? [] : [f(t("Professional", "Profesional"), S.professional!)]), ...(s.itemTrick === "attachment" ? [f("Altres participants", "2 persones més")] : []), ...(i === 0 ? [s.itemTrick === "only attachment" ? el("div", {}, el("h3", {}, "Observacions"), attached()) : el("div", {}, el("h3", {}, t("Observacions", "Observaciones")), el("p", {}, S.notes!), ...(s.itemTrick === "attachment" ? [attached()] : []), ...(s.itemTrick === "two paragraphs" ? [el("p", {}, "Vine en dejú 8 hores")] : []))] : [])),
+      el("div", {}, f(t("Servei", "Servicio"), s.title ?? "Servei de zimbre"), ...(s.missingRow ? [] : [f(t("Professional", "Profesional"), S.professional!)]), ...(s.itemTrick === "attachment" ? [f("Altres participants", "2 persones més")] : []), ...(i === 0 ? [s.itemTrick.endsWith("only attachment") ? el("div", { id: "notes" }, el("h3", {}, "Observacions"), s.itemTrick === "only attachment" ? attached() : null) : el("div", { id: "notes" }, el("h3", {}, t("Observacions", "Observaciones")), el("p", {}, S.notes!), ...(s.itemTrick === "attachment" ? [attached()] : []), ...(s.itemTrick === "two paragraphs" ? [el("p", {}, "Vine en dejú 8 hores")] : []))] : [])),
+      s.itemTrick === "other part" ? el("div", {}, el("h2", {}, "Preparació de la prova"), el("p", {}, "x")) : "",
       el("section", {}, el("h2", {}, t("Accions relacionades amb aquesta cita", "Acciones relacionadas con esta cita")), el("button", { onclick: () => track("CANCEL VISIT") }, t("Anul·lar la cita", "Anular la cita"))),
       el("div", {}, el("p", {}, t("Per modificar la cita, contacta amb el centre.", "")), el("div", {}, el("p", {}, t("Telèfon de contacte", "Teléfono de contacto")), el("p", {}, "+00 000 222")), el("div", {}, el("p", {}, t("Centre que ha programat la cita", "Centro que te ha programado la cita")), el("p", {}, S.centre!))));
   }
@@ -437,6 +440,7 @@ function app(this: void) {
     await load();
     if (me !== run) return;
     document.documentElement.lang = s.lang;
+    if (s.itemTrick === "translated") document.documentElement.className = "translated-ltr";
     if (!s.loggedIn) return void (location.href = `http://localhost:${PORT}/login`);
     localStorage.token = S.token!;
     document.cookie = `session=${S.token}`;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { SECRET } from "./portal.ts";
 import { fake, processes, sleep, until, World } from "./harness.ts";
@@ -32,6 +32,7 @@ describe("lifecycle", { concurrency: 3 }, () => {
     const preferences = JSON.parse(readFileSync(`${session}/profile/Default/Preferences`, "utf8"));
     assert.equal(preferences.credentials_enable_service, false);
     assert.equal(preferences.profile.password_manager_enabled, false);
+    assert.equal(preferences.translate.enabled, false); // Nobody else's words, and no page text for Google.
     assert.equal(preferences.download.default_directory, `${session}/downloads`);
     // Nobody but this test (the portal) listens on a port: no debugging port is open.
     const listening = execFileSync("/usr/sbin/lsof", ["-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-t", "-p", [process.pid, ...w.chromes(), ...daemons(w)].join(",")], { encoding: "utf8" });
@@ -54,6 +55,18 @@ describe("lifecycle", { concurrency: 3 }, () => {
     await gone(w);
     assert.equal((await w.run("meds")).code, 3);
   });
+
+  inWorld("a closed window ends the session, although Chrome goes on without one", async (w) => {
+    const login = await w.openLogin();
+    writeFileSync(`${w.root}/pipe.log.tabs`, JSON.stringify([`${w.options.origin}/v2/medicacio`]));
+    await login.type("");
+    await login.sees("Press Enter when you are logged in");
+    assert.equal(daemons(w).length, 1);
+    writeFileSync(`${w.root}/pipe.log.tabs`, "[]");
+    const r = await login.done;
+    assert.equal(r.code, 18, r.out + r.err);
+    await gone(w);
+  }, fake);
 
   inWorld("data that cannot be deleted is not called deleted", async (w) => {
     await w.login();

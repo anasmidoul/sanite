@@ -24,7 +24,7 @@ describe("reading", { concurrency: 3 }, () => {
         name: SECRET.medA, asNeeded: false, activeIngredient: SECRET.ingredient, doseAndFrequency: SECRET.dose, mealDoses: [{ meal: "Esmorzar", dose: "1,5" }, { meal: "Dinar", dose: "-" }],
         route: "Vía oral", duration: "99 dies", validity: "01/02/2031 - 03/04/2032", comments: `${SECRET.comment}\nSegona línia`,
         prescriber: { name: SECRET.doctor, specialty: "Zimbrologia", centre: SECRET.centre },
-        lastDispensing: { product: SECRET.medA, date: "05/06/2031", place: SECRET.pharmacy }, availability: lang === "ca" ? "Ja disponible" : "Ya disponible", notices: [], notFound: [],
+        lastDispensing: { product: SECRET.medA, date: "05/06/2031", place: SECRET.pharmacy }, availability: lang === "ca" ? "Ja disponible" : "Ya disponible", moreInWindow: false, notices: [], notFound: [],
       });
       assert.deepEqual(items.map((i: any) => [i.name, i.asNeeded]), [[SECRET.medA, false], [SECRET.medB, false], ["INVENTAMOL 5", true]]);
       assert.deepEqual(items[1].notFound, ["lastDispensing.product", "lastDispensing.date", "lastDispensing.place"]);
@@ -55,11 +55,16 @@ describe("reading", { concurrency: 3 }, () => {
     assert.equal((await visit("late place")).place.value, SECRET.address);
     const two = await visit("two places");
     assert.deepEqual([two.place, two.notFound], [null, ["place"]]);
-    for (const itemTrick of ["attachment", "only attachment", "two paragraphs"] as const) assert.equal((await visit(itemTrick)).moreInWindow, true, itemTrick);
+    for (const itemTrick of ["attachment", "only attachment", "late attachment", "late only attachment", "two paragraphs", "other part"] as const) assert.equal((await visit(itemTrick)).moreInWindow, true, itemTrick);
     assert.match((await go({ itemTrick: "attachment", appointments: 1 }, "appointments")).out, /NOT SHOWN HERE +La Meva Salut shows more on this visit, for example an attached document/);
     const [med] = JSON.parse((await go({ itemTrick: "late dispensing", meds: 1, asNeeded: 0 }, "meds", "--json")).out).items;
     assert.equal(med.lastDispensing.date, "05/06/2031");
+    const other = JSON.parse((await go({ itemTrick: "other part", meds: 1, asNeeded: 0 }, "meds", "--json")).out);
+    assert.equal(other.items[0].moreInWindow, true);
+    assert.match(other.limits[0], /^Where moreInWindow is true, La Meva Salut shows more/); // An AI has no README.
+    assert.match((await go({ itemTrick: "other part", meds: 1, asNeeded: 0 }, "meds")).out, /NOT SHOWN HERE +La Meva Salut shows more on this prescription/);
     failed(await go({ itemTrick: "hospital" }, "meds"), 8);
+    failed(await go({ itemTrick: "translated" }, "meds"), 7); // Chrome's translation is not what LMS says.
   }));
 
   test("reports: every page, in Catalan and Spanish, and never a control that opens one", () => session(async (go, w) => {

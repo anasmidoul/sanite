@@ -95,6 +95,16 @@ describe("opening a report", { concurrency: 3 }, () => {
     } finally { await w.close(); }
   });
 
+  test("a report without a title still has its document", async () => {
+    const w = await World.create({ title: "", reports: 1 });
+    try {
+      await w.login();
+      const [item] = JSON.parse((await w.run("reports", "--json")).out).items;
+      assert.deepEqual([item.title, item.pdf, item.notFound], [null, true, ["title"]]);
+      assert.equal((await w.run("reports", "1")).code, 0);
+    } finally { await w.close(); }
+  });
+
   test("the original opens in the window, and the next commands still work", async () => {
     const w = await World.create();
     try {

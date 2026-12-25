@@ -74,6 +74,8 @@ export type Shape = [number, number, number, number, number, Shape[]];
 export function agent(q: Query, L: Labels, origin: string, loginPaths: string): unknown {
   // Must stay first: this code can only ever look at a page on the exact LMS origin that is not a login page.
   if (location.origin !== origin || new RegExp(loginPaths).test(location.pathname)) return { gone: true };
+  // Chrome marks a page that Google has rewritten so. Its words are no longer those of LMS.
+  if (/\btranslated-(ltr|rtl)\b/.test(document.documentElement.className)) return { translated: true };
 
   const norm = (s: string) => s.replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim().replace(/\s*:$/, "").toLowerCase();
   const is = (s: string | null, labels: string[]) => s !== null && labels.some((l) => norm(l) === norm(s));
@@ -139,7 +141,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       const [first, title, place, ...rest] = [...box.children];
       if (first !== date || title?.tagName !== "P" || place?.tagName !== "P" || rest.length) return [];
       const files = all(box.parentElement, "a,button");
-      const file = (labels: string[]) => files.find((b) => labels.some((l) => norm(b.getAttribute("aria-label") ?? "").startsWith(`${norm(l)} - `)));
+      const file = (labels: string[]) => files.find((b) => labels.some((l) => norm(b.getAttribute("aria-label") ?? "").startsWith(`${norm(l)} -`)));
       const pdf = file(L.reportDocument);
       const after = [text(place), ...(pdf ? ["pdf"] : []), ...(file(L.reportImage) ? ["image"] : [])];
       return [{ el: pdf, card: { section: "", name: text(title), before: [text(date)], after } }];
@@ -379,6 +381,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
           items.map((li) => [...li.children].filter((c) => c.tagName === tag)).filter((c) => c.length === 2).map((c): Row => [text(c[0]), text(c[1])]);
         state.blocks[key] = { open: button.getAttribute("aria-expanded") === "true", rows: pairs("P"), meals: pairs("SPAN") };
       }
+      state.more = all(main, "button[aria-expanded]").length > accordions().length;
       return state;
     }
     const parts = all(main, "h2,h3,p");
@@ -395,6 +398,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       const after = next?.tagName === "P" ? next.nextElementSibling : next;
       return !is(text(el), known) || Boolean(after && after.tagName !== "H3" && seen(after) && (text(after) || after.querySelector("button,a")));
     });
+    state.more ||= state.ready && parts.slice(start + 1).some((el) => el.tagName === "H2" && text(el) && !is(text(el), L.appointmentActions));
     for (const el of parts) {
       const next = el.nextElementSibling;
       if (next?.tagName !== "P") continue;

@@ -167,7 +167,7 @@ export function serve(options: Options): void {
         if (codeOf(error) === "booking_unknown") return { outcome: "unknown", meaning: "UNKNOWN: this session does not know which slot was prepared. This does NOT mean that nothing is booked. Look for the visit with list_appointments. If it was prepared for another person, only that person's record can show it: ask the patient whose it was. Only the patient can settle it, in their own terminal: salud book" };
         if (["ai_off", "login_unfinished", "busy", "booking_waiting", "still_sending", "no_booking"].includes(codeOf(error))) throw error;
         // No session vouches for the person's yes here, so the answer is the same whether or not a booking is open.
-        if (["not_logged_in", "session_closed", "session_expired", "unsafe_session", "cancelled", "internal"].includes(codeOf(error))) return { outcome: "unknown", meaning: `The agenda was not read. This does NOT tell whether anything is booked: if the patient sent a booking, they must not send it again before they know. ${explain(error)}` };
+        if (["not_logged_in", "not_deleted", "session_closed", "session_expired", "unsafe_session", "cancelled", "internal"].includes(codeOf(error))) return { outcome: "unknown", meaning: `The agenda was not read. This does NOT tell whether anything is booked: if the patient sent a booking, they must not send it again before they know. ${explain(error)}` };
         return { outcome: "unknown", meaning: `${explain(error)} ${UNKNOWN}` };
       }
       return { outcome: "unknown", meaning: UNKNOWN };

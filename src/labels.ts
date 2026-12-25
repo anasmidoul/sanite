@@ -154,6 +154,7 @@ export const LABELS = {
     markAll: ["Marcar totes com a llegides", "Marcar todas como leídas"],
     pending: ["pendent de llegir", "pendents de llegir", "pendiente de leer", "pendientes de leer"],
   },
+  appointmentActions: ["Accions relacionades amb aquesta cita", "Acciones relacionadas con esta cita"],
   reportDocument: ["Document", "Documento"],
   reportImage: ["Imatge", "Imagen"],
   /** The first date of the reports filter, and the name of its calendar. The rest of the calendar is always in Catalan. */

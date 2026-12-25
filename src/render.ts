@@ -32,6 +32,7 @@ const KINDS: Record<Screen, [json: string, words: string]> = {
   appointments: ["upcomingAppointments", "upcoming appointments"], "past-appointments": ["pastAppointments", "past appointments"], reports: ["reports", "reports"],
   notifications: ["notifications", "notifications"],
 };
+const MORE = "Where moreInWindow is true, La Meva Salut shows more on that item than is given here, for example an attached document or further notes. It can matter, such as how to prepare for a visit. See it in the Chrome window.";
 const EMPTY = "If you expected something here, look at the Chrome window before you rely on this.";
 const PARTIAL = "This list has more pages than the tool can read. It is PARTIAL. See the rest in the Chrome window.";
 const MISCOUNT = "The number of items read does not match La Meva Salut's own count, or it gave none. This list may be PARTIAL. Check it in the Chrome window.";
@@ -48,7 +49,7 @@ export const envelope = ({ screen, readAt, items, allPagesRead, lmsNotices, peri
     ...(period === undefined ? {} : { period }),
     allPagesRead,
     lmsNotices,
-    limits: [...(allPagesRead ? [] : [partial(screen)]), ...(items.length ? [] : [EMPTY]), ...LIMITS[screen]],
+    limits: [...(allPagesRead ? [] : [partial(screen)]), ...(items.length ? [] : [EMPTY]), ...(items.some((item) => "moreInWindow" in item && item.moreInWindow) ? [MORE] : []), ...LIMITS[screen]],
     items,
   }) as { limits: string[]; items: object[]; [key: string]: unknown };
 
@@ -201,6 +202,7 @@ function medication(m: Medication, n: number): string[] {
     field("  Centre", p.centre),
     ...(nothing ? [field("Last dispensing", null)] : [field("Last dispensing", d.date), field("  Product", d.product), field("  Place", d.place)]),
     field("Availability", m.availability),
+    ...(m.moreInWindow ? [field("NOT SHOWN HERE", "La Meva Salut shows more on this prescription. See the Chrome window.")] : []),
     ...m.notices.map((x) => field("LMS warning", x)),
   ];
 }

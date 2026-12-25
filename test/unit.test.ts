@@ -49,7 +49,7 @@ test("terminal control characters never reach the terminal", () => {
   const nasty = "\u001b]0;x\u0007\n2. FAKE ITEM";
   const med = {
     name: nasty, asNeeded: false, activeIngredient: nasty, doseAndFrequency: nasty, mealDoses: [{ meal: nasty, dose: nasty }], route: null, duration: null, validity: null, comments: null,
-    prescriber: { name: null, specialty: null, centre: null }, lastDispensing: { product: null, date: null, place: null }, availability: null, notices: [nasty], notFound: [],
+    prescriber: { name: null, specialty: null, centre: null }, lastDispensing: { product: null, date: null, place: null }, availability: null, moreInWindow: false, notices: [nasty], notFound: [],
   };
   const result = { screen: "meds" as const, readAt: new Date(0).toISOString(), person: { name: nasty, representedBy: nasty }, items: [med], allPagesRead: false, lmsNotices: [nasty] };
   for (const text of [human(result), json(result)]) {

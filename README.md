@@ -88,10 +88,11 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud inspect page` | The same for the La Meva Salut page you have open, such as eConsulta. It presses nothing |
 
 While a command runs, leave the Chrome window alone. The session closes by itself after 15 minutes without a
-command, or 60 minutes in total. Then you log in again. The tool never logs in for you or keeps a session alive.
+command, or 60 minutes in total, or a few seconds after you close the window. Then you log in again. The tool never logs in for you or keeps a session alive.
 
 Medical text is printed exactly as La Meva Salut shows it, in Catalan or Spanish. The tool does not translate or
-interpret it. It only removes characters that could control your terminal.
+interpret it. It only removes characters that could control your terminal. Chrome's own translation is switched off in that window. If you
+translate a page there anyway, the tool stops (exit code 7), because the words are no longer those of La Meva Salut.
 
 ### Reading a report
 
@@ -123,6 +124,8 @@ What to know before you ask for a reason:
 
 - **La Meva Salut receives the reason**, together with what it already knows about you, such as your age and sex. Its page also records the name of the reason you press.
 - One command makes one search. The tool never searches again by itself. Afterwards it leaves the page with La Meva Salut's own buttons.
+  If a search fails or you stop it, the tool opens your agenda instead, so that no slot stays on screen that you did not choose. After exit code 7 the page stays, because
+  it needs you: do not send a slot from there that you did not choose.
 - **A slot that is shown is not reserved.** No reservation was found in La Meva Salut's public page code. The slot can be gone a minute later.
 - You can ask for a working day from the first one proposed up to four weeks after that week. For each week La Meva Salut asks its server about every day,
   so the tool goes no further.
@@ -169,7 +172,7 @@ Every failure has its own message on the error output and its own exit code, and
 | 3 | No session is open |
 | 4 | La Meva Salut ended the session |
 | 5 / 6 | It is not clear whose record is open / the record changed to another person |
-| 7 | A waiting room, a check, a notice, a refusal or another language. The tool stops and leaves it to you |
+| 7 | A waiting room, a check, a notice, a refusal, another language or a page translated by Chrome. The tool stops and leaves it to you |
 | 8 | The page looks different from what the tool knows |
 | 9 | Your account has the old version of that screen, which is not supported yet |
 | 10 | A temporary fault, or the page was too slow |
@@ -279,8 +282,9 @@ default_tools_approval_mode = "prompt"
 - La Meva Salut picks the titles of some visits itself, past and upcoming, and a title can name another speciality than the visit has: trust the service line more.
 - **Upcoming appointments**: the tool opens each one to read it. Attached documents, other people taking part and further text are not printed: a line tells
   you that there is more in the Chrome window (`moreInWindow` in the JSON). La Meva Salut may fetch the document when the visit is opened.
-- La Meva Salut may add some values to an opened visit or prescription a moment later, such as the address or the last dispensing. The tool waits up to six seconds for
-  them. "Not found" or "-" can therefore also mean that La Meva Salut was slower than that, or could not load it.
+- La Meva Salut may add some things to an opened visit or prescription a moment later, such as the address, an attached document or the last dispensing. The tool waits
+  about six seconds for them, on every visit, so a long agenda takes a while. "Not found", "-" or no line about a document can therefore also mean that La Meva Salut was slower than that, or could not load it.
+- A block that the tool does not know on an opened prescription is not printed. A line tells you that there is more in the Chrome window (`moreInWindow`).
 - Both are reached through La Meva Salut's own links. If the agenda shows no link to past appointments, you get exit code 26, which
   does not mean there are none.
 - La Meva Salut writes the centre and the service of a report as one text, and calls the report by its description or, if
