@@ -183,6 +183,7 @@ Every failure has its own message on the error output and its own exit code, and
 | 33 | You already have a visit on that day at that hour |
 | 34 | UNKNOWN whether the visit is booked. It does not mean that it is not |
 | 35 | Only for AI programs: a booking is on screen and waits for you |
+| 37 | La Meva Salut may still be sending a booking or a request. Wait, or leave that page yourself in the Chrome window |
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not

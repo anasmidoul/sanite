@@ -305,17 +305,44 @@ describe("AI access", { concurrency: 3 }, () => {
     assert.equal(await raw(w, "ai book check"), '{"ok":false,"error":"no_booking"}');
   }));
 
-  test("does not disturb a booking that LMS sends for longer than the tool waits", () => world({ sendDelay: 14_000, bookingTrick: "silent sending" }, async (w) => {
+  test("does not disturb a booking that LMS sends for longer than the tool waits", () => world({ sendDelay: 24_000, bookingTrick: "silent sending" }, async (w) => {
     await w.login("yes");
     await client(w, async (call) => {
       const { id } = read(await call("list_visit_reasons")).items[1];
       assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
       w.portal.scenario.userSends = true;
       await new Promise((r) => { setTimeout(r, 400); });
-      assert.equal(read(await call("check_booking")).outcome, "unknown");
-      assert.match((await call("list_appointments")).content[0]!.text, /did not answer properly/);
+      for (const name of ["check_booking", "list_appointments"]) assert.match((await call(name)).content[0]!.text, /may still be sending/);
+      const patient = await w.run("meds");
+      assert.equal(patient.code, 37, patient.err);
       while (!w.portal.clicks.includes("sent by the user")) await new Promise((r) => { setTimeout(r, 100); });
       assert.equal(read(await call("check_booking")).outcome, "booked");
+    });
+  }));
+
+  test("says why it stopped after the slot was chosen, and never takes another visit for that booking", () => world({ bookingTrick: "late slot" }, async (w) => {
+    await w.login("yes");
+    await client(w, async (call) => {
+      const { id } = read(await call("list_visit_reasons")).items[1];
+      const stopped = read(await call("prepare_booking", { id, ...SLOT }));
+      assert.equal(stopped.outcome, "unknown");
+      assert.match(stopped.meaning, /needs you[^]*112[^]*may be on screen[^]*Then call check_booking/);
+      assert.match((await call("list_prescriptions")).content[0]!.text, /waits for the patient/);
+      // The patient does something else, and gets that hour in another way.
+      assert.equal((await w.run("meds")).code, 0);
+      w.portal.scenario.booked = [[SLOT.day, SLOT.time]];
+      assert.match(read(await call("check_booking")).meaning, /does not know which slot/);
+    });
+  }));
+
+  test("leaves the page alone while the patient looks for another hour in it", () => world({}, async (w) => {
+    await w.login("yes");
+    await client(w, async (call) => {
+      const { id } = read(await call("list_visit_reasons")).items[1];
+      assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
+      w.portal.scenario.userSends = "changes";
+      await new Promise((r) => { setTimeout(r, 1_000); });
+      assert.match((await call("list_appointments")).content[0]!.text, /waits for the patient/);
     });
   }));
 

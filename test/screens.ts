@@ -228,8 +228,10 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     // The invented user presses it, not the tool: that would leave "BOOK" behind.
     const timer = setInterval(async () => {
       if (!current()) return clearInterval(timer);
-      if (!(await (await fetch("/scenario")).json()).userSends || !current()) return;
+      const { userSends } = await (await fetch("/scenario")).json();
+      if (!userSends || !current()) return;
       clearInterval(timer);
+      if (userSends === "changes") return go(`${BOOKING}/proposta/modificar-data`);
       root.replaceChildren(trick === "silent sending" ? el("p", {}, "...") : spinner());
       await wait(s.sendDelay);
       await fetch(`/book?day=${day}&time=${time}`);

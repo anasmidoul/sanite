@@ -84,7 +84,7 @@ export interface Scenario {
     | "short week" | "deaf day" | "bad hour" | "hours error" | "calendar message" | "late slot" | "calendar error" | "expired" | "check" | "other failure" | "other hour" | "other day" | "deaf hour" | "silent sending" | "no way out";
   /** Visits in the agenda besides the usual ones, as [day, hour]. */ booked: [string, string][];
   /** The invented user presses the final button by hand; how long LMS then takes; LMS says "confirmed" but its agenda never shows it; its agenda shows the copy it had before. */
-  userSends: boolean; sendDelay: number; lost: boolean; staleAgenda: boolean;
+  userSends: boolean | "changes"; sendDelay: number; lost: boolean; staleAgenda: boolean;
 }
 
 export const NORMAL: Scenario = {

@@ -668,9 +668,9 @@ export class Lms {
   async unsent(): Promise<boolean> {
     const unchanged = steady();
     const ended = (s: BookingState) => ["error", "none", "unavailable"].some((m) => s.said.includes(m));
-    const { where, kind, strange } = await this.#until<BookingState>({ op: "booking" }, (s) => !["proposal", "unknown"].includes(s.where)
-      || (!s.busy && (s.where === "unknown" || s.kind !== null || s.strange || ended(s)) && unchanged(s) >= this.#options.settleMs), () => new SaludError("temporary"), this.#options.agendaMs);
-    return where === "proposal" && (kind !== null || strange);
+    const { where, kind } = await this.#until<BookingState>({ op: "booking" }, (s) => !["proposal", "calendar", "unknown"].includes(s.where)
+      || (!s.busy && (s.where !== "proposal" || s.kind !== null || ended(s)) && unchanged(s) >= this.#options.settleMs), () => new SaludError("temporary"), this.#options.agendaMs);
+    return where === "calendar" || kind !== null;
   }
 
   /** Goes back to the list of reasons with LMS's own buttons. What was read stays true if this fails, so it only says so. */

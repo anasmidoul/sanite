@@ -108,11 +108,18 @@ export async function runDaemon(options: Options): Promise<void> {
     running = (async () => {
       // The page itself says whether the person is about to send something, or LMS still sends it. Going away then could stop that.
       const unsent = state === "open" && (await active.unsent().catch((error: unknown) => {
-        if (codeOf(error) !== "temporary" || handed || reader === "ai") throw error;
-        return false; // A page of LMS that never ends loading does not stop the person.
+        if (codeOf(error) === "session_closed") return false; // The person may have gone on in another tab. The job itself finds out.
+        if (codeOf(error) !== "temporary") throw error;
+        if (handed || reader === "ai") throw new SaludError("still_sending");
+        return false; // Any other page of LMS that never ends loading does not stop the person.
       }));
       if (unsent && reader === "ai") throw new SaludError("booking_waiting"); // Only the person takes it away.
-      return job(active, unsent);
+      try {
+        return await job(active, unsent);
+      } finally {
+        // Once an unsent slot is taken away, a visit at that hour is another one.
+        if (unsent && !leaving && !(await active.unsent().catch(() => false))) handed = undefined;
+      }
     })();
     try {
       return await (running as Promise<T>);
@@ -163,9 +170,8 @@ export async function runDaemon(options: Options): Promise<void> {
       if (!handed) throw new SaludError(hasQuestion(options.base) ? "booking_unknown" : "no_booking");
       const { day, time } = handed;
       const visit = await exclusive(async (l, unsent) => {
-        if (unsent) handed = undefined; // Nobody sent it, so a visit there now is another one.
         const found = await l.visitAt(day, time, confirmed);
-        return unsent ? null : found;
+        return unsent ? null : found; // Nobody sent it.
       }, reader);
       if (visit) {
         closeQuestion(options.base);
