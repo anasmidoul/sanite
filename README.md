@@ -82,7 +82,7 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud meds --previous [--json]` | Finished prescriptions: name and end date only. It opens none of them |
 | `salud appointments [--json]` | Date, time, type, centre, place, service, professional, notes |
 | `salud appointments --past [--json]` | Past appointments as the list shows them: date, time, title, kind of visit, and the lines below it, such as service and place. It opens none of them |
-| `salud reports [--json]` | Number, date, title, centre and service of each report, whether it has a PDF or an image, and the period searched. It opens none of them |
+| `salud reports [--json]` | Number, date, title, centre and service of each report or lab result, whether it has a PDF or an image, and the period searched. It opens none of them |
 | `salud reports --from 2020-01-31 [--json]` | The same, from that day on. The day must be written like this, from 1990-01-01 up to today |
 | `salud reports 3` | The text of report number 3, laid out as on its pages. If it cannot be read for certain, it shows no values and says why |
 | `salud reports 3 --window` | Opens the original of report number 3 in a new tab of the Chrome window |
@@ -168,7 +168,7 @@ window and press "Enviar sol·licitud" ("Enviar solicitud") yourself, then press
 - After UNKNOWN, or if you leave before the answer, the next `salud book`, also without a slot, first shows your upcoming appointments and when the earlier booking was prepared.
   You must type that it is settled. If it was for another person, open that person's record first. To remember this, the tool
   keeps one small file with only a date and a time in it, `~/Library/Caches/salud-cli/booking`. It stays after logout, until the question is settled.
-- Press the button only after the tool has said that the slot is ready. If the command stops before that, the tool opens your agenda at once, even if you have already pressed.
+- Press the button only after the tool has said that the slot is ready. If the command stops before that, the tool opens your agenda at once, even if you have already pressed. After exit code 7 the page stays instead.
 - After you press the button, leave the page open until La Meva Salut has answered. The tool waits for that too before it goes to another page. How the real page looks while it
   sends is not known: if it showed no change for more than six seconds, the tool could leave too early.
 - A later `salud` command that opens a page takes away a slot that you have not sent, or a request that you are writing in that window.
@@ -310,7 +310,7 @@ Without `npm link`, write these two lines instead: `command = "/full/path/to/nod
 - La Meva Salut may add some things to an opened visit or prescription a moment later, such as the address, an attached document or the last dispensing. The tool waits
   about six seconds for them, on every visit, so a long agenda takes a while. "Not found", "-" or no line about a document can therefore also mean that La Meva Salut was slower than that, or could not load it.
 - An unknown block or row of an opened prescription, and an extra line on its card or on the card of a visit, are not printed: a line tells you that there is more in the
-  Chrome window (`moreInWindow`). Text that La Meva Salut might put elsewhere on an opened prescription or on a card would go unnoticed.
+  Chrome window (`moreInWindow`). Text that La Meva Salut might put elsewhere on an opened prescription or on a card would go unnoticed. So would one extra line on the card of a visit that shows no place there.
 - **Never read**: the format, type of treatment and number of a prescription, the group and code of the professional, how to contact the centre of a visit, and what can be done with a visit, such as changing it.
 - Finished prescriptions and past appointments are reached through La Meva Salut's own links. If the agenda shows no link to past appointments, you get exit code 26, which
   does not mean there are none.

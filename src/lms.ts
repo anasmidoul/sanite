@@ -790,7 +790,7 @@ export class Lms {
       place: place ? { label: place[0], value: place[1] } : null,
       service, professional,
       notes: get("notes", R.notes),
-      moreInWindow: state.more || unseen.length > (place && place[1] !== "-" ? 1 : 0),
+      moreInWindow: state.more || unseen.length > ((place && place[1] !== "-") || unseen.some((l) => /^La visita (es farà|se hará) /.test(l)) ? 1 : 0),
       notices: state.alerts,
       notFound,
     };

@@ -158,7 +158,7 @@ export function serve(options: Options): void {
         } catch (error) {
           if (before || !hasQuestion(options.base)) throw error;
           const now = codeOf(error) === "blocked"
-            ? "The slot may be on screen in the Chrome window. Ask them to check the person and the slot there, and to send it or leave that page."
+            ? "The slot may be on screen in the Chrome window. The tool could not check whose record is open now. Ask them to check the person and the slot there: only if both are right may they send it. Otherwise they must leave that page."
             : "The tool tries to take the slot off the screen then. If it is still there, the patient must not send it, but leave that page.";
           return { outcome: "unknown", meaning: `${explain(error)} It stopped after the slot was chosen. The tool sent nothing, but the patient could. ${now} Then call check_booking.` };
         }

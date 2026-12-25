@@ -85,7 +85,7 @@ Si pots obrir l'historial de més d'una persona, primer tria la persona a la fin
 | `salud meds --previous [--json]` | Medicació anterior: només el nom i la data de finalització. No n'obre cap |
 | `salud appointments [--json]` | Data, hora, tipus, centre, lloc, servei, professional, observacions |
 | `salud appointments --past [--json]` | Cites anteriors tal com les mostra la llista: data, hora, títol, modalitat de la visita i les línies de sota, com ara el servei i el lloc. No n'obre cap |
-| `salud reports [--json]` | Número, data, títol, centre i servei de cada informe, si té un PDF o una imatge, i el període consultat. No n'obre cap |
+| `salud reports [--json]` | Número, data, títol, centre i servei de cada informe o resultat de laboratori, si té un PDF o una imatge, i el període consultat. No n'obre cap |
 | `salud reports --from 2020-01-31 [--json]` | El mateix, a partir d'aquell dia. El dia s'ha d'escriure així, des de 1990-01-01 fins avui |
 | `salud reports 3` | El text de l'informe número 3, disposat com a les seves pàgines. Si no es pot llegir amb certesa, no mostra cap valor i diu per què |
 | `salud reports 3 --window` | Obre l'original de l'informe número 3 en una pestanya nova de la finestra de Chrome |
@@ -171,7 +171,7 @@ de Chrome i prem-hi tu «Enviar sol·licitud» («Enviar solicitud»). Després 
 - Després d'UNKNOWN, o si marxes abans de la resposta, el següent `salud book`, també sense cap hora, primer mostra les teves properes cites i quan es va preparar la reserva anterior.
   Has d'escriure que ja està resolta (en anglès: «settled»). Si era per a una altra persona, obre primer l'historial d'aquella persona. Per recordar-ho, l'eina
   conserva un fitxer petit que només conté una data i una hora, `~/Library/Caches/salud-cli/booking`. Es conserva després de tancar la sessió, fins que això queda resolt.
-- Prem el botó només quan l'eina hagi dit que l'hora està a punt. Si l'ordre s'atura abans, l'eina obre la teva agenda de seguida, encara que ja l'hagis premut.
+- Prem el botó només quan l'eina hagi dit que l'hora està a punt. Si l'ordre s'atura abans, l'eina obre la teva agenda de seguida, encara que ja l'hagis premut. Després del codi de sortida 7, en canvi, la pàgina es queda oberta.
 - Quan hagis premut el botó, deixa la pàgina oberta fins que La Meva Salut hagi respost. L'eina també ho espera abans d'anar a una altra pàgina. No se sap quin aspecte té la pàgina real mentre
   envia: si no mostrés cap canvi durant més de sis segons, l'eina podria marxar-ne massa aviat.
 - Una ordre posterior de `salud` que obri una pàgina treu de la pantalla una hora que no hagis enviat, o una sol·licitud que estiguis escrivint en aquella finestra.
@@ -313,7 +313,7 @@ Sense `npm link`, escriu aquestes dues línies en lloc seu: `command = "/full/pa
 - La Meva Salut pot afegir algunes coses a una visita o una prescripció oberta un moment més tard, com ara l'adreça, un document adjunt o l'última dispensació. L'eina les espera
   uns sis segons, a cada visita, i per això una agenda llarga triga una estona. «Not found» (no trobat), «-» o que no hi hagi cap línia sobre un document, doncs, també poden voler dir que La Meva Salut ha trigat més que això, o que no ho ha pogut carregar.
 - Un bloc o una fila que l'eina no coneix d'una prescripció oberta, i una línia de més a la seva targeta o a la targeta d'una visita, no es mostren: una línia t'avisa que hi ha més informació
-  a la finestra de Chrome (`moreInWindow`). Un text que La Meva Salut posés en un altre lloc d'una prescripció oberta o d'una targeta passaria desapercebut.
+  a la finestra de Chrome (`moreInWindow`). Un text que La Meva Salut posés en un altre lloc d'una prescripció oberta o d'una targeta passaria desapercebut. També hi passaria desapercebuda una línia de més a la targeta d'una visita que no hi mostra cap lloc.
 - **No es llegeix mai**: el format, el tipus de tractament i el número d'una prescripció, el grup i el codi del professional, com contactar amb el centre d'una visita, ni què es pot fer amb una visita, com ara canviar-la.
 - A la medicació anterior i a les cites anteriors s'hi arriba amb els enllaços de La Meva Salut. Si l'agenda no mostra cap enllaç a les cites anteriors, reps el codi de sortida 26, que
   no vol dir que no n'hi hagi cap.

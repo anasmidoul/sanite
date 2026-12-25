@@ -56,8 +56,8 @@ describe("reading", { concurrency: 3 }, () => {
     assert.equal((await visit("late place")).place.value, SECRET.address);
     const two = await visit("two places");
     assert.deepEqual([two.place, two.notFound], [null, ["place"]]);
-    for (const itemTrick of ["attachment", "only attachment", "late attachment", "late only attachment", "two paragraphs", "other part", "card says more", "visit box", "visit above", "visit status", "visit cancelled noplace", "visit cancelled dash"] as const) assert.equal((await visit(itemTrick)).moreInWindow, true, itemTrick);
-    for (const itemTrick of ["visit noplace", "visit dash"] as const) assert.equal((await visit(itemTrick)).moreInWindow, false, itemTrick);
+    for (const itemTrick of ["attachment", "only attachment", "late attachment", "late only attachment", "two paragraphs", "other part", "card says more", "visit box", "visit span", "visit heading", "visit above", "visit status", "visit cancelled noplace", "visit cancelled dash"] as const) assert.equal((await visit(itemTrick)).moreInWindow, true, itemTrick);
+    for (const itemTrick of ["visit noplace", "visit dash", "visit phone unknown"] as const) assert.equal((await visit(itemTrick)).moreInWindow, false, itemTrick);
     assert.match((await go({ itemTrick: "attachment", appointments: 1 }, "appointments")).out, /NOT SHOWN HERE +La Meva Salut shows more on this visit, for example an attached document/);
     const [med] = JSON.parse((await go({ itemTrick: "late dispensing", meds: 1, asNeeded: 0 }, "meds", "--json")).out).items;
     assert.equal(med.lastDispensing.date, "05/06/2031");

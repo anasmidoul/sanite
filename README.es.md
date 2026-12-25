@@ -84,7 +84,7 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 | `salud meds --previous [--json]` | Medicación anterior (recetas terminadas): solo el nombre y la fecha de fin. No abre ninguna |
 | `salud appointments [--json]` | Fecha, hora, tipo, centro, lugar, servicio, profesional, observaciones |
 | `salud appointments --past [--json]` | Las citas anteriores tal como las muestra la lista: fecha, hora, título, tipo de visita y las líneas de debajo, como el servicio y el lugar. No abre ninguna |
-| `salud reports [--json]` | Número, fecha, título, centro y servicio de cada informe, si tiene un PDF o una imagen, y el periodo de la búsqueda. No abre ninguno |
+| `salud reports [--json]` | Número, fecha, título, centro y servicio de cada informe o resultado de análisis, si tiene un PDF o una imagen, y el periodo de la búsqueda. No abre ninguno |
 | `salud reports --from 2020-01-31 [--json]` | Lo mismo, desde ese día. El día se tiene que escribir así, y puede ser cualquiera desde 1990-01-01 hasta hoy |
 | `salud reports 3` | El texto del informe número 3, colocado como en sus páginas. Si no se puede leer con certeza, no muestra ningún valor y dice por qué |
 | `salud reports 3 --window` | Abre el original del informe número 3 en una pestaña nueva de la ventana de Chrome |
@@ -170,7 +170,7 @@ Chrome y pulsa tú "Enviar solicitud" ("Enviar sol·licitud"). Después, pulsa I
 - Después de UNKNOWN, o si te vas antes de la respuesta, el siguiente `salud book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes.
   Tienes que escribir que está aclarada ("settled"). Si era para otra persona, abre primero el historial de esa persona. Para recordarlo, la herramienta
   guarda un archivo pequeño que solo contiene una fecha y hora, `~/Library/Caches/salud-cli/booking`. Se conserva después de cerrar la sesión, hasta que la cuestión quede aclarada.
-- Pulsa el botón solo cuando la herramienta haya dicho que el hueco está listo. Si el comando se detiene antes, la herramienta abre tu agenda enseguida, aunque ya lo hayas pulsado.
+- Pulsa el botón solo cuando la herramienta haya dicho que el hueco está listo. Si el comando se detiene antes, la herramienta abre tu agenda enseguida, aunque ya lo hayas pulsado. Después del código de salida 7, en cambio, la página se queda abierta.
 - Después de pulsar el botón, deja la página abierta hasta que La Meva Salut haya respondido. La herramienta también espera a eso antes de ir a otra página. No se sabe qué aspecto tiene la página real mientras
   envía: si no mostrara ningún cambio durante más de seis segundos, la herramienta podría salir demasiado pronto.
 - Un comando posterior de `salud` que abra una página quita de la pantalla un hueco que no hayas enviado, o una petición que estés escribiendo en esa ventana.
@@ -312,7 +312,7 @@ Sin `npm link`, escribe estas dos líneas en su lugar: `command = "/full/path/to
 - La Meva Salut puede añadir algunas cosas un momento después de abrir una cita o una receta, como la dirección, un documento adjunto o la última dispensación. La herramienta las
   espera unos seis segundos, en cada cita, así que una agenda larga tarda un rato. Por eso, "Not found" (no encontrado), "-" o que no haya ninguna línea sobre un documento también puede significar que La Meva Salut tardó más que eso, o que no pudo cargarlo.
 - Un bloque o una fila que la herramienta no conoce en una receta abierta, y una línea de más en su ficha o en la ficha de una cita, no se escriben: una línea te avisa de que hay más en la
-  ventana de Chrome (`moreInWindow`). Un texto que La Meva Salut pusiera en otro sitio de una receta abierta o de una ficha pasaría desapercibido.
+  ventana de Chrome (`moreInWindow`). Un texto que La Meva Salut pusiera en otro sitio de una receta abierta o de una ficha pasaría desapercibido. También pasaría desapercibida una línea de más en la ficha de una cita que no muestra ahí ningún lugar.
 - **Nunca se lee**: el formato, el tipo de tratamiento y el número de una receta, el grupo y el código del profesional, cómo contactar con el centro de una cita, ni qué se puede hacer con una cita, como cambiarla.
 - A la medicación anterior y a las citas anteriores se llega con los enlaces de la propia La Meva Salut. Si la agenda no muestra ningún enlace a las citas anteriores, recibes el código de salida 26, que
   no significa que no haya ninguna.

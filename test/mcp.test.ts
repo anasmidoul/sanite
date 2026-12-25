@@ -352,7 +352,7 @@ describe("AI access", { concurrency: 3 }, () => {
       const { id } = read(await call("list_visit_reasons")).items[1];
       const stopped = read(await call("prepare_booking", { id, ...SLOT }));
       assert.equal(stopped.outcome, "unknown");
-      assert.match(stopped.meaning, /needs you[^]*112[^]*may be on screen[^]*Then call check_booking/);
+      assert.match(stopped.meaning, /needs you[^]*112[^]*may be on screen[^]*only if both are right[^]*Then call check_booking/);
       assert.match((await call("list_prescriptions")).content[0]!.text, /waits for the patient/);
       // The patient does something else, and gets that hour in another way.
       assert.equal((await w.run("meds")).code, 0);
