@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { ERRORS } from "../src/errors.ts";
 import { SECRET } from "./portal.ts";
 import { CONTROL, failed, session, sleep, until } from "./harness.ts";
 
@@ -213,7 +214,7 @@ describe("free slots", { concurrency: 3 }, () => {
     failed(await go({ bookingTrick: "check" }, "slots", "2"), 7);
     const stopped = await go({ bookingTrick: "strange message" }, "slots", "2");
     assert.match(stopped.err, /112/);
-    assert.match(stopped.err, /a slot is on screen that you did not choose, do not send it/);
+    assert.match(stopped.err, /a visit there that you did not choose, do not send it: leave that page/);
     failed(await go({ bookingTrick: "calendar error" }, "slots", "2"), 10);
     failed(await go({ bookingTrick: "other failure", proposal: "too many" }, "slots", "2"), 10);
     failed(await go({ dialog: true }, "slots"), 7);
@@ -279,7 +280,7 @@ describe("free slots", { concurrency: 3 }, () => {
   test("only a working day from today on is accepted", () => session(async (go, w) => {
     const before = w.portal.hits.length;
     for (const args of [["0"], ["2", "2033-02-29"], ["2", "2020-01-31"], ["2", "2033-01-01"], ["2", "2033-01-02"], ["2", "2033-1-3"], ["2", "2033-01-03", "09:30"], ["2", "3"], ["100"], ["--from", "2033-01-03"]])
-      assert.deepEqual(await go({}, "slots", ...args), { code: 2, out: "", err: "salud: Unknown command, or a day that is not accepted. Write a day as YYYY-MM-DD: Monday to Friday from today on for slots and book, 1990-01-01 up to today for reports. Run: node test/cli-entry.ts help\n" }, args.join(" "));
+      assert.deepEqual(await go({}, "slots", ...args), { code: 2, out: "", err: `salud: ${ERRORS.usage[1].replace("salud help", "node test/cli-entry.ts help")}\n` }, args.join(" "));
     assert.equal(w.portal.hits.length, before);
   }));
 });
