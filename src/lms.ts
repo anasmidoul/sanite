@@ -511,14 +511,14 @@ export class Lms {
    * With an hour too, it leaves exactly that slot on screen for the person to send.
    * One search and no second try. Nothing here reserves a slot: see "forbidden" and "bookingControls" in agent.ts for what can never be pressed.
    */
-  async booking({ number, day, time }: { number: number; day: string | undefined; time?: string | undefined }, expected: Person, reader: Reader, listed = "person"): Promise<Booking> {
+  async booking({ number, day, time }: { number: number; day: string | undefined; time?: string | undefined }, expected: Person, reader: Reader, listed = "person", choosing = () => {}): Promise<Booking> {
     if (number && !this.#reasons.has(listed)) throw new SaludError("list_changed");
     // Always through the agenda and the list of reasons: LMS's other booking pages could still hold the record of the person seen before.
     await this.#visit("appointments", expected);
     const agenda = await this.#list("appointments", { passing: !time });
     if (time) {
       if (agenda.pager) throw new SaludError("page_changed");
-      if (agenda.cards.some((card) => visitTime(card) === `${day} ${time}`)) return this.#refuse(expected, new SaludError("visit_exists"));
+      if (agenda.cards.some((card) => visitTime(card.name) === `${day} ${time}`)) return this.#refuse(expected, new SaludError("visit_exists"));
     }
     await this.#follow("booking");
     const isOld = (s: BookingState) => LABELS.booking.oldTitle.some((l) => same(l, s.title));
@@ -550,7 +550,7 @@ export class Lms {
       const free = await this.#freeDay(day ?? proposal.date, proposal.date);
       await this.#check(expected);
       if (time) {
-        const chosen = free.hours.includes(time) ? await this.#choose(reason, free.date, time) : null;
+        const chosen = free.hours.includes(time) ? await this.#choose(reason, free.date, time, choosing) : null;
         // The person, once more: this page goes to them now.
         await this.#check(expected);
         if (chosen) return result("ready", { reason, proposal: chosen.proposal, lmsNotices: [...list.notices, ...chosen.notices], left: false });
@@ -636,15 +636,16 @@ export class Lms {
     }
     const now = cell();
     if (!now) throw new SaludError("page_changed");
-    if (state.said.includes("hoursError")) throw new SaludError("temporary");
+    if (state.said.includes("error") || state.said.includes("hoursError")) throw new SaludError("temporary");
     const hours = now.chosen ? state.hours.map((h) => h.time) : [];
     return { date: day, shown: hours.length ? "hours" : now.chosen ? "none" : "closed", hours };
   }
 
   /** Takes one hour of the day chosen in the calendar back to the proposal. This sends nothing. Null if LMS then proposes another slot. */
-  async #choose(reason: Reason, day: string, time: string): Promise<{ proposal: Proposal; notices: string[] } | null> {
+  async #choose(reason: Reason, day: string, time: string, choosing: () => void): Promise<{ proposal: Proposal; notices: string[] } | null> {
     await this.#press({ op: "hour", day, time }, "page_changed");
     await this.#bookingPage("calendar", (s) => s.days.some((d) => d.chosen && d.day === day) && s.hours.filter((h) => h.chosen).map((h) => h.time).join() === time);
+    choosing();
     await this.#press({ op: "choose", day, time }, "page_changed");
     const chosen = await this.#proposal(reason);
     return chosen.proposal.date === day && chosen.proposal.time === time ? chosen : null;
@@ -652,13 +653,22 @@ export class Lms {
 
   /** What the agenda shows at that day and hour, after the person had the window. Null: nothing, which does not mean that nothing is booked. */
   async visitAt(day: string, time: string, expected: Person): Promise<string[] | null> {
-    // LMS may still be sending. Going away now could disturb that.
-    const unchanged = steady();
-    await this.#until<BookingState>({ op: "booking" }, (s) => !s.busy && !(s.where === "proposal" && s.kind === null) && unchanged(s) >= this.#options.settleMs, () => new SaludError("temporary"), this.#options.agendaMs);
+    return (await this.agenda(expected)).visits.find((v) => visitTime(v[0]!) === `${day} ${time}`) ?? null;
+  }
+
+  /** The upcoming visits as the list shows them. None is opened, so one that is not understood does not hide the others. */
+  async agenda(expected: Person): Promise<{ person: Person; visits: string[][]; whole: boolean }> {
     await this.#visit("appointments", expected);
-    const card = (await this.#list("appointments")).cards.find((c) => visitTime(c) === `${day} ${time}`);
+    const { cards, pager } = await this.#list("appointments");
     await this.#check(expected);
-    return card ? [card.name, ...card.before, ...card.after].filter(Boolean) : null;
+    return { person: expected, visits: cards.map((c) => [c.name, ...[...c.before, ...c.after].filter(Boolean)]), whole: !pager };
+  }
+
+  /** Waits until LMS is not sending any more. Whether the slot is still there to send, so nobody sent it. */
+  async unsent(): Promise<boolean> {
+    const unchanged = steady();
+    const { where, kind } = await this.#until<BookingState>({ op: "booking" }, (s) => !s.busy && !(s.where === "proposal" && s.kind === null) && unchanged(s) >= this.#options.settleMs, () => new SaludError("temporary"), this.#options.agendaMs);
+    return where === "proposal" && kind !== null;
   }
 
   /** Goes back to the list of reasons with LMS's own buttons. What was read stays true if this fails, so it only says so. */
@@ -860,8 +870,8 @@ export function toDay(text: string): string | null {
   return addDays(iso, 0) === iso ? iso : null;
 }
 /** "Dilluns 5 de maig, 2031 · 08:15h" as "2031-05-05 08:15". Null for a visit without a date or an hour. */
-function visitTime(card: Card): string | null {
-  const [date, time] = card.name.split(" · ");
+function visitTime(name: string): string | null {
+  const [date, time] = name.split(" · ");
   if (!date) return null;
   const day = toDay(date);
   if (!day) throw new SaludError("page_changed");

@@ -5,10 +5,10 @@ import { ask } from "./ask.ts";
 import type { Options } from "./config.ts";
 import { type Command, isBook, isCommand, isList, isSlots, type LoginMessage, type Reply, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
-import { hasQuestion } from "./files.ts";
+import { hasQuestion, questionTime } from "./files.ts";
 import type { Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
-import { booking, clean, human, inWindow, json, opened, outline } from "./render.ts";
+import { booking, clean, EMERGENCY, human, inWindow, json, opened, outline } from "./render.ts";
 
 const HELP = `salud - see your own prescriptions, appointments, reports, notifications and free slots from La Meva Salut
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
@@ -79,7 +79,7 @@ export async function main(args: string[], options: Options): Promise<number> {
 async function run(name: Command, asJson: boolean, options: Options): Promise<number> {
   const report = /^reports \d/.test(name);
   if (isList(name) || report || name.startsWith("inspect")) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
-  if (isSlots(name)) tell(`${name === "slots" ? "" : `${SENDS}\n`}Reading La Meva Salut. This can take two minutes or more. Nothing is reserved or booked. Please leave the Chrome window alone.`);
+  if (isSlots(name)) tell(`${EMERGENCY}\n${name === "slots" ? "" : `${SENDS}\n`}Reading La Meva Salut. This can take two minutes or more. Nothing is reserved or booked. Please leave the Chrome window alone.`);
   let data: unknown;
   try {
     data = await ask(name, options);
@@ -113,10 +113,18 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
   return 0;
 }
 
+/** Text of the page on one line. */
+const flat = (s: string) => clean(s).replaceAll("\n", " ");
+
 /** Shows the agenda and asks what became of an earlier booking. Only the person at the terminal can say so. */
 async function settle(options: Options): Promise<void> {
-  say(human((await ask("appointments", options)) as ReadResult));
-  const answer = await prompt('\nIs the earlier booking settled? It is if you see it in this list, or if you know that it was not booked.\nIf you are not sure, call your centre first. Type settled to go on, or press Enter to stop: ');
+  const { person, visits, whole } = (await ask("book agenda", options)) as { person: Person; visits: string[][]; whole: boolean };
+  say(`Upcoming appointments of ${flat(person.name)}${whole ? "" : " (PARTIAL: see the rest in the Chrome window)"}\n${visits.map((v) => `\n   ${v.map(flat).join("\n   ")}\n`).join("") || "\n   La Meva Salut shows none.\n"}`);
+  const prepared = new Date(questionTime(options.base)).toLocaleString("en-GB");
+  const answer = await prompt(`An earlier booking was prepared on ${prepared}. If it was for another person, open that person's record first.
+La Meva Salut can go on showing an older list for about five minutes, and can leave out appointments without a word.
+Is that booking settled? It is if you see it in this list, or if you know that it was not booked.
+If you are not sure, call your centre first. Type settled to go on, or press Enter to stop: `);
   if (answer.trim().toLowerCase() !== "settled") throw new SaludError("booking_open");
   await ask("book settled", options);
 }
@@ -126,7 +134,7 @@ const SENDS = "La Meva Salut will receive the reason you chose. It may record th
 /** Prepares one booking, hands the window to the person, and then looks at the agenda. Only the person can send it. */
 async function book(name: Command, options: Options): Promise<number> {
   const prepare = () => {
-    tell(`${SENDS}\nPreparing the booking. This can take three minutes or more. Nothing is sent. Please leave the Chrome window alone.`);
+    tell(`${EMERGENCY}\n${SENDS}\nPreparing the booking. This can take three minutes or more. Nothing is sent. Please leave the Chrome window alone.`);
     return ask(name, options) as Promise<Booking>;
   };
   let result: Booking;
@@ -146,15 +154,17 @@ The session stays open while you read, but not longer than 60 minutes after logi
 `);
   const { date, time } = result.proposal!;
   const left = new AbortController();
+  // Without this, Ctrl-C while the agenda is read would leave "nothing is booked yet" as the last word.
+  const stopped = () => { tell(`\nsalud: ${named(messageOf(new SaludError("booking_unknown")))}`); process.exit(ERRORS.booking_unknown[0]); };
+  process.once("SIGINT", stopped);
   try {
     const lost = ask("book hold", options, left.signal).then(() => { throw new SaludError("session_closed"); });
     lost.catch(() => {});
     await prompt("Press Enter here after you pressed it, or if you decided not to: ", lost as Promise<never>);
-    left.abort();
     tell("Reading your agenda. This can take a minute or more. Please leave the Chrome window alone.");
     const visit = (await ask("book check", options)) as string[] | null;
     if (!visit) throw new SaludError("booking_unknown");
-    say(`\nBOOKED: your agenda in La Meva Salut now shows a visit on ${date} at ${time} that was not there before.\n   ${visit.map((l) => clean(l).replaceAll("\n", " ")).join("\n   ")}`);
+    say(`\nBOOKED: your agenda in La Meva Salut now shows a visit on ${date} at ${time} that was not there before.\n   ${visit.map(flat).join("\n   ")}`);
     return 0;
   } catch (error) {
     // From here on nothing that fails may read like "not booked".
@@ -162,6 +172,7 @@ The session stays open while you read, but not longer than 60 minutes after logi
     throw new SaludError("booking_unknown");
   } finally {
     left.abort();
+    process.removeListener("SIGINT", stopped);
   }
 }
 
@@ -219,7 +230,6 @@ Keep only one tab open, and don't use the window while a command is running.
           return 0;
         }
         const person = (await Promise.race([exchange(daemon, "attach"), stopped])) as Person;
-        const flat = (s: string) => clean(s).replaceAll("\n", " ");
         say(`\nRecord open: ${flat(person.name)}${person.representedBy === null ? "" : `\n(opened from the account of ${flat(person.representedBy)})`}`);
         const answer = await question("Is this the right person? Type y or n: ");
         if (/^(y|yes|s|si|sí)$/i.test(answer.trim())) {

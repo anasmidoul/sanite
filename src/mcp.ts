@@ -4,12 +4,12 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { ask } from "./ask.ts";
 import type { Options } from "./config.ts";
 import { type AiCommand, type CheckedBooking, isBook, isList, isSlots, type Status, type Unnamed } from "./daemon.ts";
-import { codeOf, type ErrorCode, messageOf, SaludError } from "./errors.ts";
+import { codeOf, type ErrorCode, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion } from "./files.ts";
 import type { LISTS } from "./labels.ts";
 import type { Booking, OpenedReport, ReadResult, Report } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
-import { bookingData, deepClean, envelope, REPORT_NOTES } from "./render.ts";
+import { bookingData, deepClean, EMERGENCY, envelope, REPORT_NOTES } from "./render.ts";
 
 /** Claude Desktop stops waiting after about 180 seconds. */
 const LONGEST_MS = 170_000;
@@ -37,10 +37,11 @@ const ORIGINAL = "The patient can see the original in the Chrome window: first s
 const FOR_AI: Partial<Record<ErrorCode, string>> = {
   usage: "That day is not accepted. Give a day that exists, as YYYY-MM-DD. For reports: from 1990-01-01 up to today. For slots: from today on, no Saturday or Sunday.",
   no_reason: CHANGED,
+  blocked: `${ERRORS.blocked[1]} ${EMERGENCY}`,
   no_link: "There is no link to that page. The centre or the record may not have it, or La Meva Salut did not load it. This does NOT mean there is nothing to see. For slots, the centre may not offer online booking.",
-  slot_gone: "La Meva Salut does not show that day and hour as free now, or proposes another one. It shows the same when something fails on its side. Nothing is booked, and nothing is ready to send. Ask the patient before you look for another slot.",
+  slot_gone: "La Meva Salut does not show that day and hour as free now, or proposes another one, or the day is out of the tool's reach: it looks from the first day proposed up to four weeks after that week. La Meva Salut shows the same when something fails on its side. Nothing is booked, and nothing is ready to send. Ask the patient before you look for another slot.",
   booking_open: "It is still not known what became of an earlier booking, so no new one is started. Only the patient can settle that, in their own terminal: salud book",
-  booking_waiting: "A booking is on screen and waits for the patient. Nothing else is read until then. Once the patient says that they sent it, or decided not to, call check_booking.",
+  booking_waiting: "A page to book or ask for a visit is on screen and waits for the patient. Nothing else is read until then. Wait until the patient says that they sent it, or that they left that page with «Sortir» («Salir» in Spanish). Then call check_booking if you had prepared a booking, or else repeat your request.",
   list_changed: CHANGED, no_report: CHANGED,
   pdf_picture: `This report is a picture, not text, so no values are shown. ${ORIGINAL}`,
   pdf_unclear: `The text of this report cannot be read for certain, so no values are shown. ${ORIGINAL}`,
@@ -69,7 +70,7 @@ const from = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "
 const id = (what: string, tool: string) => ({ type: "string", pattern: "^[1-9]\\d{0,3}-[0-9a-f]{16}$", description: `The id of the ${what} in your last answer from ${tool}.` });
 const day = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "A working day, as YYYY-MM-DD." };
 const time = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "The hour as HH:MM, exactly as find_free_slots gave it." };
-const NEXT = "NOTHING IS BOOKED YET. Tell the patient what is on screen: person, date, time, professional, centre. The patient checks it in the Chrome window and presses «Enviar sol·licitud» («Enviar solicitud» in Spanish), or not. Wait until they tell you which, and then call check_booking. The session closes after 15 minutes without a request.";
+const NEXT = "NOTHING IS BOOKED YET. Tell the patient what is on screen: person, date, time, professional, centre. The patient checks it in the Chrome window and presses «Enviar sol·licitud» («Enviar solicitud» in Spanish), or leaves that page with «Sortir» («Salir»). Wait until they tell you that they did one of the two, and then call check_booking. The session closes after 15 minutes without a request.";
 const UNKNOWN = "UNKNOWN: nobody can tell from here whether the visit is booked. This does NOT mean that it is not. The agenda does not show it, or could not be read. La Meva Salut can go on showing an older copy for about five minutes. The patient must not send it again before they know: wait five minutes, look at the agenda, or call the centre. A new booking is refused until the patient settles this in their own terminal: salud book";
 
 /** The server that an AI program starts. It holds nothing: the session process decides what an AI may read. */
@@ -142,12 +143,12 @@ export function serve(options: Options): void {
       (get, input) => slots(get, `slots ${input.id}${input.day ? ` ${input.day}` : ""}`), false);
     tool<{ id: string; day: string; time: string }>("prepare_booking", "Puts exactly one free slot on screen in the Chrome window, for the patient to send. Books nothing. Only for the reason, day and hour that the patient chose. Takes up to three minutes.", { id: id("reason", "list_visit_reasons"), day, time }, ["id", "day", "time"],
       (get, input) => slots(get, `book ${input.id} ${input.day} ${input.time}`), false);
-    tool("check_booking", "Looks at the agenda once, after the patient said that they sent the prepared booking or decided not to. Answers \"booked\" or \"unknown\".", {}, [], async (get) => {
+    tool("check_booking", "Looks at the agenda once, after the patient said that they sent the prepared booking or left its page with «Sortir». While it is still on screen unsent, this is refused. Answers \"booked\" or \"unknown\".", {}, [], async (get) => {
       try {
         const { visit, ...rest } = (await get("ai book check")) as CheckedBooking;
         if (visit) return { ...rest, outcome: "booked", meaning: "The agenda in La Meva Salut now shows a visit on that day at that hour that was not there before.", visit: deepClean(visit) };
       } catch (error) {
-        if (!hasQuestion(options.base) || ["ai_off", "login_unfinished", "busy"].includes(codeOf(error))) throw error;
+        if (!hasQuestion(options.base) || ["ai_off", "login_unfinished", "busy", "booking_waiting"].includes(codeOf(error))) throw error;
       }
       return { outcome: "unknown", meaning: UNKNOWN };
     });

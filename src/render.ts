@@ -124,7 +124,7 @@ const OUTCOMES: Record<Outcome, string> = {
   ready: "Nothing is booked yet.",
   unknown_reason: `The tool does not know what this reason opens. ${BY_HAND}`,
 };
-const EMERGENCY = "This is not for emergencies. If you need help now, call 112, or 061 Salut Respon.";
+export const EMERGENCY = "This is not for emergencies. If you need help now, call 112, or 061 Salut Respon.";
 const REASON_NOTES = [
   "These are the reasons that La Meva Salut's page lists, not what your centre offers. Only asking for one reason shows whether it has a free slot.",
   "Asking for one sends the reason to La Meva Salut, which may record it. The tool asks only for reasons marked \"slots\". It never opens La Meva Salut's AI assistant, which can book by itself.",

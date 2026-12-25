@@ -69,10 +69,12 @@ describe("free slots", { concurrency: 3 }, () => {
   }));
 
   test("a visit by phone or at home: no place is missing, and the phone number is printed nowhere", () => steps(async (go) => {
-    await go({}, "slots");
-    for (const [proposal, kind] of [["phone", "telefònica"], ["home", "domiciliària"]] as const)
+    await go({ lang: "es" }, "slots");
+    assert.match((await go({ lang: "es" }, "slots", "12")).out, /La Meva Salut says: La baja laboral no se puede solicitar por este canal/);
+    for (const [lang, proposal, kind] of [["es", "phone", "telefónica"], ["es", "home", "domiciliaria"], ["ca", "phone", "telefònica"], ["ca", "home", "domiciliària"]] as const)
       for (const args of [["slots", "2"], ["slots", "2", "--json"]]) {
-        const r = await go({ proposal }, ...args);
+        if (args.length === 2) await go({ lang }, "slots");
+        const r = await go({ lang, proposal }, ...args);
         assert.equal(r.code, 0, r.err);
         assert.match(r.out, new RegExp(kind));
         assert.doesNotMatch(r.out, /not found on the page|"notFound": \[\n|987/);
@@ -112,6 +114,8 @@ describe("free slots", { concurrency: 3 }, () => {
     assert.deepEqual([day.shown, day.hours], ["closed", []]);
     assert.match(day.meaning, /does NOT mean that it is full\. La Meva Salut shows the same when something fails/);
     assert.doesNotMatch(stale.out, /11:00/);
+    // The day before has hours, and LMS chooses that one.
+    assert.deepEqual(JSON.parse((await go({}, "slots", "2", "2033-01-06", "--json")).out).day.hours, []);
     // Its answers are so slow that the day still looks free, and is pressed.
     const slow = await go({ weekDelay: 2_600 }, "slots", "2", "2033-01-14");
     assert.equal(slow.code, 0, slow.err);
@@ -119,6 +123,9 @@ describe("free slots", { concurrency: 3 }, () => {
     assert.match(slow.out, /\nHours shown for 2033-01-14\n {3}La Meva Salut shows no hours for this day\. La Meva Salut shows the same when something fails on its side/);
     assert.doesNotMatch(slow.out, /no free|11:00|is full/);
     assert.equal((await go({ hourDelay: 2_600, proposalDelay: 2_600 }, "slots", "2")).code, 0);
+    await go({ lang: "es" }, "slots");
+    assert.match((await go({ lang: "es", weekDelay: 2_600 }, "slots", "2", "2033-01-14")).out, /shows no hours for this day/);
+    failed(await go({ lang: "es", bookingTrick: "hours error" }, "slots", "2"), 10);
   }));
 
   test("each other answer has its own outcome, in Catalan and Spanish", () => steps(async (go, w) => {
@@ -185,8 +192,14 @@ describe("free slots", { concurrency: 3 }, () => {
     assert.equal(stays.code, 0, stays.err);
     assert.match(stays.out, /09:30 {2}10:15[^]*Note: The tool could not leave the booking page by itself\. Nothing was sent/);
     failed(await go({ bookingTrick: "calendar message" }, "slots", "2"), 7);
+    failed(await go({ bookingTrick: "check" }, "slots", "2"), 7);
+    const stopped = await go({ bookingTrick: "strange message" }, "slots", "2");
+    assert.match(stopped.err, /112/);
+    failed(await go({ bookingTrick: "calendar error" }, "slots", "2"), 10);
+    failed(await go({ bookingTrick: "other failure", proposal: "too many" }, "slots", "2"), 10);
     failed(await go({ dialog: true }, "slots"), 7);
     failed(await go({ captcha: true }, "slots"), 7);
+    failed(await go({ bookingTrick: "expired" }, "slots", "2"), 4);
   }));
 
   test("failures and changed pages never look like an answer", () => steps(async (go) => {

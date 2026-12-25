@@ -54,6 +54,7 @@ const TRAPS: Record<string, string> = {
   "the final button is around it": `const b = document.createElement("div"); b.setAttribute("aria-label", "Enviar solicitud"); t.replaceWith(b); b.append(t)`,
   "an id is around it": `const b = document.createElement("div"); b.id = "submit-button"; t.replaceWith(b); b.append(t)`,
   "the final button is inside it": `const b = document.createElement("i"); b.setAttribute("aria-label", "Botó, Enviar sol·licitud"); t.append(b)`,
+  "it is in a label of the final button": `const b = document.createElement("label"); b.htmlFor = "last"; t.replaceWith(b); b.append(t); const s = document.createElement("button"); s.id = "last"; document.body.append(s)`,
   "its tooltip sends": `t.title = "Enviar sol·licitud"`,
   "it uploads": `const b = document.createElement("input"); b.type = "file"; b.hidden = true; t.append(b)`,
 };
@@ -124,6 +125,7 @@ describe("what may never be pressed", () => {
       assert.deepEqual(await press({ op: "person.open" }, path, main(html)), { pressed: false, clicks: 0 }, path);
       assert.deepEqual(await press({ op: "expand" }, path, main(`<button T aria-expanded="false">Què és</button>`)), { pressed: false, clicks: 0 }, path);
     }
+    for (const role of ["dialog", "alertdialog"]) assert.deepEqual(await press({ op: "change" }, BOOKING.proposal, `${main(`<button T>Canviar la data i l'hora</button>`)}<div role="${role}"><p>Truca al 112</p></div>`), { pressed: false, clicks: 0 }, role);
     // A question that the tool does not know, a day that is closed, a control of another page.
     assert.deepEqual(await press({ op: "leave" }, BOOKING.proposal, `<div role="dialog"><h2>Cita fora del període recomanat</h2><button T>Sortir</button></div>`), { pressed: false, clicks: 0 });
     assert.deepEqual(await press({ op: "day", day: "2033-01-05" }, BOOKING.calendar, main(table()), `t.setAttribute("aria-disabled", "true")`), { pressed: false, clicks: 0 });

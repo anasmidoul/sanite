@@ -250,18 +250,21 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /waits for the patient/);
       assert.equal(await raw(w, "book check"), '{"ok":false,"error":"booking_unknown"}');
       assert.equal(w.portal.clicks.length, clicks);
+      // Nor by looking at the agenda before the person did anything.
+      assert.match((await call("check_booking")).content[0]!.text, /waits for the patient/);
 
       // Sent, but the agenda does not show it.
-      Object.assign(w.portal.scenario, { userSends: true, lost: true });
+      Object.assign(w.portal.scenario, { userSends: true, lost: true, error: true });
       while (!w.portal.clicks.includes("sent by the user")) await new Promise((r) => { setTimeout(r, 100); });
       const unknown = read(await call("check_booking"));
       assert.equal(unknown.outcome, "unknown");
       assert.match(unknown.meaning, /does NOT mean that it is not/);
-      Object.assign(w.portal.scenario, { userSends: false, lost: false });
+      Object.assign(w.portal.scenario, { userSends: false, lost: false, error: false });
       assert.equal(read(await call("check_booking")).outcome, "unknown");
       assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /Only the patient can settle that/);
       assert.ok(!(await call("list_appointments")).isError);
       assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /Only the patient can settle that/); // The AI has seen the agenda. That is not enough.
+      assert.equal(await raw(w, "book settled"), '{"ok":false,"error":"booking_open"}');
 
       const settling = new Login(w, w.spawn("book"));
       await settling.sees("Type settled to go on");
@@ -277,6 +280,44 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /already has a visit/);
     });
     assert.deepEqual(w.portal.clicks.filter((c) => /^(BOOK|CANCEL|MARK|Accep|Contin)/.test(c)), []);
+  }));
+
+  test("cannot touch a booking that the person prepared, not even after their terminal is gone", () => world({ sendDelay: 2_500 }, async (w) => {
+    await w.login("yes");
+    await w.run("slots");
+    const b = new Login(w, w.spawn("book", "2", SLOT.day, SLOT.time));
+    await b.sees("Press Enter here after");
+    const hits = w.portal.hits.length;
+    assert.equal(await raw(w, "ai book check"), '{"ok":false,"error":"booking_unknown"}');
+    assert.equal(await raw(w, "ai meds"), '{"ok":false,"error":"booking_waiting"}');
+    b.child.kill("SIGKILL");
+    await b.done;
+    assert.equal(await raw(w, "ai meds"), '{"ok":false,"error":"booking_waiting"}');
+    assert.equal(w.portal.hits.length, hits);
+    // The person's own command waits until LMS has sent it.
+    w.portal.scenario.userSends = true;
+    await new Promise((r) => { setTimeout(r, 400); });
+    assert.equal((await w.run("meds")).code, 0);
+    assert.deepEqual(w.portal.scenario.booked, [[SLOT.day, SLOT.time]]);
+  }));
+
+  test("leaves a request that the patient writes by hand alone, and says whose record it is", () => world({ proposal: "request", sendDelay: 2_500, ward: true }, async (w) => {
+    await w.login("yes");
+    await client(w, async (call) => {
+      const { items, ownRecord } = read(await call("list_visit_reasons"));
+      assert.equal(ownRecord, false);
+      assert.equal(read(await call("find_free_slots", { id: items[1].id })).outcome, "callback_or_request_only");
+      const refused = await call("list_appointments");
+      assert.match(refused.content[0]!.text, /waits for the patient/);
+      w.portal.scenario.userSends = true;
+      await new Promise((r) => { setTimeout(r, 400); });
+      assert.ok(!(await call("list_appointments")).isError);
+      assert.ok(w.portal.clicks.includes("sent by the user"));
+      // The same when LMS shows something that only the patient can judge.
+      Object.assign(w.portal.scenario, { userSends: false, proposal: "slot", bookingTrick: "strange message" });
+      assert.match((await call("find_free_slots", { id: items[1].id })).content[0]!.text, /112/);
+      assert.match((await call("list_appointments")).content[0]!.text, /waits for the patient/);
+    });
   }));
 
   test("a cancelled request stops the session's work, and the next one is answered", () => world({ delay: 1_000, reports: 90 }, async (w) => {

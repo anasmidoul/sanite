@@ -102,13 +102,13 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     for (let e: Element | null = el; e; e = e.parentElement) family.push(e);
     return family.some((e) => {
       const label = e.getAttribute("aria-label") ?? "";
-      return L.never.ids.includes(e.id) || e.matches('input[type="file"]') || (e instanceof HTMLLabelElement && e.control?.matches('input[type="file"]')) || L.never.notification.some((n) => label.startsWith(n)) ||
+      return L.never.ids.includes(e.id) || e.matches('input[type="file"]') || (e instanceof HTMLLabelElement && e.control !== null && e.control !== el) || L.never.notification.some((n) => label.startsWith(n)) ||
         [label, e.getAttribute("title") ?? "", e.getAttribute("value") ?? "", text(e), e.textContent ?? ""].some((name) => never.includes(letters(name)));
     });
   }
 
   const main = all(document, '[role="region"],main').find((el) => is(el.getAttribute("aria-label"), L.main)) ?? null;
-  const dialogs = all(document, 'dialog,[role="dialog"]');
+  const dialogs = all(document, 'dialog,[role="dialog"],[role="alertdialog"]');
   const menu = dialogs.find((d) => all(d, "h1,h2,h3").some((h) => is(text(h), L.profileMenu)));
   const otherDialog = () => dialogs.some((d) => d !== menu);
   const busy = () => all(main, '[role="progressbar"],[aria-busy="true"]').length > 0;
@@ -345,7 +345,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       title: text(all(main, "h1")[0]),
       strange: where !== "list" && (named.includes(undefined) || fields.length > 0 || (kind === "slot" && leaves(main!).some((el) => is(text(el), B.mustWrite)))),
       odd: odd || hours.some((h) => !/^\d{2}:\d{2}$/.test(h.time)) || (where === "calendar" && week.length > 0 && (week.length !== 7 || chosen.length > 1)),
-      said: named.filter((n) => n !== undefined), notices: [...new Set(messages.filter((_, i) => named[i] !== "phone" && (named[i] || where === "list")))],
+      said: named.filter((n) => n !== undefined), notices: [...new Set(messages.filter((_, i) => named[i] !== "phone" && named[i] !== "updated" && (named[i] || where === "list")))],
       reasons: found.map((f) => f.reason), kind, rows,
       week: week[0]?.dataset.ymd ?? null, days: week.filter(seen).map((c) => ({ day: c.dataset.ymd!, open: openDay(c), chosen: isChosen(c) })), hours,
     };

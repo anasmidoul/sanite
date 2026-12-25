@@ -81,7 +81,7 @@ export interface Scenario {
   proposalDelay: number | null; hourDelay: number; weekDelay: number;
   /** Another person's record opens with this page. */ swapAtBooking: "list" | "proposal" | "calendar" | "chosen" | null;
   bookingTrick: "" | "old page" | "no list" | "other h1" | "other section" | "bare section" | "other label" | "renamed" | "leaves" | "wrong title" | "no ids" | "no date" | "no centre" | "strange message" | "question" | "must write" | "dialog"
-    | "short week" | "deaf day" | "bad hour" | "hours error" | "calendar message" | "late slot" | "other hour" | "deaf hour" | "no way out";
+    | "short week" | "deaf day" | "bad hour" | "hours error" | "calendar message" | "late slot" | "calendar error" | "expired" | "check" | "other failure" | "other hour" | "other day" | "deaf hour" | "no way out";
   /** Visits in the agenda besides the usual ones, as [day, hour]. */ booked: [string, string][];
   /** The invented user presses the final button by hand; how long LMS then takes; LMS says "confirmed" but its agenda never shows it; its agenda shows the copy it had before. */
   userSends: boolean; sendDelay: number; lost: boolean; staleAgenda: boolean;
@@ -306,10 +306,11 @@ function app(this: void) {
     await wait(s.delay);
     if (me !== run) return;
     if (s.leaveAfter !== null) setTimeout(() => { location.href = `http://localhost:${PORT}/login?stay`; }, s.leaveAfter);
+    if (s.lateSwap) sessionStorage.ward = "1";
     const head = [el("h1", {}, "Agenda"), el("p", {}, t("Consulta les cites que tens programades per a visites i proves diagnòstiques. És possible que no es mostrin totes ja que els centres sanitaris s'estan incorporant progressivament a l'agenda.", "Consulta las citas que tienes programadas para visitas y pruebas diagnósticas. Es posible que no se muestren todas ya que los centros sanitarios se están incorporando progresivamente a la agenda.")),
       s.booking ? el("button", { onclick: () => { track("request"); go("/cites-agenda/solicitud"); } }, t("Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria")) : null].filter((k) => k !== null);
     if (s.error) return root.replaceChildren(...head, el("div", { role: "alert" }, el("p", {}, t("No s’han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.", ""))));
-    root.replaceChildren(...head, ...(visits().length ? [el("h2", {}, t("Properes cites", "Próximas citas")), ...(s.action ? [el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}, "Anul·lar la cita")), el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}), el("p", {}, "Anul·lar la cita"))] : []), el("div", {}, ...visits().map((v, i) =>
+    root.replaceChildren(...head, ...(s.pager ? [el("button", {}, t("Següent", "Siguiente"))] : []), ...(visits().length ? [el("h2", {}, t("Properes cites", "Próximas citas")), ...(s.action ? [el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}, "Anul·lar la cita")), el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}), el("p", {}, "Anul·lar la cita"))] : []), el("div", {}, ...visits().map((v, i) =>
       el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => { track(`visit ${i}`); go("/cites-agenda/agenda/detall-cita", { i }); } },
         el("div", {}, el("h3", {}, v.date ? `${v.date} · ${v.time}` : ""), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, s.title ?? nasty(S.visit!)), el("p", {}, s.title ?? "Servei de zimbre"), el("p", {}, S.centre!))))))))]
       : [el("div", {}, el("p", {}, t("Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.")))]),

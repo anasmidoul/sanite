@@ -40,6 +40,8 @@ export function checkSocket(base: string): boolean {
 const questionPath = (base: string) => `${base}/booking`;
 export const hasQuestion = (base: string) => stat(questionPath(base)) !== undefined;
 export const openQuestion = (base: string) => writeFileSync(questionPath(base), new Date().toISOString(), { mode: 0o600, flag: "wx" });
+/** When the open booking was prepared. */
+export const questionTime = (base: string) => readFileSync(questionPath(base), "utf8");
 export const closeQuestion = (base: string) => rmSync(questionPath(base), { force: true });
 
 /** When a process started, to tell it from a later one that reuses its number. */

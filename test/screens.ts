@@ -192,6 +192,8 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     await wait(s.proposalDelay ?? s.delay);
     if (!current()) return;
     if (s.swapAtBooking === (chosen ? "chosen" : "proposal")) sessionStorage.ward = "1";
+    if (trick === "expired") return root.replaceChildren(el("div", { role: "alert" }, el("p", {}, t("Avís: la sessió ha caducat per inactivitat. Torna a identificar-te per continuar.", "Aviso: la sesión ha caducado por inactividad. Vuelve a identificarte para continuar."))));
+    if (trick === "check") document.body.append(el("iframe", { src: "/captcha-check", width: "200", height: "80" }));
     if (trick === "leaves") return go(`${BOOKING}/refinament-verola-mico`, { title });
     if (s.proposal === "too many") return replace(`${BOOKING}/error-solicitud`, {});
     if (s.proposal === "too many later") setTimeout(() => current() && replace(`${BOOKING}/error-solicitud`, {}), 700);
@@ -205,7 +207,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     if (s.proposal === "unavailable") return root.replaceChildren(...head, alert("alert", t("No es pot tramitar la sol·licitud de cita en línia perquè el teu metge/ssa no está disponible.", "No se puede tramitar la solicitud de cita en línea porque tu médico/a no está disponible.")));
     if (s.proposal === "none") return root.replaceChildren(...head, alert("alert", t("Ara mateix no hi ha cites disponibles en línia per a aquest motiu de consulta amb el teu  Metge/essa.", "Ahora mismo no hay citas disponibles en línea para este motivo de consulta con tu Médico/a.")),
       el("p", {}, t("Posa't en contacte amb el teu centre d'", "Ponte en contacto con tu centro de "), el("strong", {}, t("atenció primària", "atención primaria")), t(" perquè t'ajudin a trobar l'opció més adequada.", " para que te ayuden a encontrar la opción más adecuada.")), el("a", { href: "#", onclick: pressing("CENTRE") }, t("Veure dades del centre", "Ver datos del centro")));
-    const [day, time] = chosen ? (trick === "other hour" ? [chosen[0], "18:45"] : chosen) : s.first.split(" ");
+    const [day, time] = chosen ? (trick === "other hour" ? [chosen[0], "18:45"] : trick === "other day" ? ["2033-01-12", chosen[1]] : chosen) : s.first.split(" ");
     const slot = !["document", "request"].includes(s.proposal);
     const messages = [
       title === t("Cita per a la renovació de la baixa mèdica", "Cita para la renovación de la baja médica") ? alert("status", t("La baixa laboral no es pot sol·licitar per aquest canal, cal adreçar-se al centre d'atenció primària (CAP).", "La baja laboral no se puede solicitar por este canal; es necesario dirigirse al centro de atención primaria (CAP).")) : null,
@@ -239,7 +241,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
   const confirmed = (root: HTMLElement) => root.replaceChildren(el("h1", {}, "Cita confirmada"), button(t("Veure cita a l'agenda", "Ver cita en la agenda")), button(t("Sortir", "Salir")));
   /** LMS comes here by itself when 7 appointments are waiting. */
   function refused(root: HTMLElement) {
-    root.replaceChildren(el("p", { "aria-hidden": "true" }, "Sol·licitud de cita"), el("h1", { "aria-hidden": "true" }, "x"), alert("alert", t("Es podrà crear una nova sol·licitud quan les actuals s’hagin gestionat.", "Se podrá crear una nueva solicitud cuando las actuales se hayan gestionado."), t("Per més informació, posa't en contacte amb el teu centre d'atenció primària (CAP)", "Para más información, ponte en contacto con tu centro de atención primaria (CAP)")),
+    root.replaceChildren(el("p", { "aria-hidden": "true" }, "Sol·licitud de cita"), el("h1", { "aria-hidden": "true" }, "x"), s.bookingTrick === "other failure" ? alert("alert", failure()) : alert("alert", t("Es podrà crear una nova sol·licitud quan les actuals s’hagin gestionat.", "Se podrá crear una nueva solicitud cuando las actuales se hayan gestionado."), t("Per més informació, posa't en contacte amb el teu centre d'atenció primària (CAP)", "Para más información, ponte en contacto con tu centro de atención primaria (CAP)")),
       button(t("Sortir", "Salir"), () => go(BOOKING)));
   }
   function steps(root: HTMLElement) {
@@ -313,6 +315,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     root.replaceChildren(button(t("Tornar", "Volver"), back), el("h1", {}, s.title ?? title ?? S.reason!), el("p", {}, t("Consulta el calendari per escollir un altre dia i hora disponibles.", "Consulta el calendario para escoger otro día y hora disponibles.")),
       el("div", { role: "group", "aria-label": t("Navegació de la setmana", "Navegación de la semana") }, button(t("Setmana anterior", "Semana anterior"), move(-1)), range, button(t("Setmana següent", "Semana siguiente"), move(1))),
       el("table", { role: "grid" }, body), slots, choose);
+    if (trick === "calendar error") { for (let i = 0; i < 7; i++) full.add(plus(monday, i)); draw(); return void root.append(alert("alert", failure())); }
     if (s.swapAtBooking === "calendar") sessionStorage.ward = "1";
     await show(first);
     if (current()) void check();
