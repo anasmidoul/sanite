@@ -95,9 +95,10 @@ describe("what may never be pressed", () => {
   test("every press of the tool is refused when the control sends, or has one that sends in it or around it", async () => {
     const presses = new Set(PRESSES.map(([q]) => q.op));
     const reads = ["person.read", "back", "list", "detail", "still", "inspect", "booking"];
+    const sends = ["send"]; // It has a test of its own, below.
     // A new query that presses something must be added above.
     const all = [...agent.toString().matchAll(/case "([a-z.]+)":/g)].map((m) => m[1]!);
-    assert.deepEqual(all.filter((op) => !reads.includes(op) && !(presses as Set<string>).has(op)), []);
+    assert.deepEqual(all.filter((op) => !reads.includes(op) && !sends.includes(op) && !(presses as Set<string>).has(op)), []);
     for (const [query, path, html] of PRESSES) {
       const name = JSON.stringify([query, path]);
       assert.deepEqual(await press(query, path, html), { pressed: true, clicks: 1 }, name);
@@ -134,5 +135,25 @@ describe("what may never be pressed", () => {
     for (const wrong of [{ day: "2033-01-06" }, { time: "11:10" }, { time: "" }]) assert.deepEqual(await press({ ...query, ...wrong } as Query, path, page), { pressed: false, clicks: 0 });
     for (const change of [`t.disabled = true`, `document.querySelector("[aria-selected=true]").setAttribute("aria-selected", "false")`]) assert.deepEqual(await press(query, path, page, change), { pressed: false, clicks: 0 });
     assert.deepEqual(await press({ op: "change" }, BOOKING.list, main(`<button T>Canviar la data i l'hora</button>`)), { pressed: false, clicks: 0 });
+  });
+
+  test("the last button of a booking is pressed only by the query that sends, and only under exactly the slot it names", async () => {
+    const SEND = `<button T id="submit-button">Enviar sol·licitud</button>`;
+    const slot = (button = SEND) => main(`<h1>Febre</h1><section><h2>Proposta de cita</h2><p>Data</p><p id="proposal-date-value">Dimecres 5 de gener, 2033</p><p>Hora</p><p id="proposal-time-value">11:10h</p></section><textarea></textarea>${button}`);
+    const shown = JSON.stringify(["Febre", { date: "Dimecres 5 de gener, 2033", time: "11:10h" }]);
+    const none = { pressed: false, clicks: 0 };
+    assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot()), { pressed: true, clicks: 1 });
+    assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(SEND.replace("sol·licitud", "solicitud"))), { pressed: true, clicks: 1 });
+    for (const [query] of PRESSES) assert.equal((await press(query, BOOKING.proposal, slot())).clicks, 0, JSON.stringify(query));
+    for (const other of ["", "[]", shown.replace("11:10h", "11:00h"), shown.replace("5 de gener", "6 de gener"), shown.replace("Febre", "Tos")]) assert.deepEqual(await press({ op: "send", shown: other }, BOOKING.proposal, slot()), none, other);
+    for (const path of [BOOKING.list, BOOKING.calendar, BOOKING.refused, BOOKING.confirmed, `${BOOKING.list}/cita-presencial`, "/cites-agenda/agenda"]) assert.deepEqual(await press({ op: "send", shown }, path, slot()), none, path);
+    const box = (html: string) => `const b = document.createElement("div"); b.innerHTML = ${JSON.stringify(html)}; t.before(b)`;
+    for (const change of [
+      `t.disabled = true`, `t.id = "x"`, `t.textContent = "Sol·licitar cita"`, `t.hidden = true`, `t.before(t.cloneNode(true))`, `document.querySelector("h2").textContent = "Destinatari de la sol·licitud"`,
+      `document.querySelector("#proposal-time-value").textContent = "11:00h"`, `document.querySelector("#proposal-date-value").textContent = "Dijous 6 de gener, 2033"`,
+      box(`<div role="progressbar">x</div>`), box(`<div role="alert"><p>Truca al 112.</p></div>`), box(`<div role="alert"><p>S'ha produït un error en processar la teva sol·licitud.</p></div>`),
+      box(`<fieldset><input type="radio"></fieldset>`), box(`<h2>Motiu (Obligatori)</h2>`), box(`<iframe src="about:blank"></iframe>`),
+      `const d = document.createElement("div"); d.setAttribute("role", "dialog"); d.textContent = "Truca al 112"; document.body.append(d)`,
+    ]) assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), change), none, change);
   });
 });

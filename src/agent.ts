@@ -12,6 +12,7 @@ export type Query =
   | { op: "expand" }
   | { op: "follow"; to: LinkedPage }
   | { op: "booking" | "change" | "leave" }
+  | { op: "send"; shown: string }
   | { op: "reason"; index: number; signature: string }
   | { op: "week"; after: string }
   | { op: "day"; day: string }
@@ -87,8 +88,9 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
   const labelled = (el: Element, labels: string[]) => is(el.getAttribute("aria-label"), labels) || is(text(el), labels);
   const onPath = (path: string) => location.pathname.replace(/\/$/, "") === `/v2${path}`;
 
-  const press = (el: Element | undefined) => {
+  const press = (el: Element | undefined, sends = false) => {
     if (!(el instanceof HTMLElement)) return { pressed: false };
+    if (sends) return el.click(), { pressed: true };
     // Pressing a notification, or "mark all as read", cannot be undone. In that page only the next button may ever be pressed.
     if (onPath(L.notifications.path) && main?.contains(el) && el !== nextPage()) return { pressed: false };
     if (forbidden(el) || (bookingPage && !menu?.contains(el) && [main, ...dialogs].some((part) => part?.contains(el)) && !bookingControls().includes(el))) return { pressed: false };
@@ -511,6 +513,12 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     }
     case "leave":
       return press(wayOut());
+    case "send": {
+      // The one press that changes something. Only LMS's own last button, under exactly the slot that was prepared, with nothing else open or asked.
+      const s = booking();
+      const buttons = (all(main, "button") as HTMLButtonElement[]).filter((b) => L.never.ids.includes(b.id) && labelled(b, L.booking.send) && !b.disabled);
+      return press(buttons.length === 1 && s.kind === "slot" && !s.busy && !s.dialog && !s.strange && !s.odd && !s.captcha && !s.expired && !s.said.includes("error") && JSON.stringify([s.title, s.rows]) === q.shown ? buttons[0] : undefined, true);
+    }
     case "since": {
       // The field cannot be typed in. This takes one step towards the wanted day, from whatever is on screen now.
       const field = (all(main, "input") as HTMLInputElement[]).find((i) => i.readOnly && i.getAttribute("aria-haspopup") === "dialog" && [...(i.labels ?? [])].some((l) => is(text(l), L.reportSince)));

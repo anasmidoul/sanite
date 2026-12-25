@@ -8,8 +8,8 @@ Una herramienta de línea de comandos para macOS que te muestra **tus propios** 
 informes, notificaciones y huecos libres para pedir cita de [La Meva Salut](https://lamevasalut.gencat.cat), el portal público de salud de Cataluña.
 
 Inicias sesión tú, en una ventana normal de Chrome. Después, la herramienta lee lo que la web muestra en pantalla y lo escribe
-en tu terminal. Nunca te pide la contraseña y no puede cambiar ni anular nada. Puede poner un hueco libre en pantalla para que pidas la cita,
-pero **solo tú puedes pulsar el último botón**.
+en tu terminal. Nunca te pide la contraseña y no puede cambiar ni anular ninguna cita. Puede **pedir una cita de atención primaria**,
+pero solo una que pidas tú y, en el terminal, solo después de que escribas "yes".
 
 > **No oficial.** Este proyecto no lo ha hecho, aprobado ni respaldado la Generalitat de Catalunya, el
 > Departament de Salut ni el CatSalut. No da consejos médicos. Si algo de aquí y La Meva Salut no coinciden,
@@ -91,7 +91,7 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 | `salud notifications [--json]` | Fecha, título y texto de cada notificación, si La Meva Salut la muestra como no leída, y el texto de su enlace si muestra alguno. No abre ninguna |
 | `salud slots [--json]` | Los motivos de visita de atención primaria que La Meva Salut ofrece en su lista, numerados y por secciones, y si cada uno lleva a huecos. No abre ninguno |
 | `salud slots 4 [YYYY-MM-DD] [--json]` | El primer hueco libre que La Meva Salut propone para el motivo número 4, y las horas que muestra para ese día o para el día que indiques, de lunes a viernes. No reserva nada. Más información [abajo](#huecos-libres) |
-| `salud book 4 YYYY-MM-DD 09:30` | Pone exactamente ese hueco en pantalla en la ventana de Chrome y espera. Tú lo envías o no. Después mira tu agenda. Más información [abajo](#pedir-cita) |
+| `salud book 4 YYYY-MM-DD 09:30` | Te muestra exactamente ese hueco y espera. Si escribes "yes", pide la cita. Después mira tu agenda. Más información [abajo](#pedir-cita) |
 | `salud book` | Si todavía no se sabe qué pasó con una solicitud de cita que preparaste antes: muestra tus próximas citas y te deja darla por aclarada |
 | `salud login --ai` | Lo mismo que `login`, y además un programa de IA puede leer tu historial durante esta sesión. Más información [abajo](#uso-con-un-asistente-de-ia) |
 | `salud status` | Si hay una sesión abierta. No muestra datos de salud |
@@ -159,18 +159,19 @@ Esto no es para urgencias. Llama al 112, o al 061 Salut Respon.
 ### Pedir cita
 
 `salud book 4 YYYY-MM-DD 09:30` usa los números del último `salud slots`. Vuelve a buscar ese hueco, elige exactamente ese día y esa hora, comprueba que La Meva Salut
-propone ahora lo mismo, y escribe la persona, el profesional, el servicio, el centro, el lugar y el tipo de visita. **En ese momento todavía no se ha pedido ninguna cita.** Compruébalo en la ventana de
-Chrome y pulsa tú "Enviar solicitud" ("Enviar sol·licitud"). Después, pulsa Intro en el terminal.
+propone ahora lo mismo, y escribe la persona, el profesional, el servicio, el centro, el lugar y el tipo de visita. **En ese momento todavía no se ha pedido ninguna cita.** Compruébalo y escribe `yes` para pedirla.
+Entonces la herramienta pulsa el último botón de La Meva Salut, "Enviar solicitud" ("Enviar sol·licitud"). También puedes pulsarlo tú en la ventana de Chrome, por ejemplo para añadir antes un comentario, y después pulsar Intro en el terminal.
 
-- **La herramienta nunca pulsa ese botón.** El código que pulsa botones rechaza cualquier control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos, y una
-  prueba automática se lo pide de todas las formas que puede. No escribe ningún comentario ni responde a ninguna pregunta. Si La Meva Salut hace una, la herramienta se detiene.
+- **Esto pide la cita de verdad, y la herramienta no puede anularla.** Pulsa ese botón una vez como máximo, y nunca vuelve a hacerlo por sí sola. Justo antes, comprueba que está abierto el historial de la misma
+  persona y que la página sigue mostrando exactamente lo que ha escrito. Si no, no lo pulsa.
+- El código que pulsa botones rechaza cualquier otro control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos. Una prueba automática se lo pide de todas las formas que puede. No escribe ningún comentario ni responde a ninguna pregunta. Si La Meva Salut hace una, la herramienta se detiene.
 - Después vuelve a leer tu agenda. Solo dice **BOOKED** (cita concertada) si ahora hay una cita con ese día y esa hora que antes no estaba.
 - Si no, dice **UNKNOWN** (no se sabe; código de salida 34), nunca "no concertada". La Meva Salut puede conservar una copia antigua de la agenda durante unos cinco minutos, así que una cita nueva puede
   no aparecer enseguida. Vuelve a mirar más tarde o llama a tu centro. La herramienta nunca lo intenta de nuevo por sí sola. También recibes UNKNOWN si decidiste no enviarla.
 - Después de UNKNOWN, o si te vas antes de la respuesta, el siguiente `salud book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes.
   Tienes que escribir que está aclarada ("settled"). Si era para otra persona, abre primero el historial de esa persona. Para recordarlo, la herramienta
   guarda un archivo pequeño que solo contiene una fecha y hora, `~/Library/Caches/salud-cli/booking`. Se conserva después de cerrar la sesión, hasta que la cuestión quede aclarada.
-- Pulsa el botón solo cuando la herramienta haya dicho que el hueco está listo. Si el comando se detiene antes, la herramienta abre tu agenda enseguida, aunque ya lo hayas pulsado. Después del código de salida 7, en cambio, la página se queda abierta.
+- Si pulsas tú el botón, hazlo solo cuando la herramienta haya dicho que el hueco está listo. Si el comando se detiene antes, la herramienta abre tu agenda enseguida, aunque ya lo hayas pulsado. Después del código de salida 7, en cambio, la página se queda abierta.
 - Después de pulsar el botón, deja la página abierta hasta que La Meva Salut haya respondido. La herramienta también espera a eso antes de ir a otra página. No se sabe qué aspecto tiene la página real mientras
   envía: si no mostrara ningún cambio durante más de seis segundos, la herramienta podría salir demasiado pronto.
 - Un comando posterior de `salud` que abra una página quita de la pantalla un hueco que no hayas enviado, o una petición que estés escribiendo en esa ventana.
@@ -246,23 +247,24 @@ En `salud login --ai`, confirma la persona, lee el aviso y escribe yes. `salud l
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa. El programa de IA
   también puede guardar la conversación en tu disco. `salud` no puede recuperar nada.
 - La IA puede pedir el estado de la sesión, cualquier lista que `salud` te pueda mostrar a ti, el texto de un informe y los huecos libres.
-- Puede poner una solicitud de cita en pantalla, como `salud book`. **No puede enviarla: solo puedes tú**, en la ventana de Chrome. Mientras haya en pantalla una solicitud de cita o una
-  petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que la hayas enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book`, hayas pulsado Intro en el terminal. En ese caso, el límite de 15 minutos sigue contando, salvo mientras `salud book` espera en el terminal. La herramienta no detecta otras
+- **Puede pedir de verdad una cita de atención primaria por ti**, en dos pasos: pone el hueco en pantalla y después pulsa el último botón. Se le indica que lo haga solo si le pides esa cita, pero la herramienta no puede comprobarlo.
+  Normalmente, los programas de IA te preguntan antes de un paso así: lee esa pregunta. La IA solo puede enviar lo que ha preparado ella misma, una vez, y nunca una solicitud que hayas preparado tú. Mientras haya en pantalla una solicitud de cita o una
+  petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book`, hayas pulsado Intro en el terminal. En ese caso, el límite de 15 minutos sigue contando, salvo mientras `salud book` espera en el terminal. La herramienta no detecta otras
   páginas en las que sigues a mano, como las preguntas de La Meva Salut sobre un motivo: no le pidas nada a la IA hasta que hayas terminado allí. Después de UNKNOWN, solo tú puedes permitir una nueva solicitud de cita, en el terminal: `salud book`.
 - Un programa de IA tiene como máximo unos tres minutos para cada respuesta. Con unas 20 próximas citas o más, o con menos si La Meva Salut va lenta, la lista no llega a terminar y
   la IA recibe un error. `salud appointments` en el terminal no tiene ese límite.
 - Buscar un hueco libre envía a La Meva Salut el motivo de la visita. A la IA se le indica que solo lo haga con un motivo que hayas elegido tú, pero la herramienta no puede comprobarlo.
-- No puede iniciar sesión, elegir a la persona, activar su propio acceso, mostrar un informe en la ventana ni cerrar la sesión, y tampoco enviar, cambiar o anular nada. Si La Meva
+- No puede iniciar sesión, elegir a la persona, activar su propio acceso, mostrar un informe en la ventana ni cerrar la sesión, y tampoco escribir un mensaje ni cambiar o anular una cita. Si La Meva
   Salut te necesita mientras la IA lee, la ventana de Chrome pasa delante.
 - Esto lo comprueba el proceso de la sesión, no el programa de IA: si no has dicho que sí, solo le dice a una IA si hay una sesión abierta, desde cuándo y cuánto tiempo le queda.
 - Las listas no incluyen tu nombre ni el de la persona a la que representas. **El texto de un informe puede contener tu nombre y
   tus números de identificación**, y las observaciones, los comentarios y las notificaciones también.
 - Cada respuesta lleva la fecha de hoy, los avisos, el periodo y si falta algo. Aun así, una IA puede
   omitirlos o equivocarse en un valor. Compara todo lo importante con La Meva Salut.
-- Un texto de la web podría intentar dar órdenes a la IA. La herramienta lo marca como datos y no ofrece nada que cambie tu historial, pero
-  no puede controlar lo que hace la IA con sus otras herramientas. Una IA que pueda usar tu ratón podría pulsar el último botón de una solicitud de cita que esté en pantalla.
+- Un texto de la web podría intentar dar órdenes a la IA. La herramienta lo marca como datos, y pedir una cita es lo único que ofrece que cambia tu historial. Pero
+  no puede controlar lo que hace la IA con sus otras herramientas. Una IA que pueda usar tu ratón podría pulsar cualquier cosa de esa ventana.
 - **Una IA que pueda usar tu terminal no necesita este permiso.** Claude Code o Codex, por ejemplo, podrían ejecutar `salud meds` en cualquier
-  sesión abierta, igual que tú. Lo que los frena es su propia pregunta de permiso, así que léela antes de aceptar. También podrían escribir en tu lugar que una solicitud de cita de antes está aclarada.
+  sesión abierta, igual que tú. Lo que los frena es su propia pregunta de permiso, así que léela antes de aceptar. También podrían escribir en tu lugar el "yes" de una cita, o que una solicitud de antes está aclarada.
 
 Añádela una vez a tu programa de IA. Si `which salud` no escribe nada, ejecuta `npm link`, o escribe `node /full/path/to/salud-cli/dist/main.js mcp` en lugar de `salud mcp`.
 
@@ -406,7 +408,7 @@ Si `login` se detiene en una página de La Meva Salut y te lo ofrece, escribe `i
 | Informes desde un día anterior (`--from`) | sí | **todavía no** |
 | La lista de notificaciones | sí | **todavía no** |
 | Huecos libres | sí | **todavía no** |
-| Preparar una solicitud de cita, y encontrar la cita en la agenda | sí, con una persona inventada que pulsa el último botón | **todavía no**. Nunca pidas una cita solo para probarlo |
+| Pedir una cita, y encontrarla en la agenda | sí, enviada por la herramienta, por un programa de IA y por una persona inventada | **todavía no**. Nunca pidas una cita solo para probarlo |
 | `salud mcp`, con un cliente MCP real | sí | **todavía no**, y no se ha probado dentro de Claude Code, Claude Desktop ni Codex |
 | Cerrar la sesión, con la pregunta de la propia web | sí | sí, el mismo día |
 | Sesión caducada, sala de espera virtual, pantallas antiguas, castellano | sí | **todavía no** |
@@ -428,7 +430,7 @@ Las pruebas ejecutan los comandos reales y el Chrome real con un portal inventad
 - [src/cli.ts](src/cli.ts): comandos y mensajes
 - [src/daemon.ts](src/daemon.ts): el proceso en segundo plano que controla Chrome y el socket privado
 - [src/lms.ts](src/lms.ts): recorre la web paso a paso; [src/agent.ts](src/agent.ts): el único código que se ejecuta dentro de la página. Su `press` es el único lugar
-  donde se pulsa algo. Rechaza cualquier control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos ([test/guard.test.ts](test/guard.test.ts))
+  donde se pulsa algo. Rechaza cualquier control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos, salvo el último botón de una cita a la que has dicho que sí ([test/guard.test.ts](test/guard.test.ts))
 - [src/pdf.ts](src/pdf.ts): convierte un PDF en líneas de texto, o lo rechaza. Usa [pdf.js](https://github.com/mozilla/pdf.js), de
   Mozilla, en una versión exacta. La herramienta lo modifica en memoria al cargarlo, para que se detenga allí donde adivinaría o se saltaría
   algo (`PATCHES`)

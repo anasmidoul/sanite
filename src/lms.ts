@@ -134,6 +134,8 @@ export class Lms {
   #reasons = new Map<string, string>();
   /** A report is open in a tab of its own. */
   #second = false;
+  /** The slot that "booking" left on screen, as the page shows it. Only that can be sent, and only once. */
+  #ready: string | undefined;
   cancelled = false;
 
   constructor(chrome: Chrome, options: Options) {
@@ -507,10 +509,11 @@ export class Lms {
 
   /**
    * The reasons for a visit or, with a number other than 0, the first free slot for that reason and the free hours of one day.
-   * With an hour too, it leaves exactly that slot on screen for the person to send.
+   * With an hour too, it leaves exactly that slot on screen, ready to be sent.
    * One search and no second try. Nothing here reserves a slot: see "forbidden" and "bookingControls" in agent.ts for what can never be pressed.
    */
   async booking({ number, day, time }: { number: number; day: string | undefined; time?: string | undefined }, expected: Person, reader: Reader, listed = "person", choosing = () => {}): Promise<Booking> {
+    this.#ready = undefined;
     if (number && !this.#reasons.has(listed)) throw new SaludError("list_changed");
     // Always through the agenda and the list of reasons: LMS's other booking pages could still hold the record of the person seen before.
     await this.#visit("appointments", expected);
@@ -552,6 +555,7 @@ export class Lms {
         const chosen = free.hours.includes(time) ? await this.#choose(reason, free.date, time, choosing) : null;
         // The person, once more: this page goes to them now.
         await this.#check(expected);
+        this.#ready = chosen?.shown;
         if (chosen) return result("ready", { reason, proposal: chosen.proposal, lmsNotices: [...list.notices, ...chosen.notices], left: false });
         // If it stays on that page, a slot that nobody asked for could be sent from there.
         throw new SaludError((await this.#leave()) ? "slot_gone" : "blocked");
@@ -593,7 +597,7 @@ export class Lms {
   }
 
   /** What LMS proposes for the reason. Everything but a day and an hour ends the search. */
-  async #proposal(reason: Reason): Promise<{ proposal: Proposal; notices: string[] }> {
+  async #proposal(reason: Reason): Promise<{ proposal: Proposal; notices: string[]; shown: string }> {
     const ends = { none: "none_online", unavailable: "professional_unavailable" } as const;
     const s = await this.#bookingPage("proposal", (now) => now.kind !== null || ["error", ...Object.keys(ends)].some((m) => now.said.includes(m)), this.#options.settleMs);
     // LMS falls back to another reason when it loses the one chosen.
@@ -613,7 +617,7 @@ export class Lms {
     const modality = get("modality");
     // LMS shows a place only for a visit in person.
     const place = modality && !sameLabel(modality, LABELS.booking.visitKinds[0]!) ? (s.rows.place ?? null) : get("place");
-    return { proposal: { date, time, dateText, modality, professional: get("professional"), service: get("service"), centre: get("centre"), place, notFound }, notices: s.notices };
+    return { proposal: { date, time, dateText, modality, professional: get("professional"), service: get("service"), centre: get("centre"), place, notFound }, notices: s.notices, shown: JSON.stringify([s.title, s.rows]) };
   }
 
   /** The hours LMS shows for one day. "first" is the day it proposes: its calendar opens there and does not go back. */
@@ -645,13 +649,41 @@ export class Lms {
   }
 
   /** Takes one hour of the day chosen in the calendar back to the proposal. This sends nothing. Null if LMS then proposes another slot. */
-  async #choose(reason: Reason, day: string, time: string, choosing: () => void): Promise<{ proposal: Proposal; notices: string[] } | null> {
+  async #choose(reason: Reason, day: string, time: string, choosing: () => void): Promise<{ proposal: Proposal; notices: string[]; shown: string } | null> {
     await this.#press({ op: "hour", day, time }, "page_changed");
     await this.#bookingPage("calendar", (s) => s.days.some((d) => d.chosen && d.day === day) && s.hours.filter((h) => h.chosen).map((h) => h.time).join() === time);
     choosing();
     await this.#press({ op: "choose", day, time }, "page_changed");
     const chosen = await this.#proposal(reason);
     return chosen.proposal.date === day && chosen.proposal.time === time ? chosen : null;
+  }
+
+  /**
+   * Presses LMS's last button, once, under exactly the slot that "booking" left on screen, and waits until LMS has gone on.
+   * After an error too, the button may have been pressed. Only the agenda tells whether the visit is booked.
+   */
+  async send(expected: Person): Promise<"confirmed" | "refused" | null> {
+    const shown = this.#ready;
+    this.#ready = undefined;
+    let pressed: boolean | undefined = false;
+    try {
+      if (!shown) throw new SaludError("page_changed");
+      await this.#check(expected);
+      if (this.cancelled) throw new SaludError("cancelled");
+      // No answer is no "no": from here on the page must be left alone.
+      pressed = (await this.#once<{ pressed: boolean }>({ op: "send", shown }).catch(() => undefined))?.pressed;
+      if (pressed === false) throw new SaludError("page_changed");
+    } catch (error) {
+      if (codeOf(error) !== "blocked") await this.#away();
+      throw error;
+    }
+    const unchanged = steady();
+    const { where } = await this.#until<BookingState>({ op: "booking" }, (s) => {
+      const still = unchanged(s);
+      if (s.captcha || (s.dialog && still > 1_500)) throw new SaludError("blocked");
+      return !s.busy && !s.dialog && still >= this.#options.settleMs && (s.where !== "proposal" || s.said.includes("error"));
+    }, () => new SaludError("still_sending"), this.#options.agendaMs);
+    return where === "confirmed" || where === "refused" ? where : null;
   }
 
   /** What the agenda shows at that day and hour, after the person had the window. Null: nothing, which does not mean that nothing is booked. */
@@ -667,11 +699,11 @@ export class Lms {
     return { person: expected, visits: cards.map((c) => [c.name, ...[...c.before, ...c.after].filter(Boolean)]), whole: !pager };
   }
 
-  /** Whether a slot or a request is on screen that only the person may send or take away. While LMS may be sending one, this waits. */
+  /** Whether a slot or a request is on screen that is not sent. Only the person may take it away. While LMS may be sending one, this waits. */
   async unsent(): Promise<boolean> {
     const unchanged = steady();
     const ended = (s: BookingState) => ["error", "none", "unavailable"].some((m) => s.said.includes(m));
-    const { where, kind } = await this.#until<BookingState>({ op: "booking" }, (s) => !["proposal", "calendar", "unknown"].includes(s.where)
+    const { where, kind } = await this.#until<BookingState>({ op: "booking" }, (s) => !["proposal", "calendar", "confirmed", "unknown"].includes(s.where)
       || (!s.busy && (s.where !== "proposal" || s.kind !== null || ended(s)) && unchanged(s) >= this.#options.settleMs), () => new SaludError("temporary"), this.#options.agendaMs);
     return where === "calendar" || kind !== null;
   }

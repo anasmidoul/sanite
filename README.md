@@ -6,8 +6,8 @@ A command-line tool for macOS that shows you **your own** prescriptions, appoint
 reports, notifications and free appointment slots from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
 
 You log in yourself, in a normal Chrome window. The tool then reads what the site shows on screen and prints it
-in your terminal. It never asks for your password, and it cannot change or cancel anything. It can put a free slot on screen for you to book,
-but **only you can press the last button**.
+in your terminal. It never asks for your password, and it cannot change or cancel a visit. It can **book a primary care visit**,
+but only one you ask for, and in the terminal only after you type yes.
 
 > **Unofficial.** This project is not made, approved or supported by the Generalitat de Catalunya, the
 > Departament de Salut or CatSalut. It gives no medical advice. If something here and La Meva Salut disagree,
@@ -89,7 +89,7 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud notifications [--json]` | Date, title and text of every notification, whether La Meva Salut shows it as unread, and the text of its link if it shows one. It opens none of them |
 | `salud slots [--json]` | The reasons for a primary care visit that La Meva Salut lists, numbered and in sections, and whether each one leads to slots. It opens none of them |
 | `salud slots 4 [YYYY-MM-DD] [--json]` | The first free slot La Meva Salut proposes for reason number 4, and the hours it shows for that day or for the day you give, from Monday to Friday. It reserves nothing. See [below](#free-slots) |
-| `salud book 4 YYYY-MM-DD 09:30` | Puts exactly that slot on screen in the Chrome window and waits. You send it or not. Then it looks at your agenda. See [below](#booking) |
+| `salud book 4 YYYY-MM-DD 09:30` | Shows you exactly that slot and waits. If you type yes, it books it. Then it looks at your agenda. See [below](#booking) |
 | `salud book` | If it is still open what became of an earlier booking: shows your upcoming appointments and lets you settle it |
 | `salud login --ai` | The same as `login`, and for this session an AI program may read your record. See [below](#use-with-an-ai-assistant) |
 | `salud status` | Whether a session is open. Shows no health data |
@@ -157,18 +157,19 @@ This is not for emergencies. Call 112, or 061 Salut Respon.
 ### Booking
 
 `salud book 4 YYYY-MM-DD 09:30` uses the numbers of the last `salud slots`. It looks for that slot again, chooses exactly that day and hour, checks that La Meva Salut
-now proposes the same, and prints the person, professional, service, centre, place and kind of visit. **Nothing is booked at that moment.** Check it in the Chrome
-window and press "Enviar sol·licitud" ("Enviar solicitud") yourself, then press Enter in the terminal.
+now proposes the same, and prints the person, professional, service, centre, place and kind of visit. **Nothing is booked at that moment.** Check it, and type `yes` to book it.
+The tool then presses La Meva Salut's last button, "Enviar sol·licitud" ("Enviar solicitud"). You can also press it yourself in the Chrome window, for example to add a comment first, and then press Enter in the terminal.
 
-- **The tool never presses that button.** The code that presses things refuses every control that could send, book, cancel, mark as read or upload, and a
-  test asks it to in every way it can. It writes no comment and answers no question. If La Meva Salut asks one, the tool stops.
+- **This really books the visit, and the tool cannot cancel it.** It presses that button once at most, and never again by itself. Right before, it checks that the same person's record
+  is open and that the page still shows exactly what it printed. If not, it does not press.
+- The code that presses things refuses every other control that could send, book, cancel, mark as read or upload. A test asks it to in every way it can. It writes no comment and answers no question. If La Meva Salut asks one, the tool stops.
 - Then it reads your agenda again. It says **BOOKED** only if a visit with that day and hour is there now and was not there before.
 - Otherwise it says **UNKNOWN** (exit code 34), never "not booked". La Meva Salut can keep an older copy of the agenda for about five minutes, so a new booking may
   not show at once. Look again later, or call your centre. The tool never tries again by itself. You also get UNKNOWN if you decided not to send it.
 - After UNKNOWN, or if you leave before the answer, the next `salud book`, also without a slot, first shows your upcoming appointments and when the earlier booking was prepared.
   You must type that it is settled. If it was for another person, open that person's record first. To remember this, the tool
   keeps one small file with only a date and a time in it, `~/Library/Caches/salud-cli/booking`. It stays after logout, until the question is settled.
-- Press the button only after the tool has said that the slot is ready. If the command stops before that, the tool opens your agenda at once, even if you have already pressed. After exit code 7 the page stays instead.
+- If you press the button yourself, do it only after the tool has said that the slot is ready. If the command stops before that, the tool opens your agenda at once, even if you have already pressed. After exit code 7 the page stays instead.
 - After you press the button, leave the page open until La Meva Salut has answered. The tool waits for that too before it goes to another page. How the real page looks while it
   sends is not known: if it showed no change for more than six seconds, the tool could leave too early.
 - A later `salud` command that opens a page takes away a slot that you have not sent, or a request that you are writing in that window.
@@ -244,23 +245,24 @@ At `salud login --ai`, confirm the person, read the notice and type yes. `salud 
 - **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms. The AI program
   may also keep the conversation on your disk. `salud` cannot take anything back.
 - The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots.
-- It can put a booking on screen, like `salud book`. **It cannot send it: only you can**, in the Chrome window. While a booking or a
-  request that you write is on screen, the tool refuses the AI everything else, until you have sent it or left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. The 15-minute limit still counts then, except while `salud book` waits in the terminal. It does not notice other
+- **It can really book a primary care visit for you**, in two steps: it puts the slot on screen, and then it presses the last button. It is told to do that only if you ask for that visit, but the tool cannot check it.
+  AI programs normally ask you before such a step: read that question. The AI can only send what it prepared itself, once, and never a booking that you prepared. While a booking or a
+  request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. The 15-minute limit still counts then, except while `salud book` waits in the terminal. It does not notice other
   pages on which you go on by hand, such as La Meva Salut's questions about a reason: ask the AI nothing until you are done there. After UNKNOWN, only you can allow a new booking, in the terminal: `salud book`.
 - An AI program gets at most about three minutes for one answer. With about 20 or more upcoming visits, fewer if La Meva Salut is slow, the list does not finish and
   the AI gets an error. `salud appointments` in the terminal has no such limit.
 - Looking for a free slot sends La Meva Salut the reason for the visit. The AI is told to do that only for a reason you chose, but the tool cannot check it.
-- It cannot log in, choose the person, turn its access on, show a report in the window, log out, or send, change or cancel anything. If La Meva
+- It cannot log in, choose the person, turn its access on, show a report in the window, log out, write a message, or change or cancel a visit. If La Meva
   Salut asks for you while the AI reads, the Chrome window comes to the front.
 - The session process checks this, not the AI program: without your yes it tells an AI only whether a session is open, since when, and how many minutes are left.
 - The lists leave out your name and the name of the person you represent. **The text of a report can hold your name and
   identity numbers**, and notes, comments and notifications can too.
 - Every answer carries today's date, the warnings, the period and whether anything is missing. An AI can still leave them
   out or get a value wrong. Compare anything important with La Meva Salut.
-- Text on the site could try to give the AI orders. The tool marks it as data and offers nothing that changes your record, but it
-  cannot control what the AI does with its other tools. An AI that can use your mouse could press the last button of a booking on screen.
+- Text on the site could try to give the AI orders. The tool marks it as data, and booking a visit is the only thing it offers that changes your record. It
+  cannot control what the AI does with its other tools. An AI that can use your mouse could press anything in that window.
 - **An AI that can use your terminal does not need this switch.** Claude Code or Codex, for example, could run `salud meds` in any
-  open session, just like you. Their own permission question is what stops them, so read it before you accept. It could also type for you that an earlier booking is settled.
+  open session, just like you. Their own permission question is what stops them, so read it before you accept. It could also type yes to a booking for you, or that an earlier one is settled.
 
 Add it once to your AI program. If `which salud` prints nothing, run `npm link`, or write `node /full/path/to/salud-cli/dist/main.js mcp` in place of `salud mcp`.
 
@@ -404,7 +406,7 @@ for `salud inspect` alone; the commands that read your record refuse to work.
 | Reports from an earlier day (`--from`) | yes | **not yet** |
 | The list of notifications | yes | **not yet** |
 | Free slots | yes | **not yet** |
-| Preparing a booking, and finding it in the agenda | yes, with an invented person who presses the last button | **not yet**. Never make a booking just to test it |
+| Booking a visit, and finding it in the agenda | yes, sent by the tool, by an AI program and by an invented person | **not yet**. Never make a booking just to test it |
 | `salud mcp`, with a real MCP client | yes | **not yet**, and not tried inside Claude Code, Claude Desktop or Codex |
 | Logout, including the site's own question | yes | yes, same day |
 | Session expiry, waiting room, old screens, Spanish | yes | **not yet** |
@@ -426,7 +428,7 @@ The tests run the real commands and real Chrome against an invented portal with 
 - [src/cli.ts](src/cli.ts): commands and messages
 - [src/daemon.ts](src/daemon.ts): the background process that owns Chrome and the private socket
 - [src/lms.ts](src/lms.ts): steps through the site; [src/agent.ts](src/agent.ts): the only code that runs inside the page. Its `press` is the one place
-  where something is pressed. It refuses every control that could send, book, cancel, mark as read or upload ([test/guard.test.ts](test/guard.test.ts))
+  where something is pressed. It refuses every control that could send, book, cancel, mark as read or upload, but for the last button of a booking you said yes to ([test/guard.test.ts](test/guard.test.ts))
 - [src/pdf.ts](src/pdf.ts): turns a PDF into lines of text, or refuses. It uses [pdf.js](https://github.com/mozilla/pdf.js) by
   Mozilla, at one exact version. The tool changes it in memory while loading it, so that it stops where it would guess or skip
   something (`PATCHES`)

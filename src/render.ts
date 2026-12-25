@@ -149,6 +149,12 @@ const bookingLimits = ({ outcome, left }: Pick<Booking, "outcome" | "left">) => 
   return [EMERGENCY, ...(outcome === "reasons" ? REASON_NOTES : []), ...(outcome === "slots" ? SLOT_NOTES : []), ...(left || goesOn || outcome === "ready" ? [] : ["The tool could not leave the booking page by itself. Nothing was sent. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
 };
 
+/** What LMS showed after the tool sent a booking that the agenda does not hold yet. */
+export const PAGES = {
+  confirmed: "La Meva Salut opened its page for a confirmed visit, so do not send it again. Only the agenda is still missing it.",
+  refused: "La Meva Salut opened its error page after the booking was sent.",
+};
+
 /** Everything about free slots but the person. */
 export const bookingData = ({ readAt, outcome, reasons, reason, proposal, day, lmsNotices, left }: Omit<Booking, "person">) =>
   deepClean({

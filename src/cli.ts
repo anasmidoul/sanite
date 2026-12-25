@@ -3,12 +3,12 @@ import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { ask } from "./ask.ts";
 import type { Options } from "./config.ts";
-import { type Command, isBook, isCommand, isList, isSlots, type LoginMessage, type Reply, type Status } from "./daemon.ts";
+import { type Command, isBook, isCommand, isList, isSlots, type LoginMessage, type Reply, type Sent, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion, questionTime } from "./files.ts";
 import type { Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
-import { booking, EMERGENCY, human, inWindow, json, line, opened, outline } from "./render.ts";
+import { booking, EMERGENCY, human, inWindow, json, line, opened, outline, PAGES } from "./render.ts";
 
 const HELP = `salud - see your own prescriptions, appointments, reports, notifications and free slots from La Meva Salut
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
@@ -30,8 +30,7 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
                                today on. Reserves nothing. La Meva Salut receives the reason, and
                                may record that you looked
   salud book 4 YYYY-MM-DD 09:30
-                               puts exactly that slot on screen in the Chrome window. Only you can
-                               send it: the tool never presses the last button
+                               shows you exactly that slot and books it if you type yes
   salud book                   says what became of an earlier booking, if that is still open
   salud login --ai             as login, and an AI program may read this session through salud mcp
   salud mcp                    for AI programs: they start it themselves
@@ -129,10 +128,10 @@ If you are not sure, call your centre first. Type settled to go on, or press Ent
 
 const SENDS = "La Meva Salut will receive the reason you chose. It may record that you looked at it.";
 
-/** Prepares one booking, hands the window to the person, and then looks at the agenda. Only the person can send it. */
+/** Prepares one booking, sends it once the person says yes, and then looks at the agenda. */
 async function book(name: Command, options: Options): Promise<number> {
   const prepare = async () => {
-    tell(`${EMERGENCY}\n${SENDS}\nPreparing the booking. This can take three minutes or more. Nothing is sent. Please leave the Chrome window alone.`);
+    tell(`${EMERGENCY}\n${SENDS}\nPreparing the booking. This can take three minutes or more. Nothing is booked before you say yes. Please leave the Chrome window alone.`);
     const before = hasQuestion(options.base);
     return (await ask(name, options).catch((error: unknown) => {
       if (before || !hasQuestion(options.base)) throw error;
@@ -153,8 +152,8 @@ async function book(name: Command, options: Options): Promise<number> {
   say(booking(result, false));
   if (result.outcome !== "ready") return ERRORS.slot_gone[0];
   say(`
-NOTHING IS BOOKED YET. Check it in the Chrome window and press «Enviar sol·licitud» («Enviar solicitud» in Spanish) yourself.
-The session stays open while you read, but not longer than 60 minutes after login.
+NOTHING IS BOOKED YET. If you type yes, the tool presses «Enviar sol·licitud» («Enviar solicitud» in Spanish) and books exactly this visit. It cannot cancel it afterwards.
+You can also press that button yourself in the Chrome window. The session stays open while you read, but not longer than 60 minutes after login.
 `);
   const { date, time } = result.proposal!;
   const left = new AbortController();
@@ -164,9 +163,11 @@ The session stays open while you read, but not longer than 60 minutes after logi
   try {
     const lost = ask("book hold", options, left.signal).then(() => { throw new SaludError("session_closed"); });
     lost.catch(() => {});
-    await prompt("Press Enter here after you pressed it, or if you decided not to: ", lost);
-    tell("Reading your agenda. This can take a minute or more. Please leave the Chrome window alone.");
-    const visit = (await ask("book check", options)) as string[] | null;
+    let answer: string;
+    do answer = (await prompt("Type yes to book it. Press Enter if you decided not to, or if you pressed the button yourself: ", lost)).trim().toLowerCase(); while (answer && answer !== "yes");
+    tell(`${answer ? "Booking it, and then reading" : "Reading"} your agenda. This can take a minute or more. Please leave the Chrome window alone.`);
+    const { visit, page } = (await ask(answer ? "book send" : "book check", options)) as Sent;
+    if (!visit && page) tell(`\n${PAGES[page]}`);
     if (!visit) throw new SaludError("booking_unknown");
     say(`\nBOOKED: your agenda in La Meva Salut now shows a visit on ${date} at ${time} that was not there before.\n   ${visit.map(line).join("\n   ")}`);
     return 0;
@@ -198,11 +199,12 @@ const AI_NOTICE = `
 AI ACCESS, FOR THIS SESSION ONLY
 Any AI program on this Mac that you have connected to "salud mcp" can then read what you can read here:
 prescriptions, appointments, the list of reports, the text of a report and notifications.
-It can also look for free slots, which sends La Meva Salut the reason for the visit, and put a booking on screen.
+It can also look for free slots, which sends La Meva Salut the reason for the visit, and book a visit.
 - Everything it reads goes to the company that runs that AI, under that company's terms. This tool cannot take it back.
 - The tool leaves out your name, but the texts themselves can hold it: a report can show your name and
   identity numbers, and a notification or a comment can name you too.
-- The AI cannot send a booking. Only you can, in the Chrome window.
+- THE AI CAN REALLY BOOK A VISIT FOR YOU. It is told to do that only if you ask for that visit, but this tool cannot check it.
+  It cannot cancel or change one.
 - The AI cannot log in, choose the person, or turn this access on. salud logout ends it.
 `;
 

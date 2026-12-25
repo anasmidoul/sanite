@@ -182,7 +182,7 @@ export const LABELS = {
 
   /**
    * Controls that send, book, cancel, mark as read or upload, and the assistant, which can book by itself. The tool never presses them,
-   * nor anything around or inside them. Only letters are compared, without "Botó, " in front or "(2 pendents)" behind.
+   * nor anything around or inside them. The one exception is the last button of a booking, in "send" of agent.ts. Only letters are compared, without "Botó, " in front or "(2 pendents)" behind.
    */
   never: {
     names: [
@@ -197,7 +197,7 @@ export const LABELS = {
 
   booking: {
     paths: {
-      list: "/cites-agenda/solicitud", proposal: "/cites-agenda/solicitud/proposta", calendar: "/cites-agenda/solicitud/proposta/modificar-data", refused: "/cites-agenda/solicitud/error-solicitud",
+      list: "/cites-agenda/solicitud", proposal: "/cites-agenda/solicitud/proposta", calendar: "/cites-agenda/solicitud/proposta/modificar-data", refused: "/cites-agenda/solicitud/error-solicitud", confirmed: "/cites-agenda/solicitud/confirmada",
     },
     title: ["Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria"],
     oldTitle: ["Sol·licitud de cites i consultes", "Solicitud de citas y consultas"],
@@ -255,6 +255,8 @@ export const LABELS = {
     hoursLoading: ["Carregant franjas horàries"],
     /** Goes back to the proposal with the day and hour chosen. It sends nothing. */
     choose: ["Seleccionar"],
+    /** Books at once. LMS asks nothing after it. */
+    send: ["Enviar sol·licitud", "Enviar solicitud"],
     back: ["Tornar", "Volver"],
     leave: ["Sortir", "Salir", "Botó, Sortir", "Botón, Salir"],
     /** The only questions of LMS the tool answers. All of them only leave, or go on waiting. */

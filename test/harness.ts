@@ -73,7 +73,7 @@ export class World {
     await login.type("");
     await login.sees("right person?");
     await login.type("y");
-    if (ai !== undefined) { await login.sees("Type yes to allow it"); if (!/a report and notifications\.\nIt can also look for free slots, [^]*- Everything it reads goes to the company that runs that AI[^]*- The AI cannot send a booking/.test(login.text)) throw new Error("no notice"); await login.type(ai); }
+    if (ai !== undefined) { await login.sees("Type yes to allow it"); if (!/a report and notifications\.\nIt can also look for free slots, [^]*- Everything it reads goes to the company that runs that AI[^]*- THE AI CAN REALLY BOOK A VISIT FOR YOU/.test(login.text)) throw new Error("no notice"); await login.type(ai); }
     const { code } = await login.done;
     if (code !== 0) throw new Error(`login failed: ${login.text}`);
   }
