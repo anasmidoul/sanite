@@ -395,19 +395,20 @@ describe("booking", { concurrency: 3 }, () => {
   }, { watchMenu: true }));
 
   test("the person's own press is the one press, also when LMS shows nothing or the tool is about to press", () => sending(async (w) => {
-    for (const change of [{ userSends: true, bookingTrick: "slot stays" }, { userSends: "during the check", bookingTrick: "slot stays" }, { userSends: "during the check" }, { userSends: "during the check", sendDelay: 0 }] as const) {
-      Object.assign(w.portal.scenario, { userSends: false, bookingTrick: "", booked: [], sendDelay: 3_000 });
+    for (const [userSends, bookingTrick, answer] of [[true, "slot stays", ""], [true, "slot stays", "yes"], ["during the check", "slot stays", "yes"], ["during the check", "", "yes"]] as const) {
+      const which = JSON.stringify([userSends, bookingTrick, answer]);
+      Object.assign(w.portal.scenario, { userSends: false, bookingTrick, booked: [] });
       w.portal.clicks.length = 0;
       const b = await handedOver(w);
-      Object.assign(w.portal.scenario, change);
+      w.portal.scenario.userSends = userSends;
       await sleep(400);
-      await b.type("yes");
+      await b.type(answer);
       const r = await b.done;
-      assert.equal(r.code, 0, JSON.stringify(change) + r.err);
-      assert.deepEqual([pressed(w), w.portal.clicks.filter((c) => c === "sent by the user").length, w.portal.scenario.booked], [0, 1, [["2033-01-05", "11:10"]]], JSON.stringify(change));
+      assert.equal(r.code, 0, which + r.err);
+      assert.deepEqual([pressed(w), w.portal.clicks.filter((c) => c === "sent by the user").length, w.portal.scenario.booked], [0, 1, [["2033-01-05", "11:10"]]], which);
     }
     // Ctrl-C before the tool's own press takes the slot off the screen. Not this one: LMS is sending it, and the tool still knows which one it is.
-    Object.assign(w.portal.scenario, { userSends: false, booked: [], sendDelay: 3_000 });
+    Object.assign(w.portal.scenario, { userSends: false, booked: [] });
     w.portal.clicks.length = 0;
     const b = await handedOver(w);
     w.portal.scenario.userSends = "during a slow check";
