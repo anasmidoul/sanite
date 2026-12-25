@@ -6,7 +6,7 @@ and nobody but you can send us any. Please keep it that way when you report a pr
 ## Report a weakness
 
 Use **[Report a vulnerability](https://github.com/anasmidoul/salud-cli/security/advisories/new)** on GitHub. It is private. If that
-button is missing, open an issue that says only that you found a weakness, without details, and wait for an answer.
+button is missing, open an issue with the form "An idea" that says only that you found a weakness, without details, and wait for an answer.
 
 Describe the steps with invented data. **Never send your own health data**: no output of `salud`, no screenshot, no report, no
 name, no address of a La Meva Salut page and no file from the temporary profile.
