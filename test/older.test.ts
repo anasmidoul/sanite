@@ -525,7 +525,7 @@ describe("the older booking site", { concurrency: 3 }, () => {
     }, { siteTrick: "confirm" });
   });
 
-  test("after an unknown booking a new session still looks at that site, and an AI cannot settle it", async () => {
+  test("after an unknown booking a new session still looks at that site, and an AI cannot settle what the person prepared", async () => {
     const w = await World.create({ ...older, lost: true });
     const settling = async (words: RegExp, answer: string, code: number) => {
       const b = new Login(w, w.spawn("book"));
@@ -542,7 +542,7 @@ describe("the older booking site", { concurrency: 3 }, () => {
       unknown(await b.done);
       w.portal.scenario.siteVisits = [["2033-01-07", "12:00", SOCIAL]];
       w.portal.clicks.length = 0;
-      assert.equal(await raw(w, "ai book settled"), "");
+      assert.equal(await raw(w, "ai book drop"), '{"ok":false,"error":"booking_waiting"}');
 
       await w.run("logout");
       w.portal.scenario.loggedIn = false;
@@ -704,4 +704,118 @@ describe("the older booking site", { concurrency: 3 }, () => {
     failed(await w.run("inspect", "page"), 29);
     for (const secret of Object.values(SECRET)) assert.ok(!w.printed.includes(secret) || [SECRET.person].includes(secret), secret);
   }));
+
+  const VISITS: Scenario["siteVisits"] = [["2033-01-04", "10:10", DOCTOR], ["2033-01-07", "12:00", SOCIAL]];
+  const HOURS = (w: World) => w.portal.scenario.siteVisits.map((v) => v[1]);
+  const CANCEL = "yes to cancel it, or no to keep it:";
+  for (const [siteLook, lang] of [[1, "ca"], [2, "es"], [3, "ca"]] as const) test(`cancels exactly the visit that the person chose, after a yes, in look ${siteLook}`, () => world(async (w) => {
+    const chosen = async (number: string, answer: string) => {
+      const c = new Login(w, w.spawn("cancel"));
+      await c.sees("number of the visit to cancel");
+      await c.type(number);
+      await c.sees(CANCEL);
+      assert.match(c.text, /THIS VISIT WILL BE CANCELLED[^]*(12:00|10:10|2033)/);
+      await c.type(answer);
+      return c.done;
+    };
+    const no = await chosen("2", "si");
+    assert.match(no.out, /Nothing was cancelled\./);
+    assert.deepEqual(HOURS(w), ["10:10", "12:00"]);
+    const yes = await chosen("2", "yes");
+    assert.equal(yes.code, 0, yes.err);
+    assert.match(yes.out, /\nCANCELLED\. The booking site no longer lists that visit\./);
+    assert.deepEqual(HOURS(w), ["10:10"]);
+    // The one by phone has no hour.
+    const phone = await chosen("2", "yes");
+    assert.equal(phone.code, 0, phone.err);
+    assert.deepEqual([HOURS(w), w.portal.scenario.sitePhone], [["10:10"], false]);
+    assert.deepEqual(w.portal.clicks.filter((c) => /^(SITE|cancel)/.test(c)), ["SITE CANCEL", "cancel 2033-01-07 12:00", "SITE CANCEL", "cancel 2033-01-03"]);
+    assert.ok(!(await siteOpen(w)));
+  }, { siteVisits: VISITS, siteLook, lang }));
+
+  // What the tool answers, whether that visit is still there, and whether the window is the person's now.
+  const troubles: [Scenario["siteTrick"], RegExp, boolean, boolean][] = [
+    ["cancel dead", /still lists that visit/, true, false], ["cancel refused", /still lists that visit/, true, false], ["cancel asks why", /NOT CANCELLED YET/, true, true], ["cancel other hour", /NOT CANCELLED YET/, true, true],
+    ["cancel all", /NOT CANCELLED YET/, true, true], ["cancel line", /still lists that visit/, true, false],
+    ["cancel says not", /still lists that visit/, true, false], ["cancel link", /NOT CANCELLED YET/, true, true],
+    ["cancel confirm", /UNKNOWN: the tool pressed/, true, true], ["cancel error", /UNKNOWN: the tool pressed/, true, true], ["cancel hangs", /UNKNOWN: the tool pressed/, true, true], ["cancel loses", /UNKNOWN: the tool pressed/, false, true],
+  ];
+  for (const [siteTrick, says, there] of troubles) test(`never says that a visit is cancelled if it cannot tell: ${siteTrick}`, () => world(async (w) => {
+    const c = new Login(w, w.spawn("cancel"));
+    await c.sees("number of the visit to cancel");
+    await c.type("1");
+    await c.sees(CANCEL);
+    await c.type("yes");
+    const { code, out, err } = await c.done;
+    assert.equal(code, 41);
+    assert.match(out + err, says);
+    assert.doesNotMatch(out + err, /\nCANCELLED\./);
+    assert.equal(HOURS(w).includes("10:10"), there);
+    assert.ok(w.portal.clicks.filter((x) => x === "SITE CANCEL").length === 1 && w.portal.clicks.filter((x) => x.startsWith("cancel ")).length <= 1, "pressed twice");
+  }, { siteVisits: VISITS, siteTrick, siteLook: 1 }));
+
+  // The only visit there is: a list without it can also be one that failed. With "notice" two visits are in one block, and with the last one the patient's own name is.
+  const SOLE = VISITS.slice(0, 1);
+  for (const [siteTrick, siteVisits, says, exit] of [["cancel empty", SOLE, /UNKNOWN: the tool pressed/, 41], ["", SOLE, /\nCANCELLED\./, 0], ["cancel done", SOLE, /\nCANCELLED\./, 0], ["cancel done", VISITS, /\nCANCELLED\./, 0], ["notice", VISITS, /\nCANCELLED\./, 0], ["list with name", SOLE, /\nCANCELLED\./, 0]] as [Scenario["siteTrick"], typeof VISITS, RegExp, number][])
+    test(`tells a cancelled visit from a list that failed: "${siteTrick}", ${siteVisits.length}`, () => world(async (w) => {
+      const c = new Login(w, w.spawn("cancel"));
+      await c.sees("number of the visit to cancel");
+      const list = c.text.slice(c.text.indexOf("Visits of other centres"));
+      assert.ok(![SECRET.person, SECRET.cip].some((s) => list.includes(s)), list);
+      await c.type("1");
+      await c.sees(CANCEL);
+      await c.type("yes");
+      const { code, out, err } = await c.done;
+      assert.equal(code, exit, err);
+      assert.match(out + err, says);
+      assert.equal(HOURS(w).includes("10:10"), exit !== 0);
+    }, { siteVisits, siteTrick, sitePhone: false, siteLook: 1 }));
+
+  for (const siteTrick of ["cancel undated", "cancel too late"] as const) test(`offers to cancel only a visit in the form that the tool knows: ${siteTrick}`, () => world(async (w) => {
+    const { code, out } = await w.run("cancel");
+    assert.equal(code, 0);
+    assert.match(out, /10:10[^]*no button that certainly cancels this one/);
+    assert.doesNotMatch(out, /number of the visit/);
+    assert.deepEqual(w.portal.clicks.filter((c) => /^(SITE|cancel)/.test(c)), []);
+  }, { siteVisits: SOLE, siteTrick, sitePhone: siteTrick === "cancel undated", siteLook: 1 }));
+
+  test("the list of the visits has nothing of the patient's name, also not one word", () => world(async (w) => {
+    const { code, out } = await w.run("cancel");
+    assert.equal(code, 0); // No button there.
+    const list = out.slice(out.indexOf("Visits of other centres"));
+    assert.match(list, /10:10/);
+    for (const word of SECRET.person.split(" ")) assert.ok(!list.includes(word), list);
+  }, { siteVisits: SOLE, siteTrick: "list with hello", sitePhone: false, siteLook: 1 }));
+
+  test("cancels the visit that this terminal showed, also after another one read a newer list", () => world(async (w) => {
+    const open = async () => { const c = new Login(w, w.spawn("cancel")); await c.sees("number of the visit to cancel"); return c; };
+    const yes = async (c: Login) => { await c.sees(CANCEL); await c.type("yes"); return c.done; };
+    const old = await open();
+    const first = await open();
+    await first.type("1");
+    assert.equal((await yes(first)).code, 0);
+    const newer = await open();
+    await newer.type("");
+    await newer.done;
+    await old.type("1"); // In the newer list this number is the other visit.
+    const { code, err } = await yes(old);
+    assert.equal(code, 22, err);
+    assert.deepEqual(HOURS(w), ["12:00"]);
+  }, { siteVisits: VISITS, sitePhone: false }));
+
+  test("cancels nothing that changed since the person saw it, and nothing without a list", () => world(async (w) => {
+    assert.equal(await raw(w, "cancel 1"), '{"ok":false,"error":"list_changed"}');
+    const c = new Login(w, w.spawn("cancel"));
+    await c.sees("number of the visit to cancel");
+    w.portal.scenario.siteVisits = [["2033-01-04", "10:20", DOCTOR]];
+    await c.type("1");
+    await c.sees(CANCEL);
+    await c.type("yes");
+    const { code, err } = await c.done;
+    assert.equal(code, 22);
+    assert.match(err, /\nNothing was cancelled\.\n/);
+    failed(await w.run("cancel", "1"), 2);
+    assert.equal(await raw(w, "ai cancel"), '{"ok":false,"error":"ai_off"}');
+    clean(w);
+  }, { siteVisits: VISITS }));
 });

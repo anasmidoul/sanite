@@ -130,6 +130,12 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
       if (!portal.scenario.lost) portal.scenario.siteVisits = [...portal.scenario.siteVisits, [day!, time!, title!]];
       return send("text/plain", "");
     }
+    if (url.pathname === "/site-cancel") {
+      const [day, time] = ["day", "time"].map((name) => url.searchParams.get(name)!);
+      if (!time) portal.scenario.sitePhone = false;
+      portal.scenario.siteVisits = portal.scenario.siteTrick === "cancel loses" ? [] : portal.scenario.siteVisits.filter((v) => v[0] !== day || v[1] !== time);
+      return send("text/plain", "");
+    }
     if (url.pathname === "/document") {
       const { file } = portal.scenario;
       return void setTimeout(() => (file === "none" ? send("text/plain", "", 500) : send("text/plain", FILES[file].toString("base64"))), portal.scenario.fileDelay);

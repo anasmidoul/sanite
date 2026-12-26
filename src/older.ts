@@ -2,8 +2,8 @@
 // Written from its public manual (March 2022) and its public styles and scripts (December 2026), without having seen a page behind its login.
 // So it goes by the words on the page and by jQuery UI's calendar, which looks the same everywhere, and it stops where something else is on screen.
 
-/** "want": the title of a reason, the month on show, a day, "day hour", the patient's words, the whole slot that was prepared, or the words that may be told. "words": what the box must hold when it is sent, if the tool wrote it. */
-export interface OlderQuery { op: "older" | "older.words" | "older.visits" | "older.reason" | "older.month" | "older.day" | "older.hour" | "older.write" | "older.send" | "older.drop"; person: string; want?: string; words?: string }
+/** "want": the title of a reason, the month on show, a day, "day hour", the patient's words, the whole slot that was prepared, the lines of the visit to cancel, or the words that may be told. "words": what the box must hold when it is sent, if the tool wrote it. */
+export interface OlderQuery { op: "older" | "older.words" | "older.visits" | "older.reason" | "older.month" | "older.day" | "older.hour" | "older.write" | "older.send" | "older.drop" | "older.cancel" | "older.cancel.yes"; person: string; want?: string; words?: string }
 
 /** "held": the page shows a day or an hour, so its words stay there. "words": rows of positions in the list given. "more": how many rows have other words. */
 export interface OlderWords { held: boolean; words: number[][]; more: number; hidden: boolean }
@@ -28,6 +28,9 @@ export interface OlderState {
   /** A field that the tool does not know. */ odd: boolean;
   /** Whether the last button was pressed since the tool went for an hour, by the person or by the tool. Null: on this page the tool did not. */ pressed: boolean | null;
   /** Whether the page speaks of visits, with nothing on it that can be one in a form that the tool cannot read, and those it lists with a day and an hour. */ onVisits: boolean; visits: { when: string; lines: string[] }[];
+  /** All of them, also those by phone, which have no hour. "cancel": it has one button of its own for that. */ cards: { when: string; lines: string[]; cancel: boolean }[];
+  /** How many buttons to cancel there are, of any visit. */ offers: number;
+  /** How many lines anywhere on the page say that a visit was cancelled. One more after the press is the site's own word for it. */ done: number;
 }
 
 /** Runs inside a page of that site, in an isolated world, as one self-contained function. It reads only what is displayed, and presses only what "press" is given below. */
@@ -119,16 +122,48 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
   // The day and the hour can each be in a part of its own.
   const timed = saying((words) => DATE.test(words) && words.includes(":"));
   const dates = [...timed, ...saying((words) => DATE.test(words)).filter((el) => !timed.some((t) => t.contains(el)))];
-  const visits = timed.flatMap((el) => {
+  const cancels = (el: Element) => /^(an[ul]+.?l?|cancel.?l?)ar( (la|aquesta|esta))?( (cita|visita|consulta|sol.?licitud|solicitud))?$/.test(fold(said(el)));
+  const PRESSED = 'a,button,input[type="submit"],input[type="button"],[role="button"]';
+  const linesOf = (el: HTMLElement) => el.innerText.split(/[\n\t]/).map((l) => l.trim()).filter(Boolean);
+  /** What it offers to press, such as "Anul·lar cita", says nothing about the visit. */
+  const buttonsOf = (el: Element) => all(el, 'a,button,input,[role="button"]').map(said).filter(Boolean);
+  const wordsOf = (el: HTMLElement) => { const buttons = buttonsOf(el); return linesOf(el).filter((l) => buttons.reduce((rest, b) => rest.replace(b, ""), l).trim()); };
+  /** Says that this visit was cancelled, as the manual shows it: "Cita anul·lada", "La teva cita programada per al ... s'ha anul·lat". Any other sentence with such a word can be a general one, and then the visit counts as still there. */
+  const over = (el: HTMLElement) => linesOf(el).map((l) => fold(l).replace(/[.!]$/, "")).some((l) => /^((cita|visita|consulta) )?(anul|cancel).?l?ad[ao]( pel centre| por el centro)?$/.test(l)
+    || (/^(la teva|la seva|tu|su|la|aquesta|esta) (cita|visita)\b.* (s'ha|se ha|ha estat|ha sido) (anul|cancel).?l?(at|ad[ao])\b/.test(l) && !/\b(no|si|quan|cuando)\b.*\b(anul|cancel)/.test(l) && !buttonsOf(el).some((b) => /^(anul|cancel)/.test(fold(b)))));
+  /** Who the patient is, which the list of the visits never tells. */
+  const ofPerson = (words: string, enough: number) => /\bCIP\b|\b[a-z]{4} ?\d ?\d{6} ?\d{2} ?\d\b/i.test(words) || (asked.length > 1 && new Set(nameOf(words).filter((w) => asked.includes(w))).size >= enough);
+  const isTitle = (line: string) => kindOf(fold(line)) !== -1 || /^(visita|cita|consulta)\b.* (amb|con) /.test(fold(line));
+  const isKind = (line: string) => /^(cita|visita|consulta) (presencial|no presencial|telef\w+|virtual|en linia|en linea)$/.test(fold(line));
+  const isCentre = (line: string) => /^centr[eo]\b/.test(fold(line));
+  const cancelling = (el: Element) => all(el, PRESSED).filter(cancels).length;
+  const complete = (el: HTMLElement) => cancelling(el) > 0 && linesOf(el).some(isCentre);
+  /**
+   * Whether this is one visit as the manual shows it, whole and with nothing else: what it is for, how, the day, who, "Centre: ...", its phone, and then its own button.
+   * Only then may the button be pressed. In any other form it could be that of another visit, one whose day the tool does not find.
+   */
+  const whole = (el: HTMLElement, day: HTMLElement) => {
+    const lines = wordsOf(el);
+    const at = lines.findIndex((l) => said(day).startsWith(l) || l.startsWith(said(day)));
+    const centre = lines.findIndex(isCentre);
+    const own = lines.slice(at + 1, centre).filter((l) => !said(day).endsWith(l)); // The hour can be in a line of its own.
+    return at > 0 && at < 3 && !/[.!?]$/.test(lines[0]!) && centre > at && own.length < 3 && lines.filter(isCentre).length === 1 && lines.filter(isKind).length < 2 && lines.filter(isTitle).length < 2 && !own.some((l) => isKind(l) || isTitle(l))
+      && lines.slice(centre + 1).every((l) => /\d/.test(l)) && cancelling(el) === 1 && Boolean(day.compareDocumentPosition(all(el, PRESSED).find(cancels)!) & 4);
+  };
+  const listed = dates.flatMap((el) => {
     let card = el;
-    for (let up = card.parentElement; up && up !== main && main.contains(up) && dates.filter((d) => up!.contains(d)).length === 1; up = up.parentElement) card = up;
-    // What it offers to press, such as "Anul·lar cita", says nothing about the visit.
-    const buttons = all(card, 'a,button,input,[role="button"]').map(said).filter(Boolean);
-    const lines = card.innerText.split("\n").map((l) => l.trim());
-    // A long sentence that speaks of a cancelled visit can stand next to one that still has its own button for that. And "Si una cita ha estat anul·lada, ..." is about any visit.
-    const cancelled = lines.filter((l) => !/^si /i.test(l) && /\b(anul|cancel)(.?l)?(ad[ao]|at)\b/.test(fold(l)) && (l.split(" ").length < 6 || !buttons.some((b) => /^(anul|cancel)/.test(fold(b)))));
-    return cancelled.length ? [] : [{ when: said(el), lines: lines.filter((l) => buttons.reduce((rest, b) => rest.replace(b, ""), l).trim()) }];
+    for (let up = card.parentElement; up && up !== main && main.contains(up) && dates.filter((d) => up!.contains(d)).length === 1 && !ofPerson(up.innerText, new Set(asked).size) && linesOf(up).filter(isTitle).length < 2; up = up.parentElement) {
+      // With its button this is all of it, but for the title above. With one visit alone, everything around it would seem to belong to it too.
+      const first = linesOf(card)[0]!;
+      if (complete(card) && !((isKind(first) || said(el).startsWith(first)) && linesOf(up).length <= linesOf(card).length + 2)) break;
+      card = up;
+    }
+    const when = said(el);
+    // A professional can share a word with the patient's name, and is then left out too. Never the day: "abril" can be a name.
+    const lines = wordsOf(card).filter((l) => l.includes(when) || when.includes(l) || !(ofPerson(l, 1) || (nameOf(l).some((w) => asked.includes(w)) && !isTitle(l))));
+    return over(card) ? [] : [{ el, card, when, lines, ways: whole(card, el) ? all(card, PRESSED).filter((b) => cancels(b) && !off(b)) : [] }];
   });
+  const visits = listed.filter((v) => timed.includes(v.el));
   /** The words of a visit, which can be a link too: the smallest part around them with a day in it has no reason of another kind. */
   const ofVisit = (el: Element) => {
     let part = el;
@@ -179,10 +214,13 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
     strange: !hours.length && numbers,
     text: boxes[0] ? (boxes[0].value.trim() ? "written" : "empty") : null, send: last && !moreLast.length ? (off(last) || getComputedStyle(last).pointerEvents === "none" ? "off" : "on") : null,
     odd: fields.length > boxes.length || boxes.length > 1, pressed: mark.salud === "pressed" ? true : mark.salud === "not pressed" ? false : null,
-    onVisits: !blank && !sure && !onReason && /\bcit(a|es|as)\b/.test(fold(page)) && !unread, visits,
+    onVisits: !blank && !sure && !onReason && /\bcit(a|es|as)\b/.test(fold(page)) && !unread, visits: visits.map(({ when, lines }) => ({ when, lines })),
+    cards: listed.map(({ when, lines, ways }) => ({ when, lines, cancel: ways.length === 1 })),
+    offers: all(main, PRESSED).filter(cancels).length,
+    done: document.body.innerText.split("\n").map(fold).filter((l) => /\bcita\b.*\b(s'ha|se ha|ha estat|ha sido) (an[ul]+|cancel).?l?(at|ad[ao])\b/.test(l) && !/^\s*si |\bno\b/.test(l)).length,
   };
 
-  /** Whatever finds a control: only "older.send" may press what sends, and nothing here may press what cancels, saves or ends something. */
+  /** Whatever finds a control: only "older.send" may press what sends, only the two for that may press what cancels a visit, and nothing here may press what saves or ends something. */
   const FINAL = /submit|envia|confirm|accept|acept|an[ul]+.?l?a(r|\b)|cancel|descarreg|descarg|descon|sortir|salir|esborr|elimin|borrar/;
   /** Those words, if the way to the list has them. */
   const opensList = q.op === "older.visits" && SEE_OR_CANCEL.exec(fold(said(visitsLink)))?.[0];
@@ -197,7 +235,7 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
     }) || (around ? isFinal(around) : false);
   };
   const press = (el: HTMLElement | undefined) => {
-    if (!el || state.busy || state.popup || (q.op !== "older.send" && isFinal(el))) return { pressed: false };
+    if (!el || state.busy || state.popup || (!["older.send", "older.cancel", "older.cancel.yes"].includes(q.op) && isFinal(el))) return { pressed: false };
     el.click();
     return { pressed: true };
   };
@@ -223,6 +261,30 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
     addEventListener("click", note, true);
     addEventListener("submit", note, true);
   }
+
+  /** What asks "are you sure?" after that button, and nothing else: its words are one of a few plain questions, about this visit. Anything more, such as all the visits of a series or a wait before the next one, is for the patient to read. */
+  const question = () => {
+    const [layer, ...moreLayers] = all(document, '[class*="popup-"],.popup,.modal,dialog,[role="dialog"],[role="alertdialog"]').filter((el) => el.offsetHeight > 0 && said(el)).filter((el, _, layers) => !layers.some((other) => other !== el && other.contains(el)));
+    const visit = fold(q.want!);
+    const [day, hour] = [/\d{1,2} d(e |')[a-z]+ del? \d{4}/.exec(visit)?.[0], /\d{1,2}:\d{2}/.exec(visit)?.[0]];
+    const buttons = all(layer, PRESSED);
+    // Its words without those of its buttons, then without the day and the hour of this very visit. Any other number stays, and then it is no plain question.
+    const texts: string[] = [];
+    for (const walk = document.createTreeWalker(layer ?? document.createElement("p"), NodeFilter.SHOW_TEXT); walk.nextNode();) {
+      const around = walk.currentNode.parentElement!;
+      if (seen(around) && !buttons.some((b) => b.contains(around))) texts.push(walk.currentNode.nodeValue!);
+    }
+    let words = fold(texts.join(" ")).replace(/[¿?¡!.,;×]/g, (c) => (c === "." ? c : " ")).replace(/\s+/g, " ");
+    if (day) words = words.replace(new RegExp(`( (del?|el|per al?|para( el)?|programad[ao]))*( dia)?( (di[lmjvsu][a-z]+|lunes|martes|miercoles|jueves|viernes|sabado|domingo))? ${day}`), "");
+    if (hour) words = words.replace(new RegExp(` (a|de) l[ea]s ${hour}( ?h)?\\b`), "");
+    words = words.replace(/\.(?!l)/g, " ").replace(/\s+/g, " ").trim();
+    const plain = /^(an[ul]+.?l?(ar|acion?)( de)?( la)? cita )?((estas |esta )?segur[oa]? (de )?que )?(vols|voleu|vol|desitges|desitja|quieres|quiere|deseas|desea) an[ul]+.?l?ar (la|aquesta|esta|la teva|la seva|tu|su) (cita|visita)( seleccionada| programada)?( (aquesta accio no es pot desfer|esta accion no se puede deshacer))?$/.test(words);
+    const yes = buttons.filter((b) => (/^(acceptar|aceptar|confirmar|si|d'acord|de acuerdo)$/.test(fold(said(b))) || (cancels(b) && !fold(said(b)).startsWith("cancel"))) && !/cancel/i.test(b.className) && !off(b));
+    // A link or another button can say more, such as what else is cancelled with it.
+    const known = buttons.every((b) => yes.includes(b) || /^(no|tornar|volver|enrere|atras|tancar|cerrar|cancel.?l?ar|[x\u00d7]?)$/.test(fold(said(b))));
+    const right = plain && known && !moreLayers.length && !all(layer, 'select,textarea,input:not([type="submit"],[type="button"])').length && !all(document, "#errorDiv").length;
+    return right && yes.length === 1 ? yes[0] : undefined;
+  };
 
   switch (q.op) {
     case "older":
@@ -269,6 +331,20 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
         box.dataset.salud = box.value; // The site can have cut it. shortcut: only at once, a later cut is taken for the patient's own change, until the real site shows whether it cuts at all.
       }
       return { pressed: false };
+    }
+    case "older.cancel": {
+      // Under exactly the visit that the patient saw. It is marked before the press: the question that follows is only answered if it comes from this one.
+      const [visit, ...twins] = listed.filter((v) => JSON.stringify(v.lines) === q.want);
+      if (!visit || twins.length || visit.ways.length !== 1 || !state.onVisits || state.person === false || state.busy || state.popup || mark.saludCancels) return { pressed: false };
+      mark.saludCancels = "asked";
+      return press(visit.ways[0]);
+    }
+    case "older.cancel.yes": {
+      const yes = question();
+      if (!yes || state.busy || state.person === false || mark.saludCancels !== "asked") return { pressed: false };
+      mark.saludCancels = "yes";
+      yes.click();
+      return { pressed: true };
     }
     case "older.send":
     case "older.drop": {

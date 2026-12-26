@@ -39,6 +39,9 @@ export const ERRORS = {
   not_deleted: [38, "The temporary data could not all be deleted. It is still in ~/Library/Caches/salud-cli and can hold your login and pages you saw. If your disk is full, free some space. Then run: salud status"],
   other_site: [39, "La Meva Salut opened your centre's booking page in a new tab, but this tool does not know that page, or it did not load. You can go on there yourself in the Chrome window. To help to add it here, report only the name of that site, which stands at the start of its address, never the whole address."],
   no_list: [40, "The tool did not find the list of your visits on your centre's older booking site. So it books nothing there: it could not check the result. You can book that visit there yourself, in the Chrome window. If that site is not open there, press «Accedir» («Acceder») on La Meva Salut's page."],
+  cancel_unknown: [41, "UNKNOWN: the tool pressed the button to cancel that visit, but cannot tell whether La Meva Salut did it. If the Chrome window (salud window) asks you something, answer it there. Then look at the list: salud cancel. If the visit is still there, it is not cancelled. If it is not, only your centre can tell for certain."],
+  no_cancel: [42, "The tool finds no button that certainly cancels that visit, or there is no visit with that number. Nothing was cancelled. Do it yourself on the booking site, or call your centre."],
+  cancel_elsewhere: [43, "Nothing was cancelled. Your centre uses La Meva Salut's new booking pages, and this tool cannot cancel there yet. In the Chrome window (salud window), open the visit in your agenda and press «Anul·lar la cita» («Anular la cita» in Spanish)."],
   unsupported: [19, "This version only works on macOS."],
 } as const satisfies Record<string, readonly [number, string]>;
 
@@ -57,6 +60,11 @@ export class SaludError extends Error {
     this.seen = seen;
   }
 }
+
+/** Without an answer from the session process nobody knows how far it got. */
+/** After these nobody has looked at the visits, and the page of a booking can still be there. */
+export const NO_LOOK: ErrorCode[] = ["cancelled", "person_changed", "person_unclear", "session_expired", "session_closed", "still_sending"];
+export const CUT_OFF: ErrorCode[] = ["cancelled", "session_closed", "session_expired", "internal"];
 
 /** Unknown failures become "internal": their own message could hold page text. */
 export const codeOf = (error: unknown): ErrorCode => (error instanceof SaludError ? error.code : "internal");

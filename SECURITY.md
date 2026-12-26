@@ -20,7 +20,7 @@ Found something wrong in La Meva Salut itself? That is not our site. Tell its op
 Anything that lets health data, the login or the open session reach somebody it should not. For example:
 
 - another macOS user, a web page or a document that can read the session, or make the tool do something;
-- the tool sending a booking without the `yes` in the terminal or the AI's own request to send it, twice, or for another person, day, hour or reason than it showed; or changing or cancelling one, or pressing anything else that changes data;
+- the tool sending a booking without the `yes` in the terminal or the AI's own request to send it, twice, or for another person, day, hour or reason than it showed; or cancelling a visit without that `yes` or that request, or another visit than the one chosen; or pressing anything else that changes data;
 - the tool reading a page before you press Enter at login or, when an AI program opened the window, before you are past La Meva Salut's login pages;
 - page text that reaches an error message, a log, a file or the output of `salud inspect`;
 - an AI program that reads the record in a session that neither came from its own `log_in` nor from a `yes` at `salud login --ai`, or gets more than the tools it is offered;

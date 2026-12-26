@@ -19,6 +19,7 @@ export interface Options {
   daemon: string[];
   /** How long an unfinished login waits. */ idleMs: number;
   /** The longest a session stays open. La Meva Salut can end it sooner. */ totalMs: number;
+  /** For how long the site can go on showing an older copy of the visits. About five minutes, says its code. */ copyMs: number;
   /** Longest wait for a page to become readable. */
   loadMs: number;
   /** The same for LMS's agenda and booking, which can ask their server again up to 29 times, a second apart, before they show anything. */
@@ -47,6 +48,7 @@ export const PRODUCTION: Options = {
   daemon: [fileURLToPath(import.meta.resolve("./daemon-main.js"))],
   idleMs: 15 * 60_000,
   totalMs: 24 * 60 * 60_000,
+  copyMs: 6 * 60_000,
   loadMs: 45_000,
   agendaMs: 90_000,
   detourMs: 8_000,

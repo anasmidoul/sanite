@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { agent, type BookingState, type Card, catchFile, type DetailState, type ListState, type Query, type Row, type Shape, type Stillness } from "./agent.ts";
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
-import { codeOf, SaludError } from "./errors.ts";
+import { codeOf, NO_LOOK, SaludError } from "./errors.ts";
 import { older, type OlderQuery, type OlderState, type OlderWords } from "./older.ts";
 import { CARE_LABELS, INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Inspection, type ItemScreen, LABELS, type LinkedPage, OLDER_WORDS, PLAIN_LABELS, type Screen } from "./labels.ts";
 
@@ -100,6 +100,13 @@ export interface ReadResult {
 /** "site": the visits on the older booking site's own list, if the booking in question was there. Empty: the tool found none, but does not know how that site says "none". */
 export interface Agenda { person: Person; visits: string[][]; whole: boolean; site: string[][] | "unread" | null }
 
+/** An upcoming visit, in the site's own lines. "cancel": the site has a button to cancel exactly that one. */
+export interface Visit { number: number; lines: string[]; cancel: boolean }
+/** "list": names this list, in this session. */
+export interface Visits { readAt: string; person: Person; visits: Visit[]; list: string }
+/** "gone": the site lists that visit no more, and still all the others. "listed": it still does. "asks": the site asks or says something that the tool does not answer. */
+export type Cancelled = "gone" | "listed" | "asks";
+
 /** Called before a slot is on screen, where the person could send it. "older": on the older booking site. What it returns takes that back, if nobody can have sent it. */
 type Choosing = (older?: boolean) => () => void;
 
@@ -154,6 +161,8 @@ export class Lms {
   #name(list: string) { return createHash("sha256").update(this.#salt + list).digest("hex").slice(0, 16); }
   /** The same for the reasons for a visit. */
   #reasons = new Map<string, string>();
+  /** And for the visits that can be cancelled. */
+  #visits = new Map<string, string>();
   /** The slot that "booking" left on screen, as the page shows it. Only that can be sent, and only once. */
   #ready: string | undefined;
   /** Where the window was before the tool moved it out of the way. Undefined: it is where the person has it. */
@@ -784,12 +793,79 @@ export class Lms {
     }, (last) => new SaludError(last && !last.busy && !last.blank ? "page_changed" : "temporary", check), this.#options.agendaMs);
   }
 
-  /** The visits that the older site lists. "first": its first page, which is on screen and can stay there for a while after the press. */
+  /** The visits with an hour that the older site lists. "first": its first page, which is on screen and can stay there for a while after the press. */
   async #olderVisits(expected: Person, first: OlderState): Promise<{ at: string | null; lines: string[] }[]> {
+    return (await this.#olderList(expected, first)).visits.map(({ when, lines }) => ({ at: olderTime(when), lines }));
+  }
+
+  async #olderList(expected: Person, first: OlderState): Promise<OlderState> {
     await this.#press({ op: "older.visits", person: expected.name }, "page_changed", 15);
-    const { visits, person } = await this.#olderPage(expected, 16, (s) => (s.onVisits && JSON.stringify(s.reasons) !== JSON.stringify(first.reasons) ? this.#options.settleMs : false));
-    if (person === false) throw new SaludError("person_changed"); // It may show no name.
-    return visits.map(({ when, lines }) => ({ at: olderTime(when), lines }));
+    const list = await this.#olderPage(expected, 16, (s) => (s.onVisits && JSON.stringify(s.reasons) !== JSON.stringify(first.reasons) ? this.#options.settleMs : false));
+    if (list.person === false) throw new SaludError("person_changed"); // It may show no name.
+    return list;
+  }
+
+  /** Whether this centre uses the older booking site. Only LMS's page for a new visit tells. */
+  async #onOlder(expected: Person): Promise<boolean> {
+    if (this.#older) return true;
+    await this.#visit("appointments", expected);
+    await this.#toBooking();
+    const page = await this.#bookingPage("list", (s) => s.reasons.length > 0 || s.said.includes("error") || isOld(s));
+    return (this.#older = isOld(page));
+  }
+
+  /** The upcoming visits, with whether the site offers to cancel each. Presses none of that. */
+  async visits(expected: Person): Promise<Visits> {
+    if (!(await this.#onOlder(expected))) throw new SaludError("cancel_elsewhere"); // shortcut: only the older site, until an account with LMS's new pages can try it. Their whole flow is known from their public code.
+    try {
+      const { cards } = await this.#olderList(expected, await this.#enter(expected));
+      const signature = JSON.stringify(cards);
+      const list = this.#name(signature);
+      this.#visits.set(list, signature);
+      return { readAt: new Date().toISOString(), person: expected, visits: cards.map(({ lines, cancel }, i) => ({ number: i + 1, lines, cancel })), list };
+    } finally { await this.#leaveSite().catch(() => {}); }
+  }
+
+  /** Cancels one visit of that list. "pressed" is told right before the first press that could do it. Never tries twice. */
+  async cancelVisit(number: number, expected: Person, listed: string, pressed: (yes: boolean) => void): Promise<Cancelled> {
+    const signature = this.#visits.get(listed);
+    if (!signature) throw new SaludError("list_changed");
+    const visit = (JSON.parse(signature) as OlderState["cards"])[number - 1];
+    if (!visit?.cancel) throw new SaludError("no_cancel");
+    const became = await this.#olderCancel(expected, visit, pressed);
+    await (became === "asks" ? this.showWindow() : this.#leaveSite());
+    return became;
+  }
+
+  /** Cancels this visit on the older site: its own button, the yes to the site's own question, and then a look at the list in a new tab. "pressed" is told before the first press, and again if the page says that there was none. */
+  async #olderCancel(expected: Person, { lines, when }: OlderState["cards"][number], pressed: (yes: boolean) => void): Promise<Cancelled> {
+    const ask = { person: expected.name, want: JSON.stringify(lines) };
+    // By day and hour. The site can change any other line, of this visit and of the others.
+    const days = (s: OlderState) => s.cards.map((c) => c.when).sort();
+    const before = await this.#olderList(expected, await this.#enter(expected));
+    if (before.cards.filter((c) => JSON.stringify(c.lines) === ask.want).length !== 1) throw new SaludError("list_changed");
+    pressed(true);
+    // Each a single time: no answer is no "no".
+    if ((await this.#once<{ pressed: boolean }>({ op: "older.cancel", ...ask }))?.pressed === false) {
+      pressed(false);
+      throw new SaludError("page_changed", 55);
+    }
+    const quiet = () => { const unchanged = steady(); return this.#until<OlderState>({ op: "older", person: expected.name }, (s) => !s.busy && unchanged(s) >= this.#options.settleMs, () => new SaludError("still_sending"), this.#options.agendaMs); };
+    let page = await quiet();
+    if (page.popup && page.done <= before.done) {
+      if ((await this.#once<{ pressed: boolean }>({ op: "older.cancel.yes", ...ask }))?.pressed === false) return "asks";
+      page = await quiet();
+    }
+    const after = await this.#olderList(expected, await this.#enter(expected));
+    const left = days(before);
+    left.splice(left.indexOf(when), 1);
+    const same = (s: OlderState) => days(s).filter((d) => d === when).length;
+    const fewer = after.offers < before.offers;
+    // Still there, and so is every other button: nothing was cancelled. One button less without this visit missing can be another visit that went, one without a day.
+    if (same(after) >= same(before) && !fewer) return "listed";
+    // One visit less, and that one. A list without any can also be one that failed: then only the site's own word counts.
+    if (JSON.stringify(days(after)) !== JSON.stringify(left) || after.offers !== before.offers - 1 || (!left.length && page.done <= before.done)) throw new SaludError("page_changed", 56);
+    return "gone";
   }
 
   /**
@@ -1058,11 +1134,11 @@ export class Lms {
       await (found ? this.#leaveSite() : this.showWindow()); // The person looks for it in that list.
       return found?.lines ?? null;
     }
-    return (await this.agenda(expected, false)).visits.find((v) => visitTime(v[0]!) === `${day} ${time}`) ?? null;
+    return (await this.agenda(expected, false, "person")).visits.find((v) => visitTime(v[0]!) === `${day} ${time}`) ?? null;
   }
 
   /** The upcoming visits as the list shows them. None is opened, so one that is not understood does not hide the others. "older": also those on the older booking site. */
-  async agenda(expected: Person, older: boolean): Promise<Agenda> {
+  async agenda(expected: Person, older: boolean, reader: Reader): Promise<Agenda> {
     await this.#visit("appointments", expected);
     const { cards, pager } = await this.#list("appointments");
     await this.#check(expected);
@@ -1070,10 +1146,10 @@ export class Lms {
     if (!older) return { ...result, site: null };
     try {
       const site = await this.#olderVisits(expected, await this.#enter(expected));
-      await (site.length ? this.#leaveSite() : this.showWindow()); // The person looks at that list.
+      await (site.length || reader === "ai" ? this.#leaveSite() : this.showWindow()); // The person looks at that list.
       return { ...result, site: site.map((v) => v.lines) };
     } catch (error) {
-      if (["cancelled", "person_changed", "person_unclear", "session_expired", "session_closed"].includes(codeOf(error))) throw error;
+      if (NO_LOOK.includes(codeOf(error)) && codeOf(error) !== "still_sending") throw error;
       // Whatever else that site shows, or if the centre has left it by now: the person must still be able to say what became of the visit.
       await this.showWindow();
       return { ...result, site: "unread" };
