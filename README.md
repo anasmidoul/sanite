@@ -99,17 +99,25 @@ translate a page there anyway, the tool stops (exit code 7), because the words a
 `salud reports 3` presses La Meva Salut's own "Descarregar" for that report. That button normally saves a file. The tool takes
 the PDF from the page's memory instead and stops the saving, so there is no file to download, find or delete.
 
-The text is printed as it is written. Nothing is converted, corrected or explained. Each value stays on the line of its name, unit
-and range, and in its column. A missing unit stays missing. The tool shows **no values at all** when
+The text is printed as it is written. Nothing is converted, corrected or explained. Each value stays on the line of its
+name, unit and range, or between the lines of a name that covers several. The columns are set so that the heading nearest
+to a value on the page is the nearest one here too, and can be wider than on the page. A missing unit stays missing. The
+tool shows **no values at all** when
 
 - the report is a scan or mostly a picture (exit code 23),
-- a value cannot be tied to one row for certain, texts overlap, two numbers touch and may belong to two cells, or the file does not say which characters its shapes stand for (24),
-- something lies over the text or is kept out of sight: a stamp, a note, a crossing-out, a filled-in form field, a hidden layer or
-  invisible text (24),
+- a value cannot be tied to one row for certain, texts overlap, or the file does not say which characters its shapes stand for (24),
+- two cells may look like one, or one like two (24): two texts touch, or are closer than about 0.4 of the letter size without a
+  space or a table line between them, or a smaller text beside a larger one may be an exponent or a cell of its own. So most
+  reports whose columns nearly touch are refused, and most that leave out the spaces between words and only set the words apart,
+- the columns do not fit a terminal in a way that keeps each value nearest to its own heading (24),
+- some text runs over the edge of the paper, where part of it is cut off, or lies outside it (24),
+- something was added on top of the text or is kept out of sight: a stamp or a note added to the finished file, a crossing-out, a
+  filled-in form field, a hidden layer or invisible text (24),
 - the file is damaged, cut short, locked with a password or larger than 20 MB (25).
 
 `--window` then shows you the original. Do that too before you rely on a value: colours, drawings, ticked boxes and
-pictures are not printed. Text that the page hides behind a shape or in white **is** printed, and the tool cannot tell.
+pictures are not printed. Text that the page hides behind a shape or a picture, in white or by cutting it off **is** printed in full,
+and so is a report with a stamp that is a picture or slanted writing, such as "cancelled". The tool cannot tell.
 
 ### Free slots
 
@@ -295,7 +303,16 @@ default_tools_approval_mode = "prompt"
 - A number means the report at that place in the list you last saw, with or without `--from`. The tool sets the same first day again before it opens one. If the list has changed, the tool opens nothing. Two
   reports with the same date, title and centre can only be told apart by their place.
 - `salud reports 3` has no `--json`. A name that covers several lines, with its value at half height between two of them, is
-  refused, even if a person would understand it.
+  only shown if the space or the table lines around it make clear that it is one row. The value then stands on a line of its own
+  between the lines of its name, with a blank line before and after the row. Otherwise the report is refused, even if a person
+  would understand it.
+- In tests with invented reports, about one in 15 with one simple table is refused, one in seven with several tables below each
+  other, and more than half of those with tables side by side. Results in larger or smaller letters than the rest also make a
+  refusal more likely.
+- The tool cannot tell two cells apart if the file writes them as one text, or if one instruction of the file writes them
+  with hardly any room between them. The tests use invented reports, so a layout that none of them has could still come
+  out wrong. A value about halfway between two headings, or between the lines of two names, stays about halfway: look at
+  the original.
 - La Meva Salut's page has nothing that marks a report as read. Whether its server notes that you opened one is not known; assume it does.
 - **Free slots**: only reasons that lead straight to a proposal, and only La Meva Salut's new booking page. Its old one opens another application, which the tool
   cannot read. The page can be slow: a search may take two minutes or more. La Meva Salut's AI assistant is never opened, because it can book by itself.
