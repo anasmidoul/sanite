@@ -10,7 +10,7 @@ export const nacional: Region = {
     labs: { path: [["OBTENER COPIA U OCULTAR SUS INFORMES CLÍNICOS > Entrar"]], note: "Lab results and images come only after a search: tick «Resultados de pruebas de laboratorio» under «Tipo de Informe», and press «Buscar»." },
     summary: { path: [["OBTENER COPIA U OCULTAR SUS INFORMES CLÍNICOS > Entrar"]], note: "Diagnoses, allergies, vaccines and medicines are inside the document «Historia Clínica Resumida»: press its «Informe»." },
   },
-  steps: ["Informe", "Buscar", "Volver", "Ordenación"],
-  never: ["Comunicar incidencias", "INCIDENCIA", "RESPONDER"], neverUnder: ["Oculto", "Ocultar", "S. Salud"],
+  steps: ["Informe", "PDF", "WEB", "Ordenación", "Entrar"],
+  never: ["RESPONDER", "Enviar"], neverUnder: ["Oculto", "Ocultar", "S. Salud"],
   notes: ["This site has documents from every region, but no visits, no booking and no list of prescriptions.", "It writes down every look at the record."],
 };
