@@ -543,14 +543,13 @@ export class Lms {
       await this.showWindow();
       return result(reason.kind === "request_only" ? "callback_or_request_only" : (reason.kind ?? "unknown_reason"), { reason, left: false });
     }
-    let handing = false;
     try {
       await this.#press({ op: "reason", index: number - 1, signature }, "page_changed");
       const { proposal, notices } = await this.#proposal(reason);
       const free = await this.#freeDay(day ?? proposal.date, proposal.date);
       await this.#check(expected);
       if (time) {
-        const chosen = free.hours.includes(time) ? await this.#choose(reason, free.date, time, () => { choosing(); handing = true; }) : null;
+        const chosen = free.hours.includes(time) ? await this.#choose(reason, free.date, time, choosing) : null;
         // The person, once more: this page goes to them now.
         await this.#check(expected);
         if (chosen) return result("ready", { reason, proposal: chosen.proposal, lmsNotices: [...list.notices, ...chosen.notices], left: false });
@@ -560,8 +559,8 @@ export class Lms {
       return result("slots", { reason, proposal, day: free, lmsNotices: [...list.notices, ...notices], left: await this.#leave() });
     } catch (error) {
       if (!(error instanceof Ended)) {
-        // LMS's own first proposal can be on screen, ready to send, and nobody asked for it. What blocks stays: the person must see it.
-        if (!handing && !["blocked", "slot_gone"].includes(codeOf(error))) await this.#away();
+        // A slot that nobody asked for can be on screen, ready to send. What blocks stays: the person must see it.
+        if (!["blocked", "slot_gone"].includes(codeOf(error))) await this.#away();
         throw error;
       }
       await this.#check(expected);
@@ -757,7 +756,7 @@ export class Lms {
         place: get("lastDispensing.place", "dispensing", R.dispensedPlace),
       },
       availability: availability || null,
-      moreInWindow: state.more,
+      moreInWindow: state.more || card.after.length > 1, // The card has one line under the name, its validity.
       notices: state.alerts,
       notFound,
     };
@@ -780,14 +779,17 @@ export class Lms {
     if (!modality) notFound.push("modality");
     const type = LABELS.appointmentUntitled.some((l) => sameLabel(l, state.title)) ? null : state.title || null;
     if (!type) notFound.push("type");
+    // Of the lines on the card, only its place can read differently on the opened visit.
+    const service = get("service", R.service);
+    const professional = get("professional", R.professional);
+    const unseen = [...card.before, ...card.after].filter((l) => l && ![modality, state.title, service, professional].some((v) => v && same(v, l)));
     return {
       date, time, type, modality,
       centre: get("centre", LABELS.appointmentCentre, state.contact),
       place: place ? { label: place[0], value: place[1] } : null,
-      service: get("service", R.service),
-      professional: get("professional", R.professional),
+      service, professional,
       notes: get("notes", R.notes),
-      moreInWindow: state.more,
+      moreInWindow: state.more || unseen.length > 1,
       notices: state.alerts,
       notFound,
     };

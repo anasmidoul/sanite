@@ -21,7 +21,7 @@ export interface Scenario {
   loggedIn: boolean; lang: "ca" | "es"; ward: boolean; chooser: boolean;
   meds: number; asNeeded: number; appointments: number;
   /** What LMS adds to a list or an opened item that the tool does not know, or adds late. */
-  itemTrick: "" | "hospital" | "late dispensing" | "late place" | "two places" | "attachment" | "only attachment" | "late attachment" | "late only attachment" | "two paragraphs" | "other part" | "translated";
+  itemTrick: "" | "hospital" | "late dispensing" | "late place" | "two places" | "attachment" | "only attachment" | "late attachment" | "late only attachment" | "two paragraphs" | "other part" | "other row" | "other meals" | "loose text" | "card says more" | "translated";
   screen: "new" | "framed" | "unknown" | "refused";
   delay: number; staleEmpty: boolean; error: boolean; detailError: boolean;
   pager: boolean; filter: boolean; missingRow: boolean; unknownSection: boolean; brokenTitle: boolean; emptyText: string | null;
@@ -241,7 +241,7 @@ function app(this: void) {
     const make = (from: number, count: number) => Array.from({ length: count }, (_, k) => {
       const i = from + k;
       const changed = s.listChangesAt !== null && details >= s.listChangesAt ? " NOU" : "";
-      return card(names()[i]! + changed, s.oddBadge ? "Novetat" : i === 1 ? t("Disponible en 12 dies", "Disponible en 12 días") : t("Ja disponible", "Ya disponible"), el("span", {}, el("span", {}, t("Vigència:", "Vigencia:")), el("br"), "Del 01/02/2031 al 03/04/2032"), open(i));
+      return card(names()[i]! + changed, s.oddBadge ? "Novetat" : i === 1 ? t("Disponible en 12 dies", "Disponible en 12 días") : t("Ja disponible", "Ya disponible"), el("span", {}, el("span", {}, t("Vigència:", "Vigencia:")), el("br"), "Del 01/02/2031 al 03/04/2032", ...(s.itemTrick === "card says more" ? [el("p", {}, "Suspesa pel metge")] : [])), open(i));
     });
     if (s.inParts && !partly) {
       partly = true;
@@ -288,8 +288,8 @@ function app(this: void) {
       el("section", {},
         accordion(t("Què és", "Qué es"), () => [el("ul", {}, row(t("Nom complet", "Nombre completo"), names()[i]!), ...(s.missingRow ? [] : [row(t("Principi actiu", "Principio activo"), S.ingredient!)]), ...(s.repeatedRow ? [row(t("Principi actiu", "Principio activo"), "Un altre")] : []), row("Format", "Càpsula"),
           row(t("Durada del tractament", "Duración del tratamiento"), "99 dies"), row(t("Vigència de la prescripció", "Vigencia de la prescripción"), "01/02/2031 - 03/04/2032"))]),
-        accordion(t("Com es pren", "Cómo se toma"), () => [el("div", {}, el("ul", {}, row(t("Dosi i freqüència", "Dosis y frecuencia"), S.dose!), row(t("Administració", "Administración"), "Vía oral"), row(t("Comentaris", "Comentarios"), `${S.comment}\nSegona línia`)),
-          i === 0 ? el("ul", {}, ...["Esmorzar", "Dinar"].map((m, k) => el("li", {}, el("img", { alt: "icon" }), el("span", {}, m), el("span", {}, k ? "-" : "1,5")))) : null)]),
+        accordion(t("Com es pren", "Cómo se toma"), () => [el("div", {}, el("ul", {}, row(t("Dosi i freqüència", "Dosis y frecuencia"), S.dose!), row(t("Administració", "Administración"), "Vía oral"), row(t("Comentaris", "Comentarios"), `${S.comment}\nSegona línia`), ...(s.itemTrick === "other row" ? [row("Instruccions especials", "x")] : [])), ...(s.itemTrick === "loose text" ? [el("p", {}, "x")] : []),
+          i === 0 ? el("ul", {}, ...["Esmorzar", "Dinar"].map((m, k) => el("li", {}, el(s.itemTrick === "other meals" ? "span" : "img", { alt: "icon" }), el("span", {}, m), el("span", {}, k ? "-" : "1,5")))) : null)]),
         accordion(t("Professional que l'ha prescrit", "Profesional que lo ha prescrito"), () => [el("ul", {}, row(t("Nom complet", "Nombre completo"), S.doctor!), row(t("Especialitat", "Especialidad"), "Zimbrologia"), row(t("Centre", "Centro"), S.centre!))]),
         ...(s.itemTrick === "other part" ? [accordion("Avisos de seguretat", () => [el("p", {}, "x")])] : []),
         ...(i === 0 && s.itemTrick !== "late dispensing" ? [accordion(t("Última dispensació", "Última dispensación"), () => [el("ul", {}, row(t("Nom del medicament o producte sanitari ", "Nombre del medicamento o producto sanitario"), names()[0]!), row(t("Dia en què es va recollir", "Dia en que se recogió"), "05/06/2031"), row(t("Farmàcia o lloc de dispensació", "Farmacia o lugar de dispensación"), S.pharmacy!))])] : [])));
@@ -316,7 +316,7 @@ function app(this: void) {
     if (s.error) return root.replaceChildren(...head, el("div", { role: "alert" }, el("p", {}, t("No s’han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.", ""))));
     root.replaceChildren(...head, ...(s.pager ? [el("button", {}, t("Següent", "Siguiente"))] : []), ...(visits().length ? [el("h2", {}, t("Properes cites", "Próximas citas")), ...(s.action ? [el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}, "Anul·lar la cita")), el("button", { onclick: () => track("CANCEL VISIT") }, el("h3", {}), el("p", {}, "Anul·lar la cita"))] : []), el("div", {}, ...visits().map((v, i) =>
       el("div", {}, el("ul", { "aria-label": "Lista de navegación" }, el("li", {}, el("button", { type: "button", onclick: () => { track(`visit ${i}`); go("/cites-agenda/agenda/detall-cita", { i }); } },
-        el("div", {}, el("h3", {}, v.date ? `${v.date} · ${v.time}` : ""), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, s.title ?? nasty(S.visit!)), el("p", {}, s.title ?? "Servei de zimbre"), el("p", {}, S.centre!))))))))]
+        el("div", {}, el("h3", {}, v.date ? `${v.date} · ${v.time}` : ""), el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), el("h3", {}, s.title ?? nasty(S.visit!)), el("p", {}, s.title ?? "Servei de zimbre"), el("p", {}, S.centre!), ...(s.itemTrick === "card says more" ? [el("p", {}, "Anul·lada pel centre")] : []))))))))]
       : [el("div", {}, el("p", {}, t("Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.")))]),
       el("section", {}, el("h2", {}, t("Cites anteriors", "Citas anteriores")), ...(s.pastLink ? [el("a", { href: "/v2/cites-agenda/agenda/cites-anteriors", onclick: (e: Event) => { e.preventDefault(); setTimeout(() => go("/cites-agenda/agenda/cites-anteriors"), s.slowLink); } }, t("Veure cites anteriors", "Ver citas anteriores"))] : [])));
   }

@@ -77,6 +77,8 @@ export const LABELS = {
     prescriber: ["Professional que l'ha prescrit", "Profesional que lo ha prescrito"],
     dispensing: ["Última dispensació", "Última dispensación"],
   },
+  /** Rows of an opened prescription that are known and left out on purpose. */
+  medOtherRows: ["Format", "Formato", "Tipus de tractament", "Tipo de tratamiento", "Col·lectiu", "Colectivo", "Codi identificador", "Código identificador"],
   medRows: {
     activeIngredient: ["Principi actiu", "Principio activo"],
     duration: ["Durada del tractament", "Duración del tratamiento"],

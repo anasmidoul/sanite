@@ -55,6 +55,20 @@ describe("AI access", { concurrency: 3 }, () => {
       const closed = await call("list_prescriptions");
       assert.ok(closed.isError);
       assert.match(closed.content[0]!.text, /No session is open\. Run: salud login --ai/);
+      // "inspect" at the login leaves a session that can never be opened for an AI.
+      const inspecting = await w.openLogin("--ai");
+      await w.userLogsIn();
+      await inspecting.type("");
+      await inspecting.sees("right person?");
+      const waiting = /press Enter once logged in, confirm the person and type yes[^]*only salud logout and then salud login --ai/;
+      assert.match(read(await call("session_status")).next, waiting);
+      assert.match((await call("list_prescriptions")).content[0]!.text, waiting);
+      await inspecting.type("n");
+      await inspecting.sees("Press Enter when");
+      await inspecting.type("inspect");
+      await inspecting.done;
+      assert.match(read(await call("session_status")).next, waiting);
+      assert.equal((await w.run("logout")).code, 0);
       await w.login("no");
       const { state, aiAccess } = read(await call("session_status"));
       assert.deepEqual([state, aiAccess], ["open", false]);
@@ -254,7 +268,7 @@ describe("AI access", { concurrency: 3 }, () => {
 
       const ready = read(await call("prepare_booking", { id, ...SLOT }));
       assert.deepEqual([ready.outcome, ready.proposal.date, ready.proposal.time], ["ready", SLOT.day, SLOT.time]);
-      assert.match(ready.next, /^NOTHING IS BOOKED YET\. Tell the patient/);
+      assert.match(ready.next, /^NOTHING IS BOOKED YET\. Tell the patient[^]*always 60 minutes after login/);
       assert.ok(!JSON.stringify(ready).includes(SECRET.person));
       // The page is the person's now. No AI can take it away, prepare another or settle it.
       const clicks = w.portal.clicks.length;

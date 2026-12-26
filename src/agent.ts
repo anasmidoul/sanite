@@ -375,13 +375,17 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       title: text(all(main, "h1").find((h) => !h.closest("button"))), alerts: alerts(), blocks: {}, ready: false, more: false, modality: [], rows: [], contact: [],
     };
     if (screen === "meds") {
+      const known = [...Object.values(L.medRows).flat(), ...L.medOtherRows];
       for (const { key, button } of accordions()) {
         const items = all(blockOf(button), "li");
+        // Every row must be a meal and its dose, or a label the tool knows and its value. Nothing else may stand in the block.
+        state.more ||= leaves(blockOf(button)).some((el) => !button.contains(el) && !el.closest("li")) ||
+          items.some((li) => !["SPAN SPAN", "P P"].includes([...li.children].filter((c) => c.tagName !== "IMG").map((c) => c.tagName).join(" ")) || (li.querySelector(":scope > p") !== null && !is(text(li.querySelector(":scope > p")), known)));
         const pairs = (tag: string) =>
           items.map((li) => [...li.children].filter((c) => c.tagName === tag)).filter((c) => c.length === 2).map((c): Row => [text(c[0]), text(c[1])]);
         state.blocks[key] = { open: button.getAttribute("aria-expanded") === "true", rows: pairs("P"), meals: pairs("SPAN") };
       }
-      state.more = all(main, "button[aria-expanded]").length > accordions().length;
+      state.more ||= all(main, "button[aria-expanded]").length > accordions().length;
       return state;
     }
     const parts = all(main, "h2,h3,p");
