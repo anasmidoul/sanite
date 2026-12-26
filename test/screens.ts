@@ -13,21 +13,79 @@ export interface Tools {
 export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools): Record<string, (root: HTMLElement) => Promise<void> | void> {
   const spinner = () => el("div", { role: "progressbar", "aria-label": t("Carregant el contingut", "Cargando el contenido") });
   const back = (to: string) => el("button", { onclick: () => go(to) }, t("Tornar", "Volver"));
-  const related = () => el("div", {}, el("h2", {}, t("Gestions relacionades", "Gestiones relacionadas")), el("ul", {}, el("li", {}, el("a", { href: "#" }, t("Preferències de notificacions", "Preferencias de notificaciones")))));
+  const related = () => el("div", {}, el("h2", {}, t("Gestions relacionades", "Gestiones relacionadas")), el("ul", {}, el("li", {}, el("a", { href: "#", onclick: () => track("PREFERENCES") }, t("Preferències de notificacions", "Preferencias de notificaciones")))));
 
+  /** 6 to a page, all of them loaded at once. The pager is in Catalan and the label of an item in Spanish, whatever the language. */
   async function notifications(root: HTMLElement) {
-    root.replaceChildren(el("main", {}, el("h1", {}, t("Notificacions", "Notificaciones")), spinner()));
-    await wait(s.delay);
+    const trick = s.noticeTrick;
+    if (trick.startsWith("old")) {
+      root.replaceChildren(el("iframe", { title: "notifications", src: `/group/cps/llistat-notificacions?token=${S.token}`, width: "600", height: "400" }));
+      if (trick === "old page") return;
+      await new Promise((r) => setTimeout(r, 1_000));
+      if (!current()) return;
+    }
+    root.replaceChildren(spinner());
+    await wait(s.laterDelay ?? s.delay);
     if (!current()) return;
-    const items = Array.from({ length: s.notifications }, (_, i) => {
-      const [date, title, body] = [`0${i + 1}/12/2031`, !i && s.title ? s.title : nasty(`${S.notice} ${i + 1}`), S.noticeBody!];
-      return el("li", {}, el("div", { role: "button", tabindex: "0", "aria-label": `Notificación: ${title}. ${body}. ${i ? "Leída" : "No leída"}. Fecha: ${date}`, onclick: () => track("MARK READ") },
-        el("span", { "aria-hidden": "true" }, i ? "" : "•"), el("div", {}, el("span", {}, date), el("span", {}, title), el("span", {}, body)), el("span", { "aria-hidden": "true" })));
-    });
-    root.replaceChildren(el("main", {}, el("h1", {}, t("Notificacions", "Notificaciones")),
-      el("section", { "aria-labelledby": "notifications-list-heading" }, el("h2", { id: "notifications-list-heading", tabindex: "-1" }, t("Llistat de notificacions", "Listado de notificaciones")),
-        el("button", { type: "button", onclick: () => track("MARK ALL READ") }, el("span", {}, `${t("Marcar totes com a llegides", "Marcar todas como leídas")} (1 ${t("pendent de llegir", "pendiente de leer")})`)),
-        items.length ? el("ul", {}, ...items) : el("div", {}, el("h3", {}, t("No tens cap notificació.", "No tienes ninguna notificación.")), el("p", {}))), related()));
+    if (trick === "blank") return root.replaceChildren();
+    if (trick === "false menu") {
+      const profile = t("Obrir el menú de perfil", "Abrir el menú de perfil");
+      document.querySelector(`header [aria-label="${profile}"]`)!.remove();
+      setTimeout(() => root.querySelector("main")!.prepend(el("button", { "aria-label": profile, onclick: () => track("PRESSED IN LIST") })));
+    }
+    const failed = s.laterError;
+    const total = failed || s.laterText !== null ? 0 : s.notifications;
+    const isUnread = (i: number) => i < s.unread;
+    const item = (i: number) => {
+      const day = new Date(Date.UTC(2031, 11, 24 - i)).toISOString().slice(0, 10).split("-").reverse().join("/");
+      let [title, body, link] = [!i && s.title ? s.title : nasty(`${S.notice} ${i + 1}`), nasty(S.noticeBody!), null as string | null];
+      if (s.variety) {
+        if (i === 1) title = "";
+        if (i === 2) body = "";
+        if (i === 3) body = "Ja ho saps. Leída. Fecha: 01/01/2030";
+        if (i === 4) body = " Primera línia.\nSegona  línia. ";
+        if (i === 5) link = nasty("Consulta la campanya");
+        if (i === 6) link = t("Obrir enllaç extern", "Abrir enlace externo");
+        if (i === 10) link = "";
+        if (i === 7) title = t("No tens cap notificació.", "No tienes ninguna notificación.");
+        if (i === 8) title = "S'han trobat un total de 99 resultats";
+        if (i === 9) title = t("S’ha produït un error durant la càrrega de les notificacions. No s’ha pogut determinar si hi ha notificacions o no.", "Se ha producido un error durante la carga de las notificaciones. No se ha podido determinar si hay notificaciones o no.");
+      }
+      const word = trick === "strange state" && i === 1 ? "Pendiente" : isUnread(i) ? "No leída" : "Leída";
+      const label = `Notificación: ${title}. ${trick === "other label" && i === 1 ? "Un altre text" : body}. ${word}. Fecha: ${day}`;
+      const open = (how: string) => () => track(`${how} ${i + 1}`);
+      const spans = [el("span", {}, trick === "no date" && i === 1 ? "" : day), ...(trick === "missing part" && i === 1 ? [] : [el("span", {}, title)]), el("span", { style: "white-space:pre-line" }, body)];
+      const box = el("div", { role: "button", tabindex: "0", "aria-label": trick === "no date" && i === 1 ? label.replace(day, "") : label, onclick: open("MARK READ") },
+        el("span", { "aria-hidden": "true" }, isUnread(i) ? "•" : ""), el("div", { "aria-hidden": "true" }, el("img", { alt: "" })), el("div", {}, ...spans, link === null ? null : el("div", {}, el("span", {}, link))), trick === "extra part" && i === 1 ? el("p", {}, "Caduca demà") : null, el("span", { "aria-hidden": "true" }));
+      box.addEventListener("keydown", open("KEY"));
+      return el("li", {}, trick === "strange item" && i === 1 ? el("p", {}, title) : box);
+    };
+    const button = (name: string, tracked: string, off: boolean, press: () => void) => { const b = el("button", { type: "button", "aria-label": name, onclick: () => { track(tracked); press(); } }, "»") as HTMLButtonElement; b.disabled = off; return b; };
+    const last = Math.ceil(total / 6);
+    const draw = (at: number, items = at) => {
+      const later = at > 1;
+      const all = total + Number(later && trick === "one more") + (trick === "wrong total" ? 5 : 0);
+      const unread = Math.min(s.unread, s.notifications) + Number(trick === "wrong count" || (later && trick === "one more unread"));
+      const markAll = el("button", { type: "button", onclick: () => track("MARK ALL READ") }, el("span", {}, `${t("Marcar totes com a llegides", "Marcar todas como leídas")}${unread ? ` (${unread} ${unread > 1 ? t("pendents de llegir", "pendientes de leer") : t("pendent de llegir", "pendiente de leer")})` : ""}`)) as HTMLButtonElement;
+      markAll.disabled = !unread;
+      const next = () => { if (trick !== "late items") return draw(at + 1); draw(at + 1, at); setTimeout(() => draw(at + 1), 1_100); };
+      const content = failed ? [el("div", { role: "alert", "aria-live": "assertive" }, el("div", {}, el("p", {}, t("S’ha produït un error durant la càrrega de les notificacions. No s’ha pogut determinar si hi ha notificacions o no.", "Se ha producido un error durante la carga de las notificaciones. No se ha podido determinar si hay notificaciones o no."))))]
+        : !total ? [el("div", {}, el("h3", {}, s.laterText ?? t("No tens cap notificació.", "No tienes ninguna notificación.")), el("p", {})), trick === "alert" ? el("div", { role: "alert" }, "Avís") : null]
+        : [el("ul", {}, ...Array.from({ length: Math.min(6, total - (items - 1) * 6) }, (_, k) => item((items - 1) * 6 + k))),
+          total > 6 ? el("div", {}, el("div", {}, button("Primera pàgina", "first", at === 1, () => draw(1)), button("Pàgina anterior", "previous", at === 1, () => draw(at - 1)), el("p", {}, String(at)), button(trick === "odd pager" ? "Endavant" : "Pàgina següent", "next page", at === last, next), button("Última pàgina", "last", at === last, () => draw(last))),
+            s.uncounted ? null : el("p", {}, `(Mostrant ${Math.min(items * 6, total)} de ${all})`)) : null];
+      const notice = (words: string) => el("div", { role: "status", "aria-live": "polite", "aria-atomic": "true" }, el("div", {}, el("p", {}, words)));
+      root.replaceChildren(el("main", {}, el("div", {}, trick === "no h1" ? null : el("h1", {}, t("Notificacions", "Notificaciones"))),
+        el("div", {}, notice(t("Aquest servei està en fase de prova i s'està implementant de manera progressiva a La Meva Salut.", "Este servicio está en fase de prueba y se está implementando de manera progresiva en La Meva Salut."))),
+        el("section", { "aria-labelledby": "notifications-list-heading" }, trick === "no h2" ? null : el("h2", { id: "notifications-list-heading", tabindex: "-1" }, t("Llistat de notificacions", "Listado de notificaciones")),
+          trick === "no button" ? null : markAll, trick === "stray button" ? el("div", { role: "button" }, "Nou") : null, el("output", { "aria-live": "polite" }), ...content,
+          s.associated ? notice(t("Pots canviar de perfil per consultar les notificacions enviades a les persones a les quals tens accés autoritzat dins de La Meva Salut.", "Puedes cambiar de perfil para consultar las notificaciones enviadas a las personas a las cuales tienes acceso autorizado de La Meva Salut.")) : null),
+        sessionStorage.ward ? null : related()));
+      if (later) document.getElementById("notifications-list-heading")?.focus();
+      if (s.expiredBanner) root.append(el("p", {}, t("Avís: la sessió ha caducat per inactivitat. Torna a identificar-te per continuar.", "Aviso: la sesión ha caducado por inactividad. Vuelve a identificarte para continuar.")));
+      if (later && s.swapAtPage) sessionStorage.ward = "1";
+    };
+    draw(1);
   }
 
   /** LMS's own part of eConsulta: two buttons. Behind each is a frame that belongs to another application. */

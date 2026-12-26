@@ -24,8 +24,10 @@ export interface Card {
 export interface ListState {
   onPath: boolean; header: boolean; busy: boolean; titled: boolean; framed: boolean; captcha: boolean; expired: boolean; dialog: boolean;
   error: boolean; empty: boolean; odd: boolean; pager: boolean; notices: string[]; cards: Card[];
-  /** LMS's page control under the reports: the page shown, whether another follows, and how many reports there are. */
+  /** LMS's page control under reports and notifications: the page shown, whether another follows, and how many there are. */
   page: { number: number; next: boolean; total: number | null } | null;
+  /** Notifications only: how many LMS counts as unread, over all pages. */
+  unread?: number | null;
 }
 
 export type Row = [label: string, value: string];
@@ -65,6 +67,8 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
 
   const press = (el: Element | undefined) => {
     if (!(el instanceof HTMLElement)) return { pressed: false };
+    // Pressing a notification, or "mark all as read", cannot be undone. In that page only the next button may ever be pressed.
+    if (onPath(L.notifications.path) && main?.contains(el) && el !== nextPage()) return { pressed: false };
     el.click();
     return { pressed: true };
   };
@@ -109,6 +113,26 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return { found, odd: false };
   }
 
+  /** A date, a title and a text, in that order and each in its place even if empty. Then LMS's words for a link, if it leads outside. */
+  function notifications() {
+    const section = all(main, "h2").find((h) => is(text(h), L.notifications.heading))?.closest("section") ?? null;
+    const flat = (s: string | null) => (s ?? "").replace(/\s+/g, "").toLowerCase();
+    const items = all(section, "li");
+    const found = items.flatMap((li) => {
+      const el = li.firstElementChild!;
+      const [box, ...others] = [...(el?.children ?? [])].filter(seen);
+      const parts = [...(box?.children ?? [])];
+      if (li.children.length !== 1 || !el.matches('[role="button"]') || others.length || !/^SPAN SPAN SPAN( DIV)?$/.test(parts.map((p) => p.tagName).join(" "))) return [];
+      const [date, title, body, ...link] = parts.map(text) as [string, string, string, ...string[]];
+      // Only this label says whether it is read. LMS writes it in Spanish in every language. A text could say "Leída" too, so all of it must match.
+      const state = ["Leída", "No leída"].find((word) => flat(el.getAttribute("aria-label")) === flat(`Notificación: ${title}. ${body}. ${word}. Fecha: ${date}`));
+      return state ? [{ el, card: { section: state === "Leída" ? "read" : "unread", name: title, before: [date], after: [body, ...link] } }] : [];
+    });
+    const { markAll, pending } = L.notifications;
+    const count = all(section, "button").map((b) => /^(.+?)(?: \((\d+) (.+)\))?$/.exec(text(b))).find((m) => m && is(m[1]!, markAll) && (!m[3] || is(m[3], pending)));
+    return { found, odd: found.length !== items.length || all(section, '[role="button"]').length !== items.length, unread: count ? Number(count[2] ?? 0) : null };
+  }
+
   const nextPage = () => all(main, "button").find((b) => labelled(b, L.nextPage)) as HTMLButtonElement | undefined;
 
   function page(): ListState["page"] {
@@ -119,7 +143,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return { number: Number(number), next: !next.disabled, total: total ? Number(total) : null };
   }
 
-  function cards(screen: Exclude<Screen, "reports">) {
+  function cards(screen: Exclude<Screen, "reports" | "notifications">) {
     const S = L[screen];
     let section: string | null = null;
     const found: { el: Element; card: Card }[] = [];
@@ -162,13 +186,17 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
 
   function list(screen: Screen): ListState {
     const S = L[screen];
-    const { found, odd } = screen === "reports" ? reports() : cards(screen);
-    const blocks = all(main, "h1,h2,h3,p,span,div").filter((el) => !el.closest("button,a"));
+    const { found, odd, unread } = screen === "reports" ? { ...reports(), unread: undefined } : screen === "notifications" ? notifications() : { ...cards(screen), unread: undefined };
+    // The text of an item is never LMS's word about the list.
+    const outside = (el: Element) => !el.closest('button,a,[role="button"]');
+    const blocks = all(main, "h1,h2,h3,p,span,div").filter(outside);
     const said = (labels: string[]) => blocks.filter((el) => is(text(el), labels));
     const shown = alerts();
-    const starting = (labels: string[]) => leaves(main ?? document.createElement("div")).map(text).filter((t) => labels.some((l) => norm(t).startsWith(norm(l))));
+    const starting = (labels: string[]) => leaves(main ?? document.createElement("div")).filter(outside).map(text).filter((t) => labels.some((l) => norm(t).startsWith(norm(l))));
     const counters = starting(L.counter);
-    const error = said(S.errors).length > 0;
+    // LMS says "none" also for an answer without content. Its bell can tell that this is not so.
+    const lost = screen === "notifications" && !found.length && said(S.empty).length > 0 && all(document, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), L.notifications.bell));
+    const error = said(S.errors).length > 0 || lost;
     return {
       onPath: onPath(S.path),
       header: header(),
@@ -188,6 +216,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       notices: [...new Set([...said(S.notices).map(text), ...counters, ...starting(L.filter), ...shown])],
       cards: found.map((f) => f.card),
       page: page(),
+      unread,
     };
   }
 

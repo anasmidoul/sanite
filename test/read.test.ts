@@ -199,7 +199,7 @@ describe("reading", { concurrency: 3 }, () => {
   test("inspect shows the new pages, and opens nothing on them", () => session(async (go, w) => {
     for (const lang of ["ca", "es"] as const)
       for (const [page, seen] of [
-        ["notifications", /h2 "(Llistat de notificacions|Listado de notificaciones)"\n\s+button\n\s+span \(text hidden\)\n\s+ul\n\s+li x2\n\s+div role=button label=\(hidden\)\n\s+div\n/],
+        ["notifications", /h2 "(Llistat de notificacions|Listado de notificaciones)"\n\s+button\n\s+span \(text hidden\)\n\s+output\n\s+ul\n\s+li x2\n\s+div role=button label=\(hidden\)\n\s+div\n/],
         ["previous-meds", /button "(Tornar|Volver)"[^]*h1 "Medicació[nó]? ?anterior"[^]*button label=\(hidden\)[^]*h3 \(text hidden\)/],
         ["past-appointments", /h1 "(Cites anteriors|Citas anteriores)"[^]*ul label="Lista de navegación"[^]*h3 \(text hidden\)/],
         ["booking", /h1 "(Sol·licitud de cites d'atenció|Solicitud de citas de atención) prim[àa]ria"[^]*role=link label=\(hidden\)/],

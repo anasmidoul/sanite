@@ -30,6 +30,12 @@ export interface PastVisit {
   lines: string[]; notFound: string[];
 }
 
+export interface Notification {
+  date: string; title: string | null; body: string | null; unread: boolean;
+  /** Only when LMS shows it. A link that stays inside LMS is not visible in the list. */
+  linkText: string | null; notFound: string[];
+}
+
 export interface Report {
   number: number; date: string | null; title: string | null;
   /** LMS joins the two in one line, "centre - service", and nothing tells where one ends if a name has a dash too. */
@@ -40,7 +46,7 @@ export interface Report {
 export interface OpenedReport { readAt: string; person: Person; report: Report; /** The PDF in base64, or null if it was opened in the window. */ pdf: string | null }
 
 export interface ReadResult {
-  screen: Screen; readAt: string; person: Person; items: (Medication | Finished | Appointment | PastVisit | Report)[]; allPagesRead: boolean; lmsNotices: string[];
+  screen: Screen; readAt: string; person: Person; items: (Medication | Finished | Appointment | PastVisit | Report | Notification)[]; allPagesRead: boolean; lmsNotices: string[];
   /** Reports only: the dates LMS says it searched. */
   period?: { from: string; to: string } | null;
 }
@@ -247,17 +253,21 @@ export class Lms {
 
   /**
    * Waits until the list has settled into cards or LMS's own empty message. Everything else is an error.
+   * "page" and "old": the page wanted, and the items on the one before it.
    * "passing": only a link on this page is wanted, not its list. "after": the first day was changed. The list must be the one that begins at "day", and "old" is the one before it.
    */
-  async #list(screen: Screen, { page = 1, passing = false, after }: { page?: number; passing?: boolean; after?: { day: string; old: string } } = {}): Promise<ListState> {
+  async #list(screen: Screen, { page = 1, old, passing = false, after }: { page?: number; old?: Card[]; passing?: boolean; after?: { day: string; old: string } } = {}): Promise<ListState> {
     let held = "";
     let since = 0;
+    // These come all at once, after a loading sign.
+    const paged = screen === "reports" || screen === "notifications";
     // LMS shows the medication title once its requests are on their way. No request running after that means they all ended.
     const loaded = () => (this.#chrome.idle.get(this.#document) ?? 0) > (this.#opened ?? Infinity);
     const needed = (s: ListState) => {
       // LMS changes the period on screen before it has the new list. The old one under it can look just like the new one.
       if (after && sameList(s) === after.old) return this.#options.settleMs;
-      return s.cards.length ? (screen === "reports" || loaded() ? 600 : this.#options.settleMs) : s.empty && !passing ? this.#options.emptyMs[screen] : 3_000;
+      if (old && JSON.stringify(s.cards) === JSON.stringify(old)) return this.#options.settleMs; // Hardly a new page.
+      return s.cards.length ? (paged || loaded() ? 600 : this.#options.settleMs) : s.empty && !passing ? this.#options.emptyMs[screen] : 3_000;
     };
     const state = await this.#until<ListState>({ op: "list", screen }, (s) => {
       if (s.expired) throw new SaludError("session_expired");
@@ -270,7 +280,7 @@ export class Lms {
       // once the page is loaded. Time alone would turn a slow list into an empty one. Its agenda shows a loading
       // sign and no title until every answer is in, so there the signal can come too early and is not needed.
       if (s.empty && screen === "meds" && !passing && !loaded()) return false;
-      if (screen === "reports" && s.page && s.page.number !== page) return false;
+      if (paged && s.page && s.page.number !== page) return false;
       if (after && periodOf(s)?.from !== after.day) return false;
       if (!s.onPath || s.busy || !(s.error || s.odd || s.empty || s.cards.length || s.framed)) return false;
       return Date.now() - since >= needed(s);
@@ -293,6 +303,7 @@ export class Lms {
 
   async read(screen: Screen, expected: Person, from?: string): Promise<ReadResult> {
     if (screen === "reports") return this.#reports(expected, from);
+    if (screen === "notifications") return this.#notifications(expected);
     let list: ListState;
     let items: ReadResult["items"] = [];
     if (screen === "previous-meds" || screen === "past-appointments") {
@@ -300,7 +311,7 @@ export class Lms {
       const parent = LABELS.links[screen].from;
       await this.#visit(parent, expected);
       await this.#list(parent, { passing: true });
-      await this.#until<{ pressed: boolean; dialog?: boolean }>({ op: "follow", to: screen }, (r) => r.pressed, (last) => new SaludError(last?.dialog ? "blocked" : "no_link"), this.#options.settleMs);
+      await this.#follow(screen);
       this.#opened = undefined;
       list = await this.#list(screen);
       items = list.cards.map((card) => (screen === "previous-meds" ? toFinished(card) : toPastVisit(card)));
@@ -319,6 +330,28 @@ export class Lms {
     return { screen, readAt: new Date().toISOString(), person: expected, items, allPagesRead: !list.pager, lmsNotices: list.notices };
   }
 
+  /** Presses LMS's own link to another page. */
+  async #follow(to: LinkedPage): Promise<void> {
+    const { dialog } = await this.#until<{ pressed: boolean; dialog?: boolean }>({ op: "follow", to }, (r) => r.pressed || r.dialog === true,
+      (last) => new SaludError(last ? "no_link" : "temporary"), this.#options.detourMs);
+    if (dialog) throw new SaludError("blocked");
+  }
+
+  /** The list has the whole text, so none is opened: that would mark it as read. */
+  async #notifications(expected: Person): Promise<ReadResult> {
+    // By the bell, never by address: that can load LMS's old page, and what that one marks as read is not known.
+    // The page it is on may still be loading, or may fail.
+    await this.#visit(LABELS.links.notifications.from, expected);
+    await this.#follow("notifications");
+    const first = await this.#list("notifications");
+    const cards: Card[] = [];
+    for await (const page of this.#pages("notifications", first)) cards.push(...page);
+    const items = cards.map(toNotification);
+    if (first.unread !== items.filter((n) => n.unread).length) throw new SaludError("page_changed");
+    await this.#check(expected);
+    return { screen: "notifications", readAt: new Date().toISOString(), person: expected, items, allPagesRead: !first.pager || first.page?.total === items.length, lmsNotices: first.notices };
+  }
+
   /** The first page of reports, from LMS's own first day or from the day asked for. */
   async #firstReports(expected: Person, from: string | undefined): Promise<ListState> {
     await this.#visit("reports", expected);
@@ -335,16 +368,16 @@ export class Lms {
     return this.#list("reports", { after: { day: day.split("-").reverse().join("/"), old: sameList(usual) } });
   }
 
-  /** Every page of the list of reports. Only while a page is in use is it also the one on screen. */
-  async *#pages(first: ListState): AsyncGenerator<Card[]> {
+  /** Every page of a list. Only while a page is in use is it also the one on screen. */
+  async *#pages(screen: "reports" | "notifications", first: ListState): AsyncGenerator<Card[]> {
     yield first.cards;
     for (let list = first; list.page?.next; ) {
       const { number, total } = list.page;
       await this.#press({ op: "next", page: number }, "page_changed");
       const period = JSON.stringify(periodOf(list));
-      list = await this.#list("reports", { page: number + 1 });
-      // A list that grew or shrank meanwhile would show a report twice, or not at all.
-      if (!list.page || list.page.total !== total || !list.cards.length || JSON.stringify(periodOf(list)) !== period) throw new SaludError("temporary");
+      list = await this.#list(screen, { page: number + 1, old: list.cards });
+      // A list that grew or shrank meanwhile would show an item twice, or not at all.
+      if (!list.page || list.page.total !== total || list.unread !== first.unread || !list.cards.length || JSON.stringify(periodOf(list)) !== period) throw new SaludError("temporary");
       yield list.cards;
     }
   }
@@ -353,7 +386,7 @@ export class Lms {
   async #reports(expected: Person, from?: string): Promise<ReadResult> {
     const first = await this.#firstReports(expected, from);
     const cards: Card[] = [];
-    for await (const page of this.#pages(first)) cards.push(...page);
+    for await (const page of this.#pages("reports", first)) cards.push(...page);
     await this.#check(expected);
     this.#shown = { cards, total: first.page?.total ?? null, from };
     return {
@@ -368,7 +401,7 @@ export class Lms {
   async openReport(number: number, inWindow: boolean, expected: Person): Promise<OpenedReport> {
     const first = await this.#firstReports(expected, this.#shown?.from);
     const read: Card[] = [];
-    for await (const cards of this.#pages(first)) {
+    for await (const cards of this.#pages("reports", first)) {
       const index = number - 1 - read.length;
       const card = cards[index];
       read.push(...cards);
@@ -524,9 +557,7 @@ export class Lms {
     await this.#goTo(path);
     await this.#settle();
     if (linked) {
-      const { dialog } = await this.#until<{ pressed: boolean; dialog?: boolean }>({ op: "follow", to: linked }, (r) => r.pressed || r.dialog === true,
-        (last) => new SaludError(last ? "no_link" : "temporary"), this.#options.detourMs);
-      if (dialog) throw new SaludError("blocked");
+      await this.#follow(linked);
       await this.#settle({ from: path });
     }
     // The new screens are shown as they open. Pressing a notification would mark it as read.
@@ -614,6 +645,14 @@ function toPastVisit(card: Card): PastVisit {
   if (more.length || card.before.length > 1 || card.titles!.length > 1) throw new SaludError("page_changed");
   const visit = { date: date || null, time: time || null, type: card.titles![0] || null, modality: card.before[0] || null, lines: card.after.filter(Boolean) };
   return { ...visit, notFound: Object.entries(visit).flatMap(([field, value]) => (value?.length ? [] : [field])) };
+}
+
+function toNotification(card: Card): Notification {
+  const [date] = card.before as [string];
+  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date)) throw new SaludError("page_changed");
+  const [body, link] = card.after as [string, string?];
+  const notFound = Object.entries({ title: card.name, body, linkText: link }).flatMap(([field, value]) => (value === "" ? [field] : []));
+  return { date, title: card.name || null, body: body || null, unread: card.section === "unread", linkText: link || null, notFound };
 }
 
 function toReport(card: Card, number: number): Report {
