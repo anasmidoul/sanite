@@ -62,9 +62,11 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
   const reasons = saying((words) => kindOf(words) !== -1).map((el) => ({ el, title: said(el), kind: kindOf(fold(said(el))) }));
   const CONTROLS = 'a,button,input[type="submit"],input[type="button"],[role="button"],[role="link"],[onclick]';
   const pressable = (el: Element) => el.closest(CONTROLS) !== null || getComputedStyle(el).cursor === "pointer";
+  /** The only words with "cancel" that may be pressed: they open the list, and each visit there has a button of its own to cancel it. */
+  const SEE_OR_CANCEL = /^consultar? [oiy] an[ul]+.?lar? (les (teves|meves)|tus|mis) cit[ae]s$/;
   // The way to the list of visits, in these forms only: behind any other button a page without visits could pass for that list. The pictures of the manual have it as "Veure las teves cites" and "Verure las teves cites".
-  const ways = saying((words) => /^((ve\w*r\w*|consultar?|gestionar?|gestion? de|mostrar?|ll?ista(t|do)? de|agenda de) )?((les|las|tus|mis|sus|teves|meves|seves|totes|todas|properes|proxim[ea]s) )*cit[ae]s( (programad[ea]s|pendents|pendientes|properes|proxim[ea]s))?$/.test(words));
-  const usual = ways.find((el) => /^ve/i.test(said(el)));
+  const ways = saying((words) => /^((ve\w*r\w*|consultar?|gestionar?|gestion? de|mostrar?|ll?ista(t|do)? de|agenda de) )?((les|las|tus|mis|sus|teves|meves|seves|totes|todas|properes|proxim[ea]s) )*cit[ae]s( (programad[ea]s|pendents|pendientes|properes|proxim[ea]s))?$/.test(words) || SEE_OR_CANCEL.test(words));
+  const usual = ways.find((el) => /^ve/i.test(said(el)) || SEE_OR_CANCEL.test(fold(said(el))));
   const [way, ...moreWays] = ways.filter(pressable);
   const visitsLink = usual ?? (moreWays.length ? undefined : way);
 
@@ -182,17 +184,27 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
 
   /** Whatever finds a control: only "older.send" may press what sends, and nothing here may press what cancels, saves or ends something. */
   const FINAL = /submit|envia|confirm|accept|acept|an[ul]+.?l?a(r|\b)|cancel|descarreg|descarg|descon|sortir|salir|esborr|elimin|borrar/;
+  const opensList = q.op === "older.visits" && SEE_OR_CANCEL.test(fold(said(visitsLink))); // Its id can speak of cancelling too.
   const isFinal = (el: Element): boolean => {
     const around = el.parentElement?.closest('a,button,label,[role="button"],[role="link"],[role="option"],[role="menuitem"]');
     return [el, ...el.querySelectorAll("*")].some((e) => {
-      const words = fold([said(e), e.getAttribute("aria-label"), e.getAttribute("title")].join(" "));
-      return FINAL.test(`${words} ${e.id.toLowerCase()}`) || /sol.?licit|solicit/.test(words); // In an id, "solicitar" can stand for any part of asking for a visit.
+      const words = [said(e), e.getAttribute("aria-label") ?? "", e.getAttribute("title") ?? ""].map((w) => (opensList ? fold(w).replace(SEE_OR_CANCEL, "") : fold(w))).join(" ");
+      return FINAL.test(opensList ? words : `${words} ${e.id.toLowerCase()}`) || /sol.?licit|solicit/.test(words); // In an id, "solicitar" can stand for any part of asking for a visit.
     }) || (around ? isFinal(around) : false);
   };
   const press = (el: HTMLElement | undefined) => {
     if (!el || state.busy || state.popup || (q.op !== "older.send" && isFinal(el))) return { pressed: false };
     el.click();
     return { pressed: true };
+  };
+
+  /** What to press for these words: themselves, or the one link that stands next to them, in a row that says nothing else. */
+  const linkOf = (text: HTMLElement | undefined) => {
+    if (!text || text.closest("a,button")) return text;
+    let row = text;
+    while (row.parentElement && row.parentElement !== main && said(row.parentElement) === said(text)) row = row.parentElement;
+    const links = all(row, 'a,button,input[type="submit"],input[type="button"]');
+    return links.length === 1 ? links[0] : text;
   };
 
   /** Notes in the page that its last button was pressed, also by the person. */
@@ -223,16 +235,9 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
       return { held: false, words: whole.slice(0, 60), more: rows.length - whole.length, hidden };
     }
     case "older.visits":
-      return press(state.reasons.length ? visitsLink : undefined);
-    case "older.reason": {
-      const text = state.reasons.length ? offered.find((r) => r.title === q.want)?.el : undefined;
-      if (!text || text.closest("a,button")) return press(text);
-      // The link can stand next to the words, in a row that says nothing else.
-      let row = text;
-      while (row.parentElement && row.parentElement !== main && said(row.parentElement) === q.want) row = row.parentElement;
-      const links = all(row, 'a,button,input[type="submit"],input[type="button"]');
-      return press(links.length === 1 ? links[0] : text);
-    }
+      return press(linkOf(state.reasons.length ? visitsLink : undefined));
+    case "older.reason":
+      return press(linkOf(state.reasons.length ? offered.find((r) => r.title === q.want)?.el : undefined));
     case "older.month":
       return press(state.month === q.want ? next : undefined); // Pressing twice must not skip a month.
     case "older.day":
