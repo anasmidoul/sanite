@@ -1,5 +1,7 @@
 # salud
 
+English | [Català](README.ca.md) | [Castellano](README.es.md)
+
 A command-line tool for macOS that shows you **your own** prescriptions, appointments,
 reports, notifications and free appointment slots from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
 
@@ -39,6 +41,10 @@ npm link           # makes "salud" available in every terminal (undo: npm rm -g 
 Without `git`: on GitHub, choose Code > Download ZIP and unpack it. Type `cd ` with a space, drag the folder into the Terminal window, press Enter, and go on with `npm ci`.
 
 If you skip `npm link`, or it ends with `EACCES` (usual with the installer from nodejs.org), don't use `sudo`: write `node dist/main.js` wherever this page says `salud`.
+This works only inside the salud-cli folder: in every new Terminal window, first type `cd ` with a space, drag the folder into the window and press Enter.
+
+To update: run `salud logout`, then `git pull` and `npm ci` in the salud-cli folder. `git pull` alone changes nothing. With a ZIP, unpack the new one and
+repeat all the install steps in the new folder, also `npm link`. If an AI program uses `salud`, restart it afterwards.
 
 ## Use
 
@@ -77,7 +83,7 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud reports 3` | The text of report number 3, laid out as on its pages. If it cannot be read for certain, it shows no values and says why |
 | `salud reports 3 --window` | Opens the original of report number 3 in a new tab of the Chrome window |
 | `salud notifications [--json]` | Date, title and text of every notification, whether La Meva Salut shows it as unread, and the text of its link if it shows one. It opens none of them |
-| `salud slots [--json]` | The reasons for a primary care visit that La Meva Salut lists, numbered by section, and whether each one leads to slots. It opens none of them |
+| `salud slots [--json]` | The reasons for a primary care visit that La Meva Salut lists, numbered and in sections, and whether each one leads to slots. It opens none of them |
 | `salud slots 4 [YYYY-MM-DD] [--json]` | The first free slot La Meva Salut proposes for reason number 4, and the hours it shows for that day or for the day you give. It reserves nothing. See [below](#free-slots) |
 | `salud book 4 YYYY-MM-DD 09:30` | Puts exactly that slot on screen in the Chrome window and waits. You send it or not. Then it looks at your agenda. See [below](#booking) |
 | `salud book` | If it is still open what became of an earlier booking: shows your upcoming appointments and lets you settle it |
@@ -154,14 +160,14 @@ window and press "Enviar sol·licitud" ("Enviar solicitud") yourself, then press
   test asks it to in every way it can. It writes no comment and answers no question. If La Meva Salut asks one, the tool stops.
 - Then it reads your agenda again. It says **BOOKED** only if a visit with that day and hour is there now and was not there before.
 - Otherwise it says **UNKNOWN** (exit code 34), never "not booked". La Meva Salut can keep an older copy of the agenda for about five minutes, so a new booking may
-  not show at once. Look again later, or call your centre. The tool never tries again by itself. You also get UNKNOWN if you decided not to send it: the tool cannot see that.
+  not show at once. Look again later, or call your centre. The tool never tries again by itself. You also get UNKNOWN if you decided not to send it.
 - After UNKNOWN, or if you leave before the answer, the next `salud book`, also without a slot, first shows your upcoming appointments and when the earlier booking was prepared.
   You must type that it is settled. If it was for another person, open that person's record first. To remember this, the tool
-  keeps one small file with only a time in it, `~/Library/Caches/salud-cli/booking`. It stays after logout, until the question is settled.
+  keeps one small file with only a date and a time in it, `~/Library/Caches/salud-cli/booking`. It stays after logout, until the question is settled.
 - After you press the button, leave the page open until La Meva Salut has answered. The tool waits for that too before it goes to another page. How the real page looks while it
   sends is not known: if it showed no change for more than six seconds, the tool could leave too early.
-- Any other `salud` command that you type later takes away a slot that you have not sent, or a request that you are writing in that window.
-- While it waits for you, the 15-minute limit does not count and other commands are refused. The 60-minute limit still counts. If the session ends meanwhile, the
+- A later `salud` command that opens a page takes away a slot that you have not sent, or a request that you are writing in that window.
+- While it waits for you, the 15-minute limit does not count, and other commands are refused, except `salud status` and `salud logout`. The 60-minute limit still counts. If the session ends meanwhile, the
   result is UNKNOWN.
 - If there is already a visit on that day at that hour, or the slot is gone, it starts nothing (33, 31).
 
@@ -187,7 +193,7 @@ Every failure has its own message on the error output and its own exit code, and
 | 11 / 13 | Another command is running / a session is already open |
 | 15 | Stopped before finishing |
 | 16 / 17 | The login is not finished / more than one tab is open |
-| 18 | The Chrome window was closed |
+| 18 | The Chrome window was closed, or the time limit passed |
 | 20 / 21 / 22 | No report with that number / it has no document / the list of reports or reasons is not the one you last saw, so the number may mean something else |
 | 23 / 24 / 25 | The report is a picture / cannot be read for certain / is damaged, locked or too large. No values are shown |
 | 26 | La Meva Salut shows no link to that page. It does not mean there is nothing to see. For `slots`, your centre may not offer online booking |
@@ -215,7 +221,7 @@ recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool re
 that item's `notFound`.
 
 `salud slots` has `kind` `bookingReasons` and `items` with `number`, `section`, `title` and `kind` (`null` if the tool does not know it). With a number, `kind` is
-`freeSlots`, with `reason`, `proposal` and `day`. Both have `outcome` and `meaning`, one sentence that says it, in place of `status`. In `day`, `shown` is `hours`, `none`,
+`freeSlots`, with `reason`, `proposal` and `day`. Both have `outcome` and `meaning`, a short text that explains it, in place of `status`. In `day`, `shown` is `hours`, `none`,
 `closed` (the day cannot be chosen) or `outside` (the tool did not look). If the command fails, nothing is printed on the standard output, so check the exit code.
 
 ## Use with an AI assistant
@@ -232,12 +238,14 @@ salud logout         # ends the session, and the AI's access with it
   may also keep the conversation on your disk. `salud` cannot take anything back.
 - The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots.
 - It can put a booking on screen, like `salud book`. **It cannot send it: only you can**, in the Chrome window. While a booking or a
-  request that you write is on screen, the tool refuses the AI everything else, until you have sent it or left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. The 15-minute limit still counts then. It does not notice other
+  request that you write is on screen, the tool refuses the AI everything else, until you have sent it or left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. The 15-minute limit still counts then, except while `salud book` waits in the terminal. It does not notice other
   pages on which you go on by hand, such as La Meva Salut's questions about a reason: ask the AI nothing until you are done there. After UNKNOWN, only you can allow a new booking, in the terminal: `salud book`.
+- An AI program gets at most about three minutes for one answer. With about 20 or more upcoming visits, fewer if La Meva Salut is slow, the list does not finish and
+  the AI gets an error. `salud appointments` in the terminal has no such limit.
 - Looking for a free slot sends La Meva Salut the reason for the visit. The AI is told to do that only for a reason you chose, but the tool cannot check it.
 - It cannot log in, choose the person, turn its access on, show a report in the window, log out, or send, change or cancel anything. If La Meva
   Salut asks for you while the AI reads, the Chrome window comes to the front.
-- The session process checks this, not the AI program: without your yes it tells an AI only whether a session is open, since when and for how long.
+- The session process checks this, not the AI program: without your yes it tells an AI only whether a session is open, since when, and how many minutes are left.
 - The lists leave out your name and the name of the person you represent. **The text of a report can hold your name and
   identity numbers**, and notes, comments and notifications can too.
 - Every answer carries today's date, the warnings, the period and whether anything is missing. An AI can still leave them
@@ -292,11 +300,13 @@ default_tools_approval_mode = "prompt"
   you that there is more in the Chrome window (`moreInWindow` in the JSON). La Meva Salut may fetch the document when the visit is opened.
 - La Meva Salut may add some things to an opened visit or prescription a moment later, such as the address, an attached document or the last dispensing. The tool waits
   about six seconds for them, on every visit, so a long agenda takes a while. "Not found", "-" or no line about a document can therefore also mean that La Meva Salut was slower than that, or could not load it.
-- A block that the tool does not know on an opened prescription is not printed. A line tells you that there is more in the Chrome window (`moreInWindow`).
-- Both are reached through La Meva Salut's own links. If the agenda shows no link to past appointments, you get exit code 26, which
+- Something the tool does not know on an opened prescription, or on its card or the card of a visit, is not printed. A line tells you that there is more in the Chrome window (`moreInWindow`).
+- Finished prescriptions and past appointments are reached through La Meva Salut's own links. If the agenda shows no link to past appointments, you get exit code 26, which
   does not mean there are none.
 - La Meva Salut writes the centre and the service of a report as one text, and calls the report by its description or, if
   it has none, by its type. The tool prints both as they are and does not split or sort them.
+- **eConsulta messages are not read.** La Meva Salut shows them inside a frame that belongs to another application. According to its public code, a failed
+  load leaves that frame blank, without an error, so the tool could not tell a failure from "no messages". Whether opening it marks something as read is not known. Read them in La Meva Salut.
 - Old screens shown inside a frame and the Aranese version of the site are not read. If prescriptions
   or appointments come on several pages, only the first is read, with a warning. All pages of reports and of notifications are read, and counted
   against La Meva Salut's own total.
@@ -306,13 +316,15 @@ default_tools_approval_mode = "prompt"
   only shown if the space or the table lines around it make clear that it is one row. The value then stands on a line of its own
   between the lines of its name, with a blank line before and after the row. Otherwise the report is refused, even if a person
   would understand it.
-- In tests with invented reports, about one in 15 with one simple table is refused, one in seven with several tables below each
+- In tests with invented reports, about one in 12 with one simple table is refused, one in six with several tables below each
   other, and more than half of those with tables side by side. Results in larger or smaller letters than the rest also make a
   refusal more likely.
 - The tool cannot tell two cells apart if the file writes them as one text, or if one instruction of the file writes them
   with hardly any room between them. The tests use invented reports, so a layout that none of them has could still come
   out wrong. A value about halfway between two headings, or between the lines of two names, stays about halfway: look at
-  the original.
+  the original. Dates, times and small whole numbers are known as headings. With other numbers as headings, such as "1/10", "0.5" or "2000", the value stays in its order but can
+  come out nearer to the heading beside its own.
+- A PDF that unpacks to hundreds of megabytes can end the command with an error of Node.js instead of a clear message. No values are shown then.
 - La Meva Salut's page has nothing that marks a report as read. Whether its server notes that you opened one is not known; assume it does.
 - **Free slots**: only reasons that lead straight to a proposal, and only La Meva Salut's new booking page. Its old one opens another application, which the tool
   cannot read. The page can be slow: a search may take two minutes or more. La Meva Salut's AI assistant is never opened, because it can book by itself.
@@ -331,11 +343,13 @@ default_tools_approval_mode = "prompt"
 - Until you press Enter in the terminal, the tool sends **nothing** to that Chrome window, so it cannot see your
   login. A test checks that not one byte is sent.
 - It never reads cookies, storage, tokens or browsing history. It never calls the site's private interface. After you
-  press Enter it asks Chrome for the address of the open tab, and keeps only one word of it, such as "login page".
+  press Enter it asks Chrome for the address of the open tab, and keeps only what kind of page it is, such as "login page".
 - To read a report, a small piece of the tool's code runs in the page itself while the report arrives ([`catchFile`](src/agent.ts)):
   usually a few seconds, at most 40. It only takes the PDF from memory, or opens it in a new tab, and stops it from being saved. From the first report on, that Chrome window saves no file at
   all, not even one you ask for yourself, until the session ends. A file that you saved from it before is in the temporary folder and is **deleted with it**: move it out first.
-- The tool writes no health data to disk and sends nothing to anybody but La Meva Salut. It has no telemetry and no log. Chrome itself
+- The tool writes no health data to disk and sends nothing to anybody but La Meva Salut. It has no telemetry and no log.
+  La Meva Salut's own pages also start an outside analytics service (Piwik PRO), according to their public code, as they do in any browser. What it
+  records is not known and may depend on your answer to the cookie notice. Chrome itself
   keeps a cache inside the temporary profile, in `~/Library/Caches/salud-cli`, which is deleted when the session
   ends. After a crash or power cut, the next `salud` command deletes it. If it cannot be deleted, the tool says so (exit code 38).
 - Your terminal may keep what was printed in its scrollback.
@@ -349,14 +363,16 @@ default_tools_approval_mode = "prompt"
 
 `salud inspect meds` prints only tag names, roles, counts and labels from a fixed list in the tool's own code. All
 other text becomes `(text hidden)`. Counts can still show how many prescriptions, appointments or reports you have,
-whether the first one has notes or a last dispensing, and which reports have an image. Read the report before you share it, and never share the output of
-`meds`, `appointments`, `reports`, `notifications` or `slots`.
+whether the first one has notes or a last dispensing, and which reports have an image. Read the output before you share it, and never share the output of
+`meds`, `appointments`, `reports`, `notifications`, `slots` or `book`.
 
 For `previous-meds`, `past-appointments`, `notifications` and `booking` the tool presses La Meva Salut's own link to that
 page, and opens nothing on it: pressing a notification, for example, would mark it as read. `salud inspect page` presses
 nothing at all: open the page yourself first. A page that belongs to another site shows only as a frame that cannot be read.
 After you choose a reason for a visit, every booking page except the calendar is refused, because its structure alone could
 tell the reason.
+
+If the Chrome window stays blank for more than half a minute, close it and run `salud login` again.
 
 If `login` stops at a La Meva Salut page and offers it, type `inspect` instead of only pressing Enter. The window then stays open
 for `salud inspect` alone; the commands that read your record refuse to work.
@@ -366,7 +382,7 @@ for `salud inspect` alone; the commands that read your record refuse to work.
 | | Invented portal (automated, real Chrome) | Real site |
 |---|---|---|
 | Login by hand, then finding the tab and the person | yes | yes, 24 December 2026, one account, in Catalan |
-| Opening both screens and `inspect` | yes | yes, same day. That account has the new version of both |
+| Opening prescriptions and appointments, and `inspect` | yes | yes, same day. That account has the new version of both |
 | Reading a prescription or an appointment, field by field | yes | **not yet** |
 | Finished prescriptions and past appointments | yes | **not yet** |
 | `inspect reports` | yes | yes, same day |
@@ -386,7 +402,7 @@ code. Until somebody has compared them with a real record, check what the tool p
 ## Development
 
 ```sh
-npm run check   # types, lint and tests. Needs Chrome; takes about ten minutes
+npm run check   # types, lint and tests. Needs Chrome; takes about a quarter of an hour
 ```
 
 The tests run the real commands and real Chrome against an invented portal with invented people
@@ -402,6 +418,8 @@ The tests run the real commands and real Chrome against an invented portal with 
 - [src/mcp.ts](src/mcp.ts): what an AI program can ask for. It uses the official
   [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), at one exact version. These two are the only packages the tool needs to run
 - [src/labels.ts](src/labels.ts): every Catalan and Spanish text the tool looks for
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) before you change something, and [SECURITY.md](SECURITY.md) to report a weakness.
 
 ## Licence
 
