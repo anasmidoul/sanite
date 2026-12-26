@@ -20,8 +20,10 @@ You need macOS, Node.js 24 and Google Chrome.
 
 ```sh
 npm ci
-npm run check    # types, lint and all tests, with real Chrome windows that you do not see. About a quarter of an hour
+npm run check
 ```
+
+`npm run check` checks types and lint and runs all tests, with real Chrome windows that you do not see. It takes about a quarter of an hour.
 
 - `src/agent.ts` runs inside the page. `src/lms.ts` decides what to open and when to trust it. `src/daemon.ts` owns the session.
 - `test/portal.ts` is the invented site. Copy the structure of the real one, never its content.

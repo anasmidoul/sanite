@@ -37,9 +37,11 @@ Escriu aquestes línies a l'aplicació Terminal:
 ```sh
 git clone https://github.com/anasmidoul/salud-cli.git
 cd salud-cli
-npm ci             # instal·la les eines de compilació i compila l'eina
-npm link           # fa que "salud" funcioni a tots els terminals (per desfer-ho: npm rm -g salud-cli)
+npm ci
+npm link
 ```
+
+`npm ci` instal·la les eines de compilació i compila l'eina. `npm link` fa que `salud` funcioni a tots els terminals. Per desfer-ho: `npm rm -g salud-cli`.
 
 Sense `git`: a GitHub, tria Code > Download ZIP i descomprimeix el fitxer. Escriu `cd ` amb un espai, arrossega la carpeta a la finestra del Terminal, prem Enter i continua amb `npm ci`.
 
@@ -52,21 +54,23 @@ repeteix tots els passos de la instal·lació a la carpeta nova, també `npm lin
 ## Ús
 
 ```sh
-salud login          # obre Chrome. Inicia la sessió, espera la pàgina d'inici, torna aquí i prem Enter
-salud meds           # medicació vigent
-salud meds --previous                 # medicació anterior, ja finalitzada
-salud appointments   # properes cites
-salud appointments --past             # cites anteriors
-salud reports        # llista numerada d'informes i resultats de laboratori dels últims dos anys
-salud reports --from 2020-01-31       # el mateix, a partir d'aquell dia
-salud reports 3      # el text de l'informe número 3 de l'última llista que has vist
-salud notifications  # les teves notificacions, amb el text sencer
-salud slots          # els motius de visita d'atenció primària, numerats
-salud slots 4        # la primera hora lliure per al motiu número 4 d'aquella llista, i les hores lliures d'aquell dia
-salud slots 4 YYYY-MM-DD              # el mateix, amb les hores lliures d'aquell dia (de dilluns a divendres)
-salud book 4 YYYY-MM-DD 09:30         # posa aquella hora a la pantalla. La comproves i l'envies tu
-salud logout         # tanca la sessió, tanca Chrome i n'esborra les dades
+salud login
+salud meds
+salud meds --previous
+salud appointments
+salud appointments --past
+salud reports
+salud reports --from 2020-01-31
+salud reports 3
+salud notifications
+salud slots
+salud slots 4
+salud slots 4 YYYY-MM-DD
+salud book 4 YYYY-MM-DD 09:30
+salud logout
 ```
+
+Després de `salud login`, inicia la sessió a la finestra de Chrome, espera la pàgina d'inici, torna al terminal i prem Enter.
 
 La Meva Salut ha d'estar en **català o castellà**. Si et mostra l'avís de galetes, respon-lo abans de prémer Enter: Chrome
 comença buit, i per això l'avís torna a sortir cada vegada que inicies la sessió.
@@ -81,13 +85,13 @@ Si pots obrir l'historial de més d'una persona, primer tria la persona a la fin
 | `salud meds --previous [--json]` | Medicació anterior: només el nom i la data de finalització. No n'obre cap |
 | `salud appointments [--json]` | Data, hora, tipus, centre, lloc, servei, professional, observacions |
 | `salud appointments --past [--json]` | Cites anteriors tal com les mostra la llista: data, hora, títol, modalitat de la visita i les línies de sota, com ara el servei i el lloc. No n'obre cap |
-| `salud reports [--json]` | Número, data, títol, centre i servei de cada informe, si té un PDF o una imatge, i el període consultat. No n'obre cap |
+| `salud reports [--json]` | Número, data, títol, centre i servei de cada informe o resultat de laboratori, si té un PDF o una imatge, i el període consultat. No n'obre cap |
 | `salud reports --from 2020-01-31 [--json]` | El mateix, a partir d'aquell dia. El dia s'ha d'escriure així, des de 1990-01-01 fins avui |
 | `salud reports 3` | El text de l'informe número 3, disposat com a les seves pàgines. Si no es pot llegir amb certesa, no mostra cap valor i diu per què |
 | `salud reports 3 --window` | Obre l'original de l'informe número 3 en una pestanya nova de la finestra de Chrome |
 | `salud notifications [--json]` | Data, títol i text de cada notificació, si La Meva Salut la mostra com a no llegida, i el text de l'enllaç si en mostra un. No n'obre cap |
 | `salud slots [--json]` | Els motius de visita d'atenció primària que La Meva Salut té a la llista, numerats per apartats, i si cadascun porta a hores lliures. No n'obre cap |
-| `salud slots 4 [YYYY-MM-DD] [--json]` | La primera hora lliure que La Meva Salut proposa per al motiu número 4, i les hores que mostra per a aquell dia o per al dia que indiquis. No reserva res. Mira [més avall](#hores-lliures) |
+| `salud slots 4 [YYYY-MM-DD] [--json]` | La primera hora lliure que La Meva Salut proposa per al motiu número 4, i les hores que mostra per a aquell dia o per al dia que indiquis, de dilluns a divendres. No reserva res. Mira [més avall](#hores-lliures) |
 | `salud book 4 YYYY-MM-DD 09:30` | Posa exactament aquella hora a la pantalla, a la finestra de Chrome, i espera. Tu l'envies o no. Després mira la teva agenda. Mira [més avall](#reservar-una-cita) |
 | `salud book` | Si encara no se sap com va acabar una reserva anterior: mostra les teves properes cites i et deixa resoldre-ho |
 | `salud login --ai` | El mateix que `login`, i durant aquesta sessió un programa d'IA pot llegir el teu historial. Mira [més avall](#ús-amb-un-assistent-dia) |
@@ -167,6 +171,7 @@ de Chrome i prem-hi tu «Enviar sol·licitud» («Enviar solicitud»). Després 
 - Després d'UNKNOWN, o si marxes abans de la resposta, el següent `salud book`, també sense cap hora, primer mostra les teves properes cites i quan es va preparar la reserva anterior.
   Has d'escriure que ja està resolta (en anglès: «settled»). Si era per a una altra persona, obre primer l'historial d'aquella persona. Per recordar-ho, l'eina
   conserva un fitxer petit que només conté una data i una hora, `~/Library/Caches/salud-cli/booking`. Es conserva després de tancar la sessió, fins que això queda resolt.
+- Prem el botó només quan l'eina hagi dit que l'hora està a punt. Si l'ordre s'atura abans, l'eina obre la teva agenda de seguida, encara que ja l'hagis premut. Després del codi de sortida 7, en canvi, la pàgina es queda oberta.
 - Quan hagis premut el botó, deixa la pàgina oberta fins que La Meva Salut hagi respost. L'eina també ho espera abans d'anar a una altra pàgina. No se sap quin aspecte té la pàgina real mentre
   envia: si no mostrés cap canvi durant més de sis segons, l'eina podria marxar-ne massa aviat.
 - Una ordre posterior de `salud` que obri una pàgina treu de la pantalla una hora que no hagis enviat, o una sol·licitud que estiguis escrivint en aquella finestra.
@@ -233,9 +238,11 @@ reconeix. `WARNING: ... PARTIAL` (avís: parcial) vol dir que la llista té més
 Està **desactivat** fins que tu ho permets, i només per a una sessió cada vegada:
 
 ```sh
-salud login --ai     # inicia la sessió com sempre, confirma la persona, llegeix l'avís, escriu yes
-salud logout         # acaba la sessió, i amb ella l'accés de la IA
+salud login --ai
+salud logout
 ```
+
+Amb `salud login --ai`, confirma la persona, llegeix l'avís i escriu yes. `salud logout` també acaba l'accés de la IA.
 
 - **El que llegeix la IA surt del teu Mac.** Va a l'empresa que gestiona la IA, amb les condicions d'aquella empresa. El programa d'IA
   també pot conservar la conversa al teu disc. `salud` no en pot recuperar res.
@@ -283,6 +290,8 @@ tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
 
+Sense `npm link`, escriu aquestes dues línies en lloc seu: `command = "/full/path/to/node"` i `args = ["/full/path/to/salud-cli/dist/main.js", "mcp"]`.
+
 ## Límits coneguts
 
 - Pot ser que La Meva Salut no ho mostri tot. Alguns centres no estan connectats a la seva agenda, i pot amagar sense dir-ho una
@@ -303,7 +312,9 @@ default_tools_approval_mode = "prompt"
   t'avisa que hi ha més informació a la finestra de Chrome (`moreInWindow` al JSON). Pot ser que La Meva Salut descarregui el document quan s'obre la visita.
 - La Meva Salut pot afegir algunes coses a una visita o una prescripció oberta un moment més tard, com ara l'adreça, un document adjunt o l'última dispensació. L'eina les espera
   uns sis segons, a cada visita, i per això una agenda llarga triga una estona. «Not found» (no trobat), «-» o que no hi hagi cap línia sobre un document, doncs, també poden voler dir que La Meva Salut ha trigat més que això, o que no ho ha pogut carregar.
-- El que l'eina no coneix d'una prescripció oberta, o de la seva targeta o la targeta d'una visita, no es mostra. Una línia t'avisa que hi ha més informació a la finestra de Chrome (`moreInWindow`).
+- Un bloc o una fila que l'eina no coneix d'una prescripció oberta, i una línia de més a la seva targeta o a la targeta d'una visita, no es mostren: una línia t'avisa que hi ha més informació
+  a la finestra de Chrome (`moreInWindow`). Un text que La Meva Salut posés en un altre lloc d'una prescripció oberta o d'una targeta passaria desapercebut. També hi passaria desapercebuda una línia de més a la targeta d'una visita que no hi mostra cap lloc.
+- **No es llegeix mai**: el format, el tipus de tractament i el número d'una prescripció, el grup i el codi del professional, com contactar amb el centre d'una visita, ni què es pot fer amb una visita, com ara canviar-la.
 - A la medicació anterior i a les cites anteriors s'hi arriba amb els enllaços de La Meva Salut. Si l'agenda no mostra cap enllaç a les cites anteriors, reps el codi de sortida 26, que
   no vol dir que no n'hi hagi cap.
 - La Meva Salut escriu el centre i el servei d'un informe com un sol text, i anomena l'informe per la seva descripció o, si
@@ -356,6 +367,8 @@ default_tools_approval_mode = "prompt"
   té una memòria cau dins del perfil temporal, a `~/Library/Caches/salud-cli`, que s'esborra quan la sessió
   s'acaba. Després d'una fallada o d'un tall de corrent, l'esborra la següent ordre `salud`. Si no es pot esborrar, l'eina ho diu (codi de sortida 38).
 - El teu terminal pot conservar el que s'hi ha escrit, i es pot tornar a veure desplaçant-se amunt.
+  També desa les ordres que escrius, a `~/.zsh_history` i `~/.zsh_sessions`. Després de `salud slots` o `salud book`, això inclou el número del
+  motiu, i el dia i l'hora si els has indicat. `salud logout` no ho esborra.
 - Si la sessió s'acaba perquè s'esgota el temps o perquè tanques Chrome, l'eina no prem «Tancar sessió». Les dades d'inici de sessió s'esborren
   amb el perfil, però no se sap quan La Meva Salut dona la sessió per acabada al seu costat. Fes servir `salud logout` sempre que puguis.
 - **Altres programes que s'executen amb el teu usuari de macOS poden fer servir una sessió oberta.** Podrien demanar a l'eina les mateixes
@@ -405,8 +418,10 @@ Salut. Fins que algú no les hagi comparat amb un historial real, comprova al we
 ## Desenvolupament
 
 ```sh
-npm run check   # tipus, lint i proves. Necessita Chrome; triga més o menys un quart d'hora
+npm run check
 ```
+
+Comprova els tipus i el lint i executa les proves. Necessita Chrome i triga més o menys un quart d'hora.
 
 Les proves executen les ordres reals i el Chrome real contra un portal inventat amb persones inventades
 ([test/portal.ts](test/portal.ts)). No desenvolupis mai amb el teu propi historial mentre un assistent d'IA ho veu.

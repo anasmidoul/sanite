@@ -681,6 +681,7 @@ export class Lms {
     try {
       if ((await this.#place()) !== "lms") return;
       this.#session ??= (await this.#chrome.send("Target.attachToTarget", { targetId: this.#tab, flatten: true })).sessionId as string;
+      await this.#chrome.send("Page.navigate", { url: "about:blank" }, this.#session); // Leaves at once, also when LMS does not answer.
       await this.#chrome.send("Page.navigate", { url: `${this.#options.origin}/v2${LABELS.appointments.path}` }, this.#session);
       this.#world = undefined;
     } catch { /* The error that brought it here is the one to tell. */ }
@@ -789,7 +790,7 @@ export class Lms {
       place: place ? { label: place[0], value: place[1] } : null,
       service, professional,
       notes: get("notes", R.notes),
-      moreInWindow: state.more || unseen.length > 1,
+      moreInWindow: state.more || unseen.length > ((place && place[1] !== "-") || unseen.some((l) => /^La visita (es farà|se hará) /.test(l)) ? 1 : 0),
       notices: state.alerts,
       notFound,
     };

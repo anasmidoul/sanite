@@ -355,9 +355,17 @@ test("a value stays nearest to the heading that is nearest on the page", async (
   for (const [a, b] of [["30 min.", "60 min."], ["30 minuts", "60 minuts"], ["08:00 h", "14:00 h"], ["8.00 h", "14.00 h"], ["-15 min", "30 min"], ["0''", "30''"], ["12/09/2024 9:00:00", "01/09/2024 8:00:00"], ["3 de juny 2025", "4 de juny 2025"], ["3 d'abril de 2025", "4 d'abril de 2025"], ["50 g", "75 g"], ["< 10 anys", "10-18 anys"]] as const) for (const first of ["Prova", "Glucosa"]) await nearest(a, b, [[first, 40], [a, 200], [b, 200 + wide(a) + 40]], narrow, [["Zimbrosa", 40], ["43,4", 200 + wide(a) + 6]]);
   await nearest("2020-04-19", "2023-02-06", [["Data naix.:", 40], ["01/02/1960", 110], ["Data:", 230], ["06/05/2020", 320]], [["Prova", 40], ["2023-02-06", 185], ["2020-04-19", 280]], narrow, [["Zimbrosa", 40], ["4,4", 256]]); // Dates of the patient right above.
   await nearest("%", "g/L", [["Fracció", 40], ["%", 200], ["g/L", 250]], narrow, [["Zimbrosa", 40], ["43,4", 215]]);
+  for (const unit of ["10³/µL", "10^9/L", "10*3/µL"]) await nearest("%", unit, [["Leucos", 40], ["%", 120], [unit, 160]], narrow, [["Zimbrosa", 40], ["55,3", 132]]);
   // Headings on two levels: also the nearest of the upper ones.
   await nearest("Proteus", "Escherichia", [["Escherichia", 200], ["Proteus", 330]], [["Valor", 190], ["Unitats", 240], ["Valor", 300], ["Unitats", 400]], [["Nyx", 40], ["65,6", 301]]);
   await nearest("Codi", "Prova", [["Codi", 75], ["Prova", 165], ["Resultat", 266]], [["Nota:", 44], ["amb", 84], ["resultat", 120], ["mostra", 192], ["12", 293]], narrow, [["Zimbrina", 40], ["Negatiu", 105]]); // After a sentence.
+});
+
+test("a long table that begins with dates is read, and quickly", async () => {
+  const page = row(100, "Data", "INR", "Dosi") + Array.from({ length: 45 }, (_, i) => row(114 + 14 * i, `${String(i % 28 + 1).padStart(2, "0")}/0${1 + Math.floor(i / 28)}/2031`, `2,${i + 10}`, "4 mg")).join("");
+  const { lines } = (await read([page]))[0]!;
+  assert.equal(lines.length, 46);
+  assert.match(lines.at(-1)!, /^17\/02\/2031 +2,54 +4 mg$/);
 });
 
 test("two texts right below each other are no row of several heights", async () => {

@@ -36,9 +36,11 @@ Escribe estas líneas en la aplicación Terminal:
 ```sh
 git clone https://github.com/anasmidoul/salud-cli.git
 cd salud-cli
-npm ci             # instala lo necesario para construir la herramienta y la construye
-npm link           # hace que "salud" funcione en cualquier terminal (para deshacerlo: npm rm -g salud-cli)
+npm ci
+npm link
 ```
+
+`npm ci` instala lo necesario para construir la herramienta y la construye. `npm link` hace que `salud` funcione en cualquier terminal. Para deshacerlo: `npm rm -g salud-cli`.
 
 Sin `git`: en GitHub, elige Code > Download ZIP y descomprime el archivo. Escribe `cd ` con un espacio, arrastra la carpeta a la ventana de Terminal, pulsa Intro y sigue con `npm ci`.
 
@@ -51,21 +53,23 @@ repite todos los pasos de la instalación en la carpeta nueva, también `npm lin
 ## Uso
 
 ```sh
-salud login          # abre Chrome. Inicia sesión, espera a ver la página de inicio, vuelve aquí y pulsa Intro
-salud meds           # medicación vigente
-salud meds --previous                 # medicación anterior (recetas terminadas)
-salud appointments   # próximas citas
-salud appointments --past             # citas anteriores
-salud reports        # lista numerada de informes y resultados de análisis de los últimos dos años
-salud reports --from 2020-01-31       # lo mismo, desde ese día
-salud reports 3      # el texto del informe número 3 de la última lista que viste
-salud notifications  # tus notificaciones, con el texto completo
-salud slots          # los motivos de visita de atención primaria, numerados
-salud slots 4        # el primer hueco libre para el motivo número 4 de esa lista, y las horas libres de ese día
-salud slots 4 YYYY-MM-DD              # lo mismo, con las horas libres de ese día (de lunes a viernes)
-salud book 4 YYYY-MM-DD 09:30         # pone ese hueco en pantalla. Tú lo compruebas y lo envías
-salud logout         # cierra la sesión, cierra Chrome y borra sus datos
+salud login
+salud meds
+salud meds --previous
+salud appointments
+salud appointments --past
+salud reports
+salud reports --from 2020-01-31
+salud reports 3
+salud notifications
+salud slots
+salud slots 4
+salud slots 4 YYYY-MM-DD
+salud book 4 YYYY-MM-DD 09:30
+salud logout
 ```
+
+Después de `salud login`, inicia sesión en la ventana de Chrome, espera a ver la página de inicio, vuelve al terminal y pulsa Intro.
 
 La Meva Salut tiene que estar en **catalán o castellano**. Si muestra el aviso de cookies, respóndelo antes de pulsar Intro: Chrome
 empieza vacío, así que el aviso vuelve a salir cada vez que inicias sesión.
@@ -80,13 +84,13 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 | `salud meds --previous [--json]` | Medicación anterior (recetas terminadas): solo el nombre y la fecha de fin. No abre ninguna |
 | `salud appointments [--json]` | Fecha, hora, tipo, centro, lugar, servicio, profesional, observaciones |
 | `salud appointments --past [--json]` | Las citas anteriores tal como las muestra la lista: fecha, hora, título, tipo de visita y las líneas de debajo, como el servicio y el lugar. No abre ninguna |
-| `salud reports [--json]` | Número, fecha, título, centro y servicio de cada informe, si tiene un PDF o una imagen, y el periodo de la búsqueda. No abre ninguno |
+| `salud reports [--json]` | Número, fecha, título, centro y servicio de cada informe o resultado de análisis, si tiene un PDF o una imagen, y el periodo de la búsqueda. No abre ninguno |
 | `salud reports --from 2020-01-31 [--json]` | Lo mismo, desde ese día. El día se tiene que escribir así, y puede ser cualquiera desde 1990-01-01 hasta hoy |
 | `salud reports 3` | El texto del informe número 3, colocado como en sus páginas. Si no se puede leer con certeza, no muestra ningún valor y dice por qué |
 | `salud reports 3 --window` | Abre el original del informe número 3 en una pestaña nueva de la ventana de Chrome |
 | `salud notifications [--json]` | Fecha, título y texto de cada notificación, si La Meva Salut la muestra como no leída, y el texto de su enlace si muestra alguno. No abre ninguna |
 | `salud slots [--json]` | Los motivos de visita de atención primaria que La Meva Salut ofrece en su lista, numerados y por secciones, y si cada uno lleva a huecos. No abre ninguno |
-| `salud slots 4 [YYYY-MM-DD] [--json]` | El primer hueco libre que La Meva Salut propone para el motivo número 4, y las horas que muestra para ese día o para el día que indiques. No reserva nada. Más información [abajo](#huecos-libres) |
+| `salud slots 4 [YYYY-MM-DD] [--json]` | El primer hueco libre que La Meva Salut propone para el motivo número 4, y las horas que muestra para ese día o para el día que indiques, de lunes a viernes. No reserva nada. Más información [abajo](#huecos-libres) |
 | `salud book 4 YYYY-MM-DD 09:30` | Pone exactamente ese hueco en pantalla en la ventana de Chrome y espera. Tú lo envías o no. Después mira tu agenda. Más información [abajo](#pedir-cita) |
 | `salud book` | Si todavía no se sabe qué pasó con una solicitud de cita que preparaste antes: muestra tus próximas citas y te deja darla por aclarada |
 | `salud login --ai` | Lo mismo que `login`, y además un programa de IA puede leer tu historial durante esta sesión. Más información [abajo](#uso-con-un-asistente-de-ia) |
@@ -166,6 +170,7 @@ Chrome y pulsa tú "Enviar solicitud" ("Enviar sol·licitud"). Después, pulsa I
 - Después de UNKNOWN, o si te vas antes de la respuesta, el siguiente `salud book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes.
   Tienes que escribir que está aclarada ("settled"). Si era para otra persona, abre primero el historial de esa persona. Para recordarlo, la herramienta
   guarda un archivo pequeño que solo contiene una fecha y hora, `~/Library/Caches/salud-cli/booking`. Se conserva después de cerrar la sesión, hasta que la cuestión quede aclarada.
+- Pulsa el botón solo cuando la herramienta haya dicho que el hueco está listo. Si el comando se detiene antes, la herramienta abre tu agenda enseguida, aunque ya lo hayas pulsado. Después del código de salida 7, en cambio, la página se queda abierta.
 - Después de pulsar el botón, deja la página abierta hasta que La Meva Salut haya respondido. La herramienta también espera a eso antes de ir a otra página. No se sabe qué aspecto tiene la página real mientras
   envía: si no mostrara ningún cambio durante más de seis segundos, la herramienta podría salir demasiado pronto.
 - Un comando posterior de `salud` que abra una página quita de la pantalla un hueco que no hayas enviado, o una petición que estés escribiendo en esa ventana.
@@ -232,9 +237,11 @@ el `notFound` de ese elemento.
 Está **desactivado** hasta que lo permitas, y solo vale para una sesión cada vez:
 
 ```sh
-salud login --ai     # inicia sesión como siempre, confirma la persona, lee el aviso y escribe yes
-salud logout         # termina la sesión y, con ella, el acceso de la IA
+salud login --ai
+salud logout
 ```
+
+En `salud login --ai`, confirma la persona, lee el aviso y escribe yes. `salud logout` también termina el acceso de la IA.
 
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa. El programa de IA
   también puede guardar la conversación en tu disco. `salud` no puede recuperar nada.
@@ -282,6 +289,8 @@ tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
 
+Sin `npm link`, escribe estas dos líneas en su lugar: `command = "/full/path/to/node"` y `args = ["/full/path/to/salud-cli/dist/main.js", "mcp"]`.
+
 ## Límites conocidos
 
 - Puede que La Meva Salut no lo muestre todo. Algunos centros no están conectados a su agenda, y si una fuente de citas, anteriores
@@ -302,7 +311,9 @@ default_tools_approval_mode = "prompt"
   avisa de que hay más en la ventana de Chrome (`moreInWindow` en el JSON). Puede que La Meva Salut cargue el documento cuando se abre la cita.
 - La Meva Salut puede añadir algunas cosas un momento después de abrir una cita o una receta, como la dirección, un documento adjunto o la última dispensación. La herramienta las
   espera unos seis segundos, en cada cita, así que una agenda larga tarda un rato. Por eso, "Not found" (no encontrado), "-" o que no haya ninguna línea sobre un documento también puede significar que La Meva Salut tardó más que eso, o que no pudo cargarlo.
-- Lo que la herramienta no conoce en una receta abierta, o en su ficha o en la ficha de una cita, no se escribe. Una línea te avisa de que hay más en la ventana de Chrome (`moreInWindow`).
+- Un bloque o una fila que la herramienta no conoce en una receta abierta, y una línea de más en su ficha o en la ficha de una cita, no se escriben: una línea te avisa de que hay más en la
+  ventana de Chrome (`moreInWindow`). Un texto que La Meva Salut pusiera en otro sitio de una receta abierta o de una ficha pasaría desapercibido. También pasaría desapercibida una línea de más en la ficha de una cita que no muestra ahí ningún lugar.
+- **Nunca se lee**: el formato, el tipo de tratamiento y el número de una receta, el grupo y el código del profesional, cómo contactar con el centro de una cita, ni qué se puede hacer con una cita, como cambiarla.
 - A la medicación anterior y a las citas anteriores se llega con los enlaces de la propia La Meva Salut. Si la agenda no muestra ningún enlace a las citas anteriores, recibes el código de salida 26, que
   no significa que no haya ninguna.
 - La Meva Salut escribe el centro y el servicio de un informe en un solo texto, y llama al informe por su descripción o, si
@@ -355,6 +366,8 @@ default_tools_approval_mode = "prompt"
   guarda una caché dentro del perfil temporal, en `~/Library/Caches/salud-cli`, que se borra cuando termina la
   sesión. Después de un cierre inesperado o un corte de luz, la borra el siguiente comando de `salud`. Si no se puede borrar, la herramienta lo dice (código de salida 38).
 - Tu terminal puede conservar lo que se ha escrito, y se puede ver desplazándose hacia arriba.
+  También guarda los comandos que escribes, en `~/.zsh_history` y `~/.zsh_sessions`. Después de `salud slots` o `salud book`, eso incluye el número del
+  motivo, y el día y la hora si los has indicado. `salud logout` no borra eso.
 - Si la sesión termina porque se acaba el tiempo o porque se cierra Chrome, la herramienta no pulsa "Cerrar sesión" ("Tancar sessió"). Los datos del inicio de sesión se borran
   con el perfil, pero no se sabe cuándo da La Meva Salut por terminada la sesión por su lado. Usa `salud logout` siempre que puedas.
 - **Otros programas que se ejecutan con tu usuario de macOS pueden usar una sesión abierta.** Podrían pedir a la herramienta las mismas
@@ -404,8 +417,10 @@ Salut. Hasta que alguien las haya comparado con un historial real, comprueba en 
 ## Desarrollo
 
 ```sh
-npm run check   # tipos, estilo del código y pruebas. Necesita Chrome; tarda alrededor de un cuarto de hora
+npm run check
 ```
+
+Comprueba los tipos y el estilo del código y ejecuta las pruebas. Necesita Chrome y tarda alrededor de un cuarto de hora.
 
 Las pruebas ejecutan los comandos reales y el Chrome real con un portal inventado y personas inventadas
 ([test/portal.ts](test/portal.ts)). Nunca desarrolles con tu propio historial mientras un asistente de IA lo ve.

@@ -83,7 +83,9 @@ test("an answer for an AI is cut only between items, and says so", () => {
   assert.match(first.warning!, /^PARTIAL: this answer holds 1 to 2 of 5\./);
   const second = fit(["a"], items, first.nextStart);
   assert.match(second.warning!, /^PARTIAL: this answer holds 3 to 4 of 5\./);
-  assert.deepEqual(fit(["a"], items, second.nextStart), { total: 5, items: items.slice(4) });
+  const third = fit(["a"], items, second.nextStart);
+  assert.deepEqual([third.items, third.nextStart], [items.slice(4), undefined]);
+  assert.match(third.warning!, /^PARTIAL: this answer holds only 5 to 5 of 5, the last part/);
   assert.deepEqual(fit(["a"], []), { total: 0, items: [] });
   // The rest of another list, or of the same list from another session, is not the rest of this one.
   for (const [list, now, start] of [["b", items, first.nextStart], ["a", items.slice(0, 4), first.nextStart], ["a", items, first.nextStart!.replace("3-", "4-")], ["a", items, "3"]] as const)

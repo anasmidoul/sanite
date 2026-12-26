@@ -62,7 +62,7 @@ export function fit(list: unknown[], items: object[], start?: string): { total: 
   const from = items.slice(first - 1);
   const over = from.findIndex((item) => (size += JSON.stringify(item).length) > LONGEST_TEXT);
   if (over === 0) throw new SaludError("too_long");
-  if (over === -1) return { total: items.length, items: from };
+  if (over === -1) return { total: items.length, ...(first > 1 ? { warning: `PARTIAL: this answer holds only ${first} to ${items.length} of ${items.length}, the last part. The ones before are in the earlier answers.` } : {}), items: from };
   const next = first + over;
   return { total: items.length, nextStart: name(next), warning: `PARTIAL: this answer holds ${first} to ${next - 1} of ${items.length}. Call the tool again with start "${name(next)}" for the rest.`, items: from.slice(0, over) };
 }
@@ -157,7 +157,10 @@ export function serve(options: Options): void {
           return await slots(get, `book ${input.id} ${input.day} ${input.time}`);
         } catch (error) {
           if (before || !hasQuestion(options.base)) throw error;
-          return { outcome: "unknown", meaning: `${explain(error)} It stopped after the slot was chosen, so the slot may be on screen in the Chrome window. The tool sent nothing, but the patient could. Ask them to check the person and the slot there, and to send it or leave that page. Then call check_booking.` };
+          const now = codeOf(error) === "blocked"
+            ? "The slot may be on screen in the Chrome window. The tool could not check whose record is open now. Ask them to check the person and the slot there: only if both are right may they send it. Otherwise they must leave that page."
+            : "The tool tries to take the slot off the screen then. If it is still there, the patient must not send it, but leave that page.";
+          return { outcome: "unknown", meaning: `${explain(error)} It stopped after the slot was chosen. The tool sent nothing, but the patient could. ${now} Then call check_booking.` };
         }
       }, false);
     tool("check_booking", "Looks at the agenda, after the patient said that they sent the prepared booking or left its page with «Sortir». While it is still on screen unsent, this is refused. Answers \"booked\" or \"unknown\".", {}, [], async (get) => {

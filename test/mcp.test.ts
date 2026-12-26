@@ -192,7 +192,7 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.match(first.warning, /^PARTIAL/);
       const second = read(await call("list_reports", { start: first.nextStart }));
       assert.deepEqual([...first.items, ...second.items].map((r: any) => r.number), Array.from({ length: 160 }, (_, i) => i + 1));
-      assert.equal(second.warning, undefined);
+      assert.match(second.warning, /^PARTIAL.* to 160 of 160, the last part/);
       // The rest of another list is not the rest of this one, however often the AI asks.
       const refused = async (input: Record<string, unknown>) => { const { isError, content } = await call("list_reports", input); assert.ok(isError); assert.match(content[0]!.text, /not the one you saw before/); };
       w.portal.scenario.reports = 5;
@@ -352,12 +352,23 @@ describe("AI access", { concurrency: 3 }, () => {
       const { id } = read(await call("list_visit_reasons")).items[1];
       const stopped = read(await call("prepare_booking", { id, ...SLOT }));
       assert.equal(stopped.outcome, "unknown");
-      assert.match(stopped.meaning, /needs you[^]*112[^]*may be on screen[^]*Then call check_booking/);
+      assert.match(stopped.meaning, /needs you[^]*112[^]*may be on screen[^]*only if both are right[^]*Then call check_booking/);
       assert.match((await call("list_prescriptions")).content[0]!.text, /waits for the patient/);
       // The patient does something else, and gets that hour in another way.
       assert.equal((await w.run("meds")).code, 0);
       w.portal.scenario.booked = [[SLOT.day, SLOT.time]];
       assert.match(read(await call("check_booking")).meaning, /does not know which slot/);
+    });
+  }));
+
+  test("never asks the patient to send a slot that opened with another person's record", () => world({ swapAtBooking: "chosen" }, async (w) => {
+    await w.login("yes");
+    await client(w, async (call) => {
+      const { id } = read(await call("list_visit_reasons")).items[1];
+      const { outcome, meaning } = read(await call("prepare_booking", { id, ...SLOT }));
+      assert.equal(outcome, "unknown");
+      assert.match(meaning, /must not send it/);
+      assert.doesNotMatch(meaning, /to send it or leave/);
     });
   }));
 
