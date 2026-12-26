@@ -4,6 +4,7 @@ English | [Català](README.ca.md) | [Castellano](README.es.md)
 
 A command-line tool for macOS that shows you **your own** prescriptions, appointments,
 reports, diagnoses, waiting lists for an operation, notifications and free appointment slots from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
+It also opens the portals of [other regions of Spain](#other-regions-of-spain), in a simpler way that nobody has tried with a real patient yet.
 
 You log in yourself, in a normal Chrome window. The tool then reads what the site shows on screen and prints it
 in your terminal. It never asks for your password. It can **book a primary care visit, and cancel one**:
@@ -95,6 +96,7 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud book` | **Books a visit step by step.** You choose what the visit is for, the day and the hour. Then it shows exactly that visit, and you type yes or no. If the tool could not tell whether an earlier visit was booked, it first shows your next visits and asks you about it. See [below](#booking) |
 | `salud cancel` | **Cancels a visit.** It shows the visits on your centre's booking site and asks which one, and you type yes or no. See [below](#cancelling-a-visit) |
 | `salud login --ai` | The same as `login`, and for this session an AI program may read your record and book a visit. See [below](#use-with-an-ai-assistant) |
+| `salud regions` | The portals of the [other regions of Spain](#other-regions-of-spain). `salud login` with one of those names opens it, and `salud open` shows its parts |
 | `salud inspect meds` | The structure of a page without your data, to [report a problem](#reporting-a-problem). Also for `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` and `booking` |
 | `salud inspect page` | The same for the La Meva Salut page you have open, such as eConsulta. It presses nothing |
 
@@ -268,6 +270,13 @@ Every failure has its own message on the error output and its own exit code, and
 | 41 | UNKNOWN: it is not known whether the visit was cancelled, or the site still lists it or asks something |
 | 42 | The tool finds no button that certainly cancels that visit, or there is no visit with that number |
 | 43 | The tool cannot cancel on La Meva Salut's new booking pages |
+| 44 | Another region: the portal shows a login, its terms or an expired session. Log in there in the Chrome window, then repeat |
+| 45 | Another region: the tool knows no way to that part of the portal |
+| 46 / 47 | Another region: the tool does not press that button / it can change something and needs your yes. Nothing was pressed |
+| 48 | Only for AI programs: that button was already pressed on this very page |
+| 49 / 50 | Another region: that button is off or covered, or the choice does not exist / the page has changed since you saw it. Nothing was pressed |
+| 51 / 52 | That command does not work at the portal of this session / the tool does not know that region |
+| 53 | Another region: THE BUTTON WAS PRESSED, and then something went wrong. It is not known what became of it. Do not press it again |
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
@@ -285,6 +294,62 @@ that item's `notFound`.
 `freeSlots`, with `reason`, `proposal` and `day`. Both have `outcome` and `meaning`, a short text that explains it, in place of `status`. `outcome` is `reasons`, `slots`, `none_online`, `professional_unavailable`,
 `callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` or `unknown_reason`, and on the older booking site also `has_visit`. All of them end with exit code 0. In `day`, `shown` is `hours`, `none`,
 `closed` (the day cannot be chosen, so it is told as full) or `outside` (the tool did not look). On the older booking site there is also `freeDays`, the free days of the last month it looked at. If the command fails, nothing is printed on the standard output, so check the exit code.
+
+## Other regions of Spain
+
+`salud` was made for Catalonia. It also opens the public health portals of other regions, in a simpler way: it reads the page of
+that portal as it is, prints its text, and puts a number on every button. You say which button to press.
+
+> **Nobody has tried this part with a real patient yet, in any region.** It was made from the public pages, manuals and texts of each
+> portal, and tested on invented pages. After the login the real pages can look different. Then a part is not found, and the tool says so.
+
+```sh
+salud regions
+salud login andalucia
+salud open meds
+salud logout
+```
+
+1. `salud regions` lists the portals that it knows. `salud login` with one of those names opens it. Log in by hand, choose the person if you can open several records, and press Enter.
+2. `salud open` lists the parts of that portal. `salud open meds` opens one, prints the page and asks what to press. Type a number, a number and words to write in a field, another part, or only Enter to stop.
+3. `salud meds`, `salud appointments`, `salud book` and the like work there too: they open that part.
+
+| Region | Command | Portal | Parts |
+|---|---|---|---|
+| All of Spain | `salud login nacional` | Historia Clínica Digital del Sistema Nacional de Salud | reports, labs, summary |
+| Andalucía | `salud login andalucia` | ClicSalud+ | meds, appointments, past-appointments, reports, labs, summary, vaccines, waiting-lists, book, cancel |
+| Aragón | `salud login aragon` | Salud Informa / Carpeta de Salud | meds, appointments, past-appointments, reports, summary, waiting-lists, book, cancel |
+| Asturias | `salud login asturias` | Mi asturSalud | meds, appointments, reports, labs, summary, vaccines, book, cancel |
+| Illes Balears | `salud login illes-balears` | EspaiSalut | meds, appointments, past-appointments, reports, labs, waiting-lists, book, cancel |
+| Canarias | `salud login canarias` | miSCS | meds, appointments, past-appointments, reports, labs, summary, vaccines, waiting-lists, book, cancel |
+| Castilla-La Mancha | `salud login castilla-la-mancha` | Mi Salud Digital | meds, appointments, past-appointments, reports, labs, vaccines, book, cancel |
+| Castilla y León | `salud login castilla-y-leon` | Carpeta del Paciente | meds, appointments, reports, summary, vaccines |
+| Castilla y León, booking | `salud login castilla-y-leon-citas` | Cita previa Sacyl | appointments, book, cancel |
+| Ceuta and Melilla | `salud login ceuta-melilla` | Historia Clínica Digital, INGESA | reports, labs, summary |
+| Ceuta and Melilla, booking | `salud login ceuta-melilla-citas` | Cita previa INGESA | appointments, book, cancel |
+| Comunitat Valenciana | `salud login comunitat-valenciana` | Historia de Salud Electrónica | reports, labs, summary |
+| Extremadura | `salud login extremadura` | Centro de Salud Online | meds, appointments, reports, labs, summary, vaccines, book, cancel |
+| Galicia | `salud login galicia` | É-Saúde | meds, appointments, past-appointments, reports, waiting-lists |
+| Comunidad de Madrid | `salud login madrid` | Mi Carpeta de Salud | meds, appointments, reports, labs, summary, vaccines |
+| País Vasco | `salud login pais-vasco` | Osakidetza, Carpeta de Salud | meds, appointments, reports, labs, vaccines, waiting-lists, book, cancel |
+| La Rioja | `salud login la-rioja` | Carpeta del Ciudadano | meds, appointments, reports, labs, summary, vaccines, book, cancel |
+| La Rioja, booking | `salud login la-rioja-citas` | Cita previa Rioja Salud | appointments, book, cancel |
+
+A name that ends in `-citas` is the booking site of that region, if that is another site with a login of its own.
+
+**What it does not do there**
+
+- It does not know what a value or a button means. It never says by itself that there is nothing, or that a visit is booked or cancelled: only the site's own words count.
+- It cannot tell whose record is open. Look at the name in the Chrome window.
+- A button that can change something, or that it does not know, needs your `yes` each time. Some it never presses, such as hiding a report, changing your doctor or your data, or giving a consent. You can do that yourself in the Chrome window.
+- If a page is a login, the terms of the portal or another site, it reads nothing there and leaves it to you. It solves no check that asks whether you are a person.
+- A PDF is read with the same strict rules as in Catalonia. It shows no values if it is not certain.
+
+**Not included:** Navarra, whose terms allow no other way in than its own site and app. Cantabria and Murcia, whose sites refuse or
+may refuse a tool like this one, and it does not get around that. For their patients, `salud login nacional` can still show the documents
+that those regions share.
+
+Read the terms of your region's portal and decide for yourself. Those of Extremadura restrict copying what the service shows, and those of Asturias forbid extracting its code.
 
 ## Use with an AI assistant
 
@@ -469,6 +534,7 @@ for `salud inspect` alone; the commands that read your record refuse to work.
 | Booking a visit, and finding it in the agenda | yes, sent by the tool, by an AI program and by an invented person | **not yet**. Never make a booking just to test it |
 | `salud mcp`, with a real MCP client | yes | **not yet**, and not tried inside Claude Code, Claude Desktop or Codex |
 | Logout, including the site's own question | yes | yes, same day |
+| The portals of the other regions | yes, on invented pages made from their public texts | **not yet**, in none of them. Never book or cancel a visit just to test it |
 | Session expiry, waiting room, Spanish | yes | **not yet** |
 | Accounts that still have La Meva Salut's older pages (agenda, notifications) | yes | **not yet** |
 | The older booking site: free slots, and booking a visit | yes, on an invented copy made from its public manual | **not yet**. Never make a booking just to test it |
@@ -492,6 +558,8 @@ The tests run the real commands and real Chrome against an invented portal with 
 - [src/daemon.ts](src/daemon.ts): the background process that owns Chrome and the private socket
 - [src/lms.ts](src/lms.ts): steps through the site; [src/agent.ts](src/agent.ts): the only code that runs inside its pages. Its `press` is the one place
   where something is pressed. [src/older.ts](src/older.ts) is the same for the older booking site. Both refuse every control that could send, book, cancel, mark as read or upload, but for the last button of a prepared booking and the two that cancel the visit you chose ([test/guard.test.ts](test/guard.test.ts))
+- [src/portal.ts](src/portal.ts): the same steps for every other region; [src/page.ts](src/page.ts): reads and presses inside its pages;
+  [src/regions.ts](src/regions.ts): which buttons need a yes; [src/regions/](src/regions): one small file of facts for each portal
 - [src/pdf.ts](src/pdf.ts): turns a PDF into lines of text, or refuses. It uses [pdf.js](https://github.com/mozilla/pdf.js) by
   Mozilla, at one exact version. The tool changes it in memory while loading it, so that it stops where it would guess or skip
   something (`PATCHES`)

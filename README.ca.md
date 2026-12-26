@@ -7,6 +7,7 @@ L'eina i els seus missatges són en anglès.
 
 Una eina de línia d'ordres per a macOS que et mostra la **teva** medicació, les teves cites,
 els teus informes, els teus diagnòstics, les llistes d'espera per a una operació, les teves notificacions i les hores lliures per demanar cita de [La Meva Salut](https://lamevasalut.gencat.cat), el portal públic de salut de Catalunya.
+També obre els portals d'[altres comunitats d'Espanya](#altres-comunitats-despanya), d'una manera més senzilla que ningú no ha provat encara amb un pacient de debò.
 
 Hi entres tu, en una finestra normal de Chrome. Després l'eina llegeix el que el web mostra a la pantalla i t'ho escriu
 al terminal. No et demana mai la contrasenya. Pot **reservar una visita d'atenció primària, i anul·lar-ne una**:
@@ -98,6 +99,7 @@ Si pots obrir l'historial de més d'una persona, primer tria la persona a la fin
 | `salud book` | **Reserva una visita pas a pas.** Tries per a què és la visita, el dia i l'hora. Després mostra exactament aquella visita, i tu escrius «yes» (sí) o «no». Si l'eina no va poder saber si una visita que vas preparar abans va quedar reservada, primer mostra les teves properes visites i t'ho pregunta. Mira [més avall](#reservar-una-cita) |
 | `salud cancel` | **Anul·la una visita.** Mostra les visites que hi ha al web de reserva del teu centre, pregunta quina, i escrius «yes» o «no». Mira [més avall](#anullar-una-visita) |
 | `salud login --ai` | El mateix que `login`, i durant aquesta sessió un programa d'IA pot llegir el teu historial i reservar una visita. Mira [més avall](#ús-amb-un-assistent-dia) |
+| `salud regions` | Els portals de les [altres comunitats d'Espanya](#altres-comunitats-despanya). `salud login` amb un d'aquests noms l'obre, i `salud open` en mostra les parts |
 | `salud inspect meds` | L'estructura d'una pàgina sense les teves dades, per [informar d'un problema](#informar-dun-problema). També per a `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` i `booking` |
 | `salud inspect page` | El mateix per a la pàgina de La Meva Salut que tens oberta, com ara eConsulta. No hi prem res |
 
@@ -271,6 +273,13 @@ Cada error té el seu propi missatge a la sortida d'errors i el seu propi codi d
 | 41 | UNKNOWN: no se sap si la visita s'ha anul·lat, o el web encara la mostra o pregunta alguna cosa |
 | 42 | L'eina no troba cap botó que segur que anul·li aquella visita, o no hi ha cap visita amb aquell número |
 | 43 | L'eina no pot anul·lar a les pàgines noves de reserva de La Meva Salut |
+| 44 | Una altra comunitat: el portal mostra un inici de sessió, les seves condicions o una sessió caducada. Entra-hi a la finestra de Chrome i repeteix |
+| 45 | Una altra comunitat: l'eina no coneix cap camí a aquella part del portal |
+| 46 / 47 | Una altra comunitat: l'eina no prem aquell botó / pot canviar alguna cosa i necessita el teu sí. No s'ha premut res |
+| 48 | Només per a programes d'IA: aquell botó ja es va prémer en aquella mateixa pàgina |
+| 49 / 50 | Una altra comunitat: aquell botó està desactivat o tapat, o aquella opció no existeix / la pàgina ha canviat des que la vas veure. No s'ha premut res |
+| 51 / 52 | Aquella ordre no funciona al portal d'aquesta sessió / l'eina no coneix aquella comunitat |
+| 53 | Una altra comunitat: EL BOTÓ ES VA PRÉMER i després alguna cosa va fallar. No se sap què ha passat. No el tornis a prémer |
 | 1, 2, 12, 14, 19 | Error intern, ordre incorrecta, carpeta de sessió no segura, falta Chrome, no és macOS |
 
 `(not found on the page)` (no trobat a la pàgina) al costat d'un camp vol dir que la pàgina no el mostrava, o que el mostrava d'una manera que l'eina no
@@ -288,6 +297,62 @@ reconeix. `WARNING: ... PARTIAL` (avís: parcial) vol dir que la llista té més
 `freeSlots`, amb `reason`, `proposal` i `day`. En lloc de `status`, tots dos tenen `outcome` i `meaning`, un text breu que ho explica. `outcome` és `reasons`, `slots`, `none_online`, `professional_unavailable`,
 `callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` o `unknown_reason`, i al web de reserva més antic també `has_visit`. Tots acaben amb el codi de sortida 0. Dins de `day`, `shown` és `hours`, `none`,
 `closed` (el dia no es pot triar, i per això es diu que és ple) o `outside` (l'eina no ho ha mirat). Al web de reserva més antic també hi ha `freeDays`, els dies lliures de l'últim mes que ha mirat. Si l'ordre falla, no surt res a la sortida estàndard. Per això, comprova el codi de sortida.
+
+## Altres comunitats d'Espanya
+
+`salud` es va fer per a Catalunya. També obre els portals públics de salut d'altres comunitats, d'una manera més senzilla: llegeix la pàgina
+d'aquell portal tal com és, n'escriu el text i posa un número a cada botó. Tu dius quin botó s'ha de prémer.
+
+> **Ningú no ha provat encara aquesta part amb un pacient de debò, en cap comunitat.** S'ha fet a partir de les pàgines, els manuals i els textos
+> públics de cada portal, i s'ha provat amb pàgines inventades. Després d'iniciar la sessió, les pàgines reals poden ser diferents. Aleshores no troba una part, i l'eina ho diu.
+
+```sh
+salud regions
+salud login andalucia
+salud open meds
+salud logout
+```
+
+1. `salud regions` enumera els portals que coneix. `salud login` amb un d'aquests noms l'obre. Inicia la sessió a mà, tria la persona si pots obrir diverses històries i prem Retorn.
+2. `salud open` enumera les parts d'aquell portal. `salud open meds` n'obre una, escriu la pàgina i pregunta què s'ha de prémer. Escriu un número, un número i les paraules per omplir un camp, una altra part, o només Retorn per acabar.
+3. `salud meds`, `salud appointments`, `salud book` i similars també hi funcionen: obren aquella part.
+
+| Comunitat | Ordre | Portal | Parts |
+|---|---|---|---|
+| Tot Espanya | `salud login nacional` | Historia Clínica Digital del Sistema Nacional de Salud | reports, labs, summary |
+| Andalucía | `salud login andalucia` | ClicSalud+ | meds, appointments, past-appointments, reports, labs, summary, vaccines, waiting-lists, book, cancel |
+| Aragón | `salud login aragon` | Salud Informa / Carpeta de Salud | meds, appointments, past-appointments, reports, summary, waiting-lists, book, cancel |
+| Asturias | `salud login asturias` | Mi asturSalud | meds, appointments, reports, labs, summary, vaccines, book, cancel |
+| Illes Balears | `salud login illes-balears` | EspaiSalut | meds, appointments, past-appointments, reports, labs, waiting-lists, book, cancel |
+| Canarias | `salud login canarias` | miSCS | meds, appointments, past-appointments, reports, labs, summary, vaccines, waiting-lists, book, cancel |
+| Castilla-La Mancha | `salud login castilla-la-mancha` | Mi Salud Digital | meds, appointments, past-appointments, reports, labs, vaccines, book, cancel |
+| Castilla y León | `salud login castilla-y-leon` | Carpeta del Paciente | meds, appointments, reports, summary, vaccines |
+| Castilla y León, cita prèvia | `salud login castilla-y-leon-citas` | Cita previa Sacyl | appointments, book, cancel |
+| Ceuta i Melilla | `salud login ceuta-melilla` | Historia Clínica Digital, INGESA | reports, labs, summary |
+| Ceuta i Melilla, cita prèvia | `salud login ceuta-melilla-citas` | Cita previa INGESA | appointments, book, cancel |
+| Comunitat Valenciana | `salud login comunitat-valenciana` | Historia de Salud Electrónica | reports, labs, summary |
+| Extremadura | `salud login extremadura` | Centro de Salud Online | meds, appointments, reports, labs, summary, vaccines, book, cancel |
+| Galicia | `salud login galicia` | É-Saúde | meds, appointments, past-appointments, reports, waiting-lists |
+| Comunidad de Madrid | `salud login madrid` | Mi Carpeta de Salud | meds, appointments, reports, labs, summary, vaccines |
+| País Vasco | `salud login pais-vasco` | Osakidetza, Carpeta de Salud | meds, appointments, reports, labs, vaccines, waiting-lists, book, cancel |
+| La Rioja | `salud login la-rioja` | Carpeta del Ciudadano | meds, appointments, reports, labs, summary, vaccines, book, cancel |
+| La Rioja, cita prèvia | `salud login la-rioja-citas` | Cita previa Rioja Salud | appointments, book, cancel |
+
+Un nom que acaba en `-citas` és el web de reserva d'aquella comunitat, si és un altre web amb el seu propi inici de sessió.
+
+**El que no hi fa**
+
+- No sap què vol dir un valor o un botó. No diu mai pel seu compte que no hi ha res, o que una visita està reservada o anul·lada: només compten les paraules del mateix web.
+- No pot saber de qui és la història oberta. Mira el nom a la finestra de Chrome.
+- Un botó que pot canviar alguna cosa, o que no coneix, necessita el teu `yes` cada vegada. N'hi ha que no prem mai, com ara amagar un informe, canviar de metge o les teves dades, o donar un consentiment. Això ho pots fer tu a la finestra de Chrome.
+- Si una pàgina és un inici de sessió, les condicions del portal o un altre web, no hi llegeix res i t'ho deixa a tu. No resol cap comprovació de si ets una persona.
+- Un PDF es llegeix amb les mateixes regles estrictes que a Catalunya. Si no n'està segura, no mostra valors.
+
+**No hi són:** Navarra, que a les seves condicions no permet cap altra manera d'entrar-hi que el seu web i la seva aplicació. Cantàbria i Múrcia, que
+rebutgen o poden rebutjar una eina com aquesta, i ella no ho esquiva. Per als seus pacients, `salud login nacional` encara pot mostrar els documents
+que aquestes comunitats comparteixen.
+
+Llegeix les condicions del portal de la teva comunitat i decideix tu. Les d'Extremadura limiten copiar el que mostra el servei, i les d'Astúries prohibeixen extreure'n el codi.
 
 ## Ús amb un assistent d'IA
 
@@ -472,6 +537,7 @@ només per a `salud inspect`; les ordres que llegeixen el teu historial no funci
 | Reservar una visita, i trobar-la a l'agenda | sí, enviada per l'eina, per un programa d'IA i per una persona inventada | **encara no**. No facis mai una reserva només per provar-ho |
 | `salud mcp`, amb un client MCP real | sí | **encara no**, i no s'ha provat dins de Claude Code, Claude Desktop ni Codex |
 | Tancar la sessió, inclosa la pregunta del mateix web | sí | sí, el mateix dia |
+| Els portals de les altres comunitats | sí, amb pàgines inventades a partir dels seus textos públics | **encara no**, en cap. No reservis ni anul·lis mai una visita només per provar-ho |
 | Sessió caducada, sala d'espera, castellà | sí | **encara no** |
 | Comptes que encara tenen les pàgines més antigues de La Meva Salut (agenda, notificacions) | sí | **encara no** |
 | El web de reserva més antic: hores lliures i reservar una visita | sí, en una còpia inventada feta a partir del seu manual públic | **encara no**. No facis mai una reserva només per provar-ho |
@@ -495,6 +561,8 @@ Les proves executen les ordres reals i el Chrome real contra un portal inventat 
 - [src/daemon.ts](src/daemon.ts): el procés en segon pla que controla Chrome i el sòcol privat
 - [src/lms.ts](src/lms.ts): els passos pel web; [src/agent.ts](src/agent.ts): l'únic codi que s'executa dins de les seves pàgines. El seu `press` és l'únic lloc
   on es prem alguna cosa. [src/older.ts](src/older.ts) és el mateix per al web de reserva més antic. Tots dos rebutgen qualsevol control que pugui enviar, reservar, anul·lar, marcar com a llegit o pujar fitxers, menys l'últim botó d'una reserva preparada i els dos que anul·len la visita que has triat ([test/guard.test.ts](test/guard.test.ts))
+- [src/portal.ts](src/portal.ts): els mateixos passos per a totes les altres comunitats; [src/page.ts](src/page.ts): llegeix i prem dins de les seves pàgines;
+  [src/regions.ts](src/regions.ts): quins botons necessiten un sí; [src/regions/](src/regions): un fitxer petit de dades per a cada portal
 - [src/pdf.ts](src/pdf.ts): converteix un PDF en línies de text, o el rebutja. Fa servir [pdf.js](https://github.com/mozilla/pdf.js), de
   Mozilla, en una versió exacta. L'eina el modifica a la memòria mentre el carrega, perquè s'aturi allà on endevinaria o se saltaria
   alguna cosa (`PATCHES`)

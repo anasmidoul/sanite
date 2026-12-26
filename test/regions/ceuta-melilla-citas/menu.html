@@ -1,0 +1,4 @@
+<!-- Invented. The steps follow a description of 2019, most words are guessed. The buttons are "div" elements with a script, as on the public page. -->
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Estadística y Estudios - Documentos y Publicaciones</title><style>.hidden{display:none!important}td,th{padding:4px}.btn,.btnhoras{display:inline-block;padding:6px}</style></head><body><div class="message-head">Cita previa</div><p>Paciente: LUIS INVENTADO PRUEBA</p><div class="btn">Modificar citas</div><div class="btn">Solicitar nueva cita</div><div class="btn">Consultar citas</div><div class="btn">Eliminar citas</div>
+<div class="hidden"><button id="borraCip">Borrar Paciente</button></div>
+<script>const to=[,"who","visits","visits"];document.querySelectorAll(".btn").forEach((b,i)=>b.addEventListener("click",()=>{if(to[i])location.href=to[i];else fetch("/hit-modify")}))</script></body></html>

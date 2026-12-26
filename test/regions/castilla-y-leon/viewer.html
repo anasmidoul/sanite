@@ -1,0 +1,3 @@
+<!-- Invented. A viewer of the same site in a frame: it draws the document, and lays each of its words over the drawing. -->
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Visor</title><style>.textLayer span{position:absolute}</style></head><body><button id="download"><span>Descargar</span></button><div class="textLayer" style="position:relative"><span style="left:40px;top:10px">Zimbrina</span><span style="left:240px;top:10px">* 7,35</span></div>
+<script>download.onclick=()=>{const a=document.createElement("a");a.href=new URLSearchParams(location.search).get("file");a.download="informe.pdf";a.click()}</script></body></html>

@@ -6,6 +6,7 @@ Este texto es una traducción: si hay diferencias con el texto en inglés, vale 
 
 Una herramienta de línea de comandos para macOS que te muestra **tus propios** datos de medicación, citas,
 informes, diagnósticos, listas de espera para una operación, notificaciones y huecos libres para pedir cita de [La Meva Salut](https://lamevasalut.gencat.cat), el portal público de salud de Cataluña.
+También abre los portales de [otras comunidades de España](#otras-comunidades-de-españa), de una forma más sencilla que nadie ha probado todavía con un paciente de verdad.
 
 Inicias sesión tú, en una ventana normal de Chrome. Después, la herramienta lee lo que la web muestra en pantalla y lo escribe
 en tu terminal. Nunca te pide la contraseña. Puede **pedir una cita de atención primaria y anular una cita**:
@@ -97,6 +98,7 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 | `salud book` | **Pide una cita paso a paso.** Eliges para qué es la visita, el día y la hora. Después muestra exactamente esa cita, y tú escribes "yes" (sí) o "no". Si la herramienta no pudo saber si se llegó a pedir una cita que preparaste antes, primero muestra tus próximas citas y te lo pregunta. Más información [abajo](#pedir-cita) |
 | `salud cancel` | **Anula una cita.** Muestra las citas que hay en la web para pedir cita de tu centro, pregunta cuál, y escribes "yes" o "no". Mira [más abajo](#anular-una-cita) |
 | `salud login --ai` | Lo mismo que `login`, y además un programa de IA puede leer tu historial y pedir una cita durante esta sesión. Más información [abajo](#uso-con-un-asistente-de-ia) |
+| `salud regions` | Los portales de las [otras comunidades de España](#otras-comunidades-de-españa). `salud login` con uno de esos nombres lo abre, y `salud open` muestra sus partes |
 | `salud inspect meds` | La estructura de una página sin tus datos, para [informar de un problema](#informar-de-un-problema). También para `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` y `booking` |
 | `salud inspect page` | Lo mismo para la página de La Meva Salut que tengas abierta, por ejemplo eConsulta. No pulsa nada |
 
@@ -270,6 +272,13 @@ Cada fallo tiene su propio mensaje en la salida de errores y su propio código d
 | 41 | UNKNOWN: no se sabe si la cita se ha anulado, o la web todavía la muestra o pregunta algo |
 | 42 | La herramienta no encuentra ningún botón que seguro que anule esa cita, o no hay ninguna cita con ese número |
 | 43 | La herramienta no puede anular en las páginas nuevas de La Meva Salut para pedir cita |
+| 44 | Otra comunidad: el portal muestra un inicio de sesión, sus condiciones o una sesión caducada. Entra allí en la ventana de Chrome y repite |
+| 45 | Otra comunidad: la herramienta no conoce ningún camino a esa parte del portal |
+| 46 / 47 | Otra comunidad: la herramienta no pulsa ese botón / puede cambiar algo y necesita tu sí. No se ha pulsado nada |
+| 48 | Solo para programas de IA: ese botón ya se pulsó en esa misma página |
+| 49 / 50 | Otra comunidad: ese botón está desactivado o tapado, o esa opción no existe / la página ha cambiado desde que la viste. No se ha pulsado nada |
+| 51 / 52 | Ese comando no funciona en el portal de esta sesión / la herramienta no conoce esa comunidad |
+| 53 | Otra comunidad: EL BOTÓN SE PULSÓ y después algo falló. No se sabe qué ha pasado. No lo vuelvas a pulsar |
 | 1, 2, 12, 14, 19 | Fallo interno, comando incorrecto, carpeta de sesión insegura, falta Chrome, no es macOS |
 
 `(not found on the page)` (no encontrado en la página) al lado de un campo significa que la página no lo mostraba, o que lo mostraba de una forma que la herramienta no
@@ -287,6 +296,62 @@ el `notFound` de ese elemento.
 `freeSlots`, con `reason`, `proposal` y `day`. En lugar de `status`, los dos tienen `outcome` y `meaning`, un texto breve que lo explica. `outcome` es `reasons`, `slots`, `none_online`, `professional_unavailable`,
 `callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` o `unknown_reason`, y en la web más antigua para pedir cita también `has_visit`. Todos terminan con el código de salida 0. En `day`, `shown` es `hours`, `none`,
 `closed` (el día no se puede elegir, y por eso se dice que está lleno) u `outside` (la herramienta no ha mirado). En la web más antigua para pedir cita también hay `freeDays`, los días libres del último mes que ha mirado. Si el comando falla, no se escribe nada en la salida estándar, así que comprueba el código de salida.
+
+## Otras comunidades de España
+
+`salud` se hizo para Cataluña. También abre los portales públicos de salud de otras comunidades, de una forma más sencilla: lee la página
+de ese portal tal como es, escribe su texto y pone un número a cada botón. Tú dices qué botón hay que pulsar.
+
+> **Nadie ha probado todavía esta parte con un paciente de verdad, en ninguna comunidad.** Se ha hecho a partir de las páginas, manuales y textos
+> públicos de cada portal, y se ha probado con páginas inventadas. Después de iniciar sesión, las páginas reales pueden ser distintas. Entonces no encuentra una parte, y la herramienta lo dice.
+
+```sh
+salud regions
+salud login andalucia
+salud open meds
+salud logout
+```
+
+1. `salud regions` enumera los portales que conoce. `salud login` con uno de esos nombres lo abre. Inicia sesión a mano, elige la persona si puedes abrir varias historias y pulsa Intro.
+2. `salud open` enumera las partes de ese portal. `salud open meds` abre una, escribe la página y pregunta qué hay que pulsar. Escribe un número, un número y las palabras para rellenar un campo, otra parte, o solo Intro para terminar.
+3. `salud meds`, `salud appointments`, `salud book` y similares también funcionan allí: abren esa parte.
+
+| Comunidad | Comando | Portal | Partes |
+|---|---|---|---|
+| Toda España | `salud login nacional` | Historia Clínica Digital del Sistema Nacional de Salud | reports, labs, summary |
+| Andalucía | `salud login andalucia` | ClicSalud+ | meds, appointments, past-appointments, reports, labs, summary, vaccines, waiting-lists, book, cancel |
+| Aragón | `salud login aragon` | Salud Informa / Carpeta de Salud | meds, appointments, past-appointments, reports, summary, waiting-lists, book, cancel |
+| Asturias | `salud login asturias` | Mi asturSalud | meds, appointments, reports, labs, summary, vaccines, book, cancel |
+| Illes Balears | `salud login illes-balears` | EspaiSalut | meds, appointments, past-appointments, reports, labs, waiting-lists, book, cancel |
+| Canarias | `salud login canarias` | miSCS | meds, appointments, past-appointments, reports, labs, summary, vaccines, waiting-lists, book, cancel |
+| Castilla-La Mancha | `salud login castilla-la-mancha` | Mi Salud Digital | meds, appointments, past-appointments, reports, labs, vaccines, book, cancel |
+| Castilla y León | `salud login castilla-y-leon` | Carpeta del Paciente | meds, appointments, reports, summary, vaccines |
+| Castilla y León, cita previa | `salud login castilla-y-leon-citas` | Cita previa Sacyl | appointments, book, cancel |
+| Ceuta y Melilla | `salud login ceuta-melilla` | Historia Clínica Digital, INGESA | reports, labs, summary |
+| Ceuta y Melilla, cita previa | `salud login ceuta-melilla-citas` | Cita previa INGESA | appointments, book, cancel |
+| Comunitat Valenciana | `salud login comunitat-valenciana` | Historia de Salud Electrónica | reports, labs, summary |
+| Extremadura | `salud login extremadura` | Centro de Salud Online | meds, appointments, reports, labs, summary, vaccines, book, cancel |
+| Galicia | `salud login galicia` | É-Saúde | meds, appointments, past-appointments, reports, waiting-lists |
+| Comunidad de Madrid | `salud login madrid` | Mi Carpeta de Salud | meds, appointments, reports, labs, summary, vaccines |
+| País Vasco | `salud login pais-vasco` | Osakidetza, Carpeta de Salud | meds, appointments, reports, labs, vaccines, waiting-lists, book, cancel |
+| La Rioja | `salud login la-rioja` | Carpeta del Ciudadano | meds, appointments, reports, labs, summary, vaccines, book, cancel |
+| La Rioja, cita previa | `salud login la-rioja-citas` | Cita previa Rioja Salud | appointments, book, cancel |
+
+Un nombre que termina en `-citas` es la web para pedir cita de esa comunidad, si es otra web con su propio inicio de sesión.
+
+**Lo que no hace allí**
+
+- No sabe qué significa un valor o un botón. Nunca dice por su cuenta que no hay nada, o que una cita está pedida o anulada: solo cuentan las palabras de la propia web.
+- No puede saber de quién es la historia abierta. Mira el nombre en la ventana de Chrome.
+- Un botón que puede cambiar algo, o que no conoce, necesita tu `yes` cada vez. Algunos no los pulsa nunca, como ocultar un informe, cambiar de médico o tus datos, o dar un consentimiento. Eso lo puedes hacer tú en la ventana de Chrome.
+- Si una página es un inicio de sesión, las condiciones del portal u otra web, no lee nada allí y te lo deja a ti. No resuelve ninguna comprobación de si eres una persona.
+- Un PDF se lee con las mismas reglas estrictas que en Cataluña. Si no está segura, no muestra valores.
+
+**No están:** Navarra, cuyas condiciones no permiten otra forma de entrar que su web y su aplicación. Cantabria y Murcia, cuyas webs rechazan o
+pueden rechazar una herramienta como esta, y ella no lo esquiva. Para sus pacientes, `salud login nacional` aún puede mostrar los documentos
+que esas comunidades comparten.
+
+Lee las condiciones del portal de tu comunidad y decide tú. Las de Extremadura limitan copiar lo que muestra el servicio, y las de Asturias prohíben extraer su código.
 
 ## Uso con un asistente de IA
 
@@ -471,6 +536,7 @@ Si `login` se detiene en una página de La Meva Salut y te lo ofrece, escribe `i
 | Pedir una cita, y encontrarla en la agenda | sí, enviada por la herramienta, por un programa de IA y por una persona inventada | **todavía no**. Nunca pidas una cita solo para probarlo |
 | `salud mcp`, con un cliente MCP real | sí | **todavía no**, y no se ha probado dentro de Claude Code, Claude Desktop ni Codex |
 | Cerrar la sesión, con la pregunta de la propia web | sí | sí, el mismo día |
+| Los portales de las otras comunidades | sí, con páginas inventadas a partir de sus textos públicos | **todavía no**, en ninguna. Nunca pidas ni anules una cita solo para probarlo |
 | Sesión caducada, sala de espera virtual, castellano | sí | **todavía no** |
 | Cuentas que todavía tienen las páginas más antiguas de La Meva Salut (agenda, notificaciones) | sí | **todavía no** |
 | La web más antigua para pedir cita: huecos libres y pedir una cita | sí, en una copia inventada hecha a partir de su manual público | **todavía no**. Nunca pidas una cita solo para probarlo |
@@ -494,6 +560,8 @@ Las pruebas ejecutan los comandos reales y el Chrome real con un portal inventad
 - [src/daemon.ts](src/daemon.ts): el proceso en segundo plano que controla Chrome y el socket privado
 - [src/lms.ts](src/lms.ts): recorre la web paso a paso; [src/agent.ts](src/agent.ts): el único código que se ejecuta dentro de sus páginas. Su `press` es el único lugar
   donde se pulsa algo. [src/older.ts](src/older.ts) es lo mismo para la web más antigua para pedir cita. Los dos rechazan cualquier control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos, salvo el último botón de una cita preparada y los dos que anulan la cita que has elegido ([test/guard.test.ts](test/guard.test.ts))
+- [src/portal.ts](src/portal.ts): los mismos pasos para todas las demás comunidades; [src/page.ts](src/page.ts): lee y pulsa dentro de sus páginas;
+  [src/regions.ts](src/regions.ts): qué botones necesitan un sí; [src/regions/](src/regions): un archivo pequeño de datos para cada portal
 - [src/pdf.ts](src/pdf.ts): convierte un PDF en líneas de texto, o lo rechaza. Usa [pdf.js](https://github.com/mozilla/pdf.js), de
   Mozilla, en una versión exacta. La herramienta lo modifica en memoria al cargarlo, para que se detenga allí donde adivinaría o se saltaría
   algo (`PATCHES`)

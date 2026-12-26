@@ -1,4 +1,35 @@
 import type { Region } from "../regions.ts";
 
-/** Not built yet. */
-export const paisVasco: Region = { name: "País Vasco", portal: "", start: "", hosts: [""], login: "", sections: {}, notes: [] };
+const CODE = "The «Código de Cita» with its number is the only proof of a booked visit. Write it down: outside the record you need it to cancel.";
+const ACTIVITY = ["Citas", "Actividad", "Jarduera", "Actividad > ver más", "Jarduera > ikusi gehiago"];
+
+/** Facts: the public questions and answers of the Carpeta de Salud and of Cita Previa, and the public scripts of both, December 2026. Nobody has seen the pages after the login, so every way is by words. */
+export const paisVasco: Region = {
+  name: "País Vasco", portal: "Osakidetza, Carpeta de Salud",
+  start: "https://micarpetasaludberria.osakidetza.eus/web/guest/acceso", hosts: ["micarpetasaludberria.osakidetza.eus", "zitaberria.osakidetza.eus"],
+  login: "^micarpetasaludberria\\.osakidetza\\.eus/((eu|es)/)?(web/guest(/|$)|$)|^zitaberria\\.osakidetza\\.eus/o22PlamWar/(iniciologin|login)\\.do",
+  loginForm: 'form#izenpeForm,input[name="tisPac"]',
+  menu: ["Inicio", "Hasiera"],
+  sections: {
+    meds: { path: [["Tratamiento", "Tratamendua", "Tratamiento activo > ver más", "Tratamendu aktiboa > ikusi gehiago"]], note: "«Suspendidos» and «Finalizados» show the medicines that were stopped or have ended." },
+    appointments: { path: [ACTIVITY], note: "Visits stand among other recent activity." },
+    reports: { path: [["Informes y analíticas", "Txostenak eta analitikak"]], note: "Reports and lab results are one list, with several pages. A result comes 7 days after its date, so one that is not there can still come." },
+    labs: { path: [["Informes y analíticas", "Txostenak eta analitikak"]], note: "Reports and lab results are one list, with several pages. A result comes 7 days after its date, so one that is not there can still come." },
+    vaccines: { path: [["Vacunas"]], note: "Vaccines given by the old health offices are missing there." },
+    "waiting-lists": { path: [["Lista de Espera Quirúrgica", "Kirurgiako itxarote-zerrenda"]], note: "Only operations, and only the most frequent ones." },
+    book: { path: [["Nueva cita", "Zita berria"]], note: `Only primary care. Nobody knows which button books: after you choose an hour, ANY button may already book. ${CODE}` },
+    cancel: { path: [ACTIVITY], note: "Only visits of primary care can be cancelled here, not those of a hospital. A visit cannot be moved: cancel it and book another one." },
+  },
+  steps: ["Suspendidos", "Finalizados", "Pedir una nueva cita", "Consultar o anular mis citas"],
+  // A button of the booking that could go on under this name.
+  ask: ["Buscar", "Bilatu"],
+  never: ["Nueva entrada", "Nueva duda", "Dudas con mi médico", "Aportar información", "Recordatorio de cita", "Datos", "Acceso a Terceros", "Generar código"],
+  warn: [["Código de Cita", CODE], ["zitaren kodea", CODE]],
+  notes: [
+    "The first time, the site asks you to accept its legal notice. Only you can do that, in the Chrome window.",
+    "If you can open the records of other people, look at the name in the Chrome window: the tool cannot tell whose record is open.",
+    "The questions and answers of this site name no list of diagnoses. Allergies are in «Alergias», under «Más información clínica».",
+    "After booking, if a part is not found, go back to the first page of the record in the Chrome window and repeat.",
+    "The words of its logout are not known: log out yourself in the Chrome window when you finish.",
+  ],
+};

@@ -1,0 +1,42 @@
+<!-- Invented. One page for the whole site, because the login lives only in its memory: loaded a second time, nobody is logged in. -->
+<!doctype html><title>Mi Salud Digital</title><script src="/ion.js"></script>
+<ion-app><app-header><header class="logged-in" id="in"><a href="#" onclick="return go('inicio')">Inicio</a> <a href="#" onclick="return go('carpeta')">Carpeta de Salud</a> <a href="#" onclick="return expire()">Notificaciones</a> <ion-button>INVENTADA P...</ion-button><ion-button class="btn-logout" onclick="question('','¿Estás seguro de que desea cerrar la sesión?',[['No'],['Sí',out]])"><svg width="20" height="20"></svg></ion-button></header><header id="no" hidden><ion-button>IDENTIFICARME</ion-button></header></app-header>
+<div class="ion-page" id="inicio"><ion-card onclick="go('primaria')">Cita Atención Primaria</ion-card><ion-card onclick="go('hospital')">CITA ATENCIÓN HOSPITALARIA</ion-card><ion-card onclick="go('carpeta')">CARPETA DE SALUD</ion-card><ion-card>PASTILLERO DIGITAL</ion-card><ion-card>DONA SANGRE</ion-card></div>
+<div class="ion-page ion-page-hidden" id="carpeta"><ion-card>ALERGIAS</ion-card><ion-card onclick="go('informes')">INFORMES</ion-card><ion-card onclick="go('medicacion')">MEDICACIÓN</ion-card><ion-card onclick="late('vacunas')">VACUNAS</ion-card></div>
+<div class="ion-page ion-page-hidden" id="medicacion"><ion-card onclick="go('meds');wait('',()=>{$('#none').hidden=true;$('#rows').hidden=false})">Medicación Atención Primaria</ion-card><ion-card onclick="fetch('/hit-hospital')">Medicación Atención Hospitalaria</ion-card></div>
+<div class="ion-page ion-page-hidden" id="meds"><h1>Medicación primaria</h1><ion-segment-button>Activa</ion-segment-button><ion-segment-button>No activa</ion-segment-button><p id="none">No existe medicación activa registrada en el sistema</p>
+<ion-accordion-group id="rows" hidden><ion-accordion><ion-item slot="header"><ion-label>INVENTOL 10 MG</ion-label></ion-item><div slot="content" hidden><p>Dosis: 1 cada 8 horas</p></div></ion-accordion><ion-accordion><ion-item slot="header"><ion-label>FICTICINA 5 MG</ion-label></ion-item><div slot="content" hidden><p>Dosis: 1 cada 24 horas</p></div></ion-accordion></ion-accordion-group></div>
+<div class="ion-page ion-page-hidden" id="informes"><ion-card onclick="late('primario')">Informes Atención Primaria</ion-card><ion-card onclick="late('hospitalario')">Informes Atención Hospitalaria</ion-card><ion-card onclick="late('pruebas')">Informes clínicos</ion-card></div>
+<div class="ion-page ion-page-hidden" id="primario"><h1>Informes Atención Primaria</h1><ion-card><p>Centro: C.S. Imaginario</p><ion-button onclick="tab()">Ver informe</ion-button></ion-card></div>
+<div class="ion-page ion-page-hidden" id="hospitalario"><h1>Informes Atención Hospitalaria</h1><ion-card><p>Centro: Hospital Imaginario</p><ion-button onclick="wait('',save)">Ver informe</ion-button></ion-card></div>
+<div class="ion-page ion-page-hidden" id="pruebas"><h1>Informes clínicos</h1><ion-card><p>Tipo: Analítica</p><p>Nº Solicitud: INV-1</p><ion-button id="boton-ver-informe" onclick="alert('otro')">Ver informe</ion-button></ion-card><ion-card><p>Tipo: Analítica</p><p>Nº Solicitud: INV-2</p><ion-button id="boton-ver-informe" onclick="tab()">Ver informe</ion-button></ion-card></div>
+<div class="ion-page ion-page-hidden" id="vacunas"><h1>Vacunas</h1><p>Vacuna Inventada A</p><p>No Administrada</p></div>
+<div class="ion-page ion-page-hidden" id="primaria"><label for="cip">Introduzca su CIP</label><input id="cip" value="INVENTADO000000"><ion-button onclick="$('#g').hidden=true;go('tramites')">Pedir cita</ion-button><ion-button onclick="late('citas')">Ver citas</ion-button><ion-button>CIP favoritos</ion-button></div>
+<div class="ion-page ion-page-hidden" id="citas"><h1>Mis citas</h1><ion-segment-button onclick="$('#pend').hidden=false;$('#pas').hidden=true">Citas pendientes</ion-segment-button><ion-segment-button onclick="$('#pend').hidden=true;$('#pas').hidden=false">Citas pasadas</ion-segment-button><div id="pend"></div>
+<div id="pas" hidden><ion-card><p>Fecha: 20/01/2033</p><ion-button>Justificante de asistencia</ion-button></ion-card><div style="height:1500px"></div><ion-infinite-scroll><div id="end" style="height:20px"></div></ion-infinite-scroll></div></div>
+<div class="ion-page ion-page-hidden" id="hospital"><h1>Citas hospitalarias</h1><ion-card><p>Servicio: ZIMBROLOGÍA</p><p>Hora: 12:00</p></ion-card></div>
+<div class="ion-page ion-page-hidden" id="tramites"><h2>Trámites disponibles</h2><ion-list id="lista-tramites"><ion-list-header onclick="$('#g').hidden=!$('#g').hidden">Medicina de Familia</ion-list-header><div id="g" hidden><ion-item class="tramites" onclick="kind='';go('hueco')">Consulta presencial</ion-item><ion-item class="tramites" onclick="kind='tel';go('hueco')">Teleconsulta</ion-item></div></ion-list></div>
+<div class="ion-page ion-page-hidden" id="hueco"><p>12/04/2033</p><ion-button class="hueco-unselected" onclick="mark(this)">09:20</ion-button><ion-button class="hueco-unselected" onclick="mark(this)">09:30</ion-button><ion-button onclick="kind?$('#modal').hidden=false:book()">Confirmar cita seleccionada</ion-button></div>
+<div class="ion-page ion-page-hidden" id="fin"><h2>Resumen cita solicitada</h2><p>Hora: <span id="hora"></span></p><ion-button>Notificación SMS</ion-button><ion-button>Anular cita</ion-button></div>
+<ion-modal id="modal" hidden><h2>Datos Adicionales</h2><label for="tel">Indique el número de teléfono donde desee que le llamen para la Teleconsulta</label><input id="tel"><ion-button onclick="$('#modal').hidden=true">Cancelar</ion-button><ion-button onclick="$('#modal').hidden=true;book()">Aceptar</ion-button></ion-modal></ion-app>
+<script>
+let kind = "", hour = "", mine = "09:10";
+// The address changes without a new page.
+const go = (id) => { history.pushState(null, "", `/misaluddigital/app/${id}`); show(id); return false; };
+const late = (id) => wait("", () => go(id));
+const out = () => { $("#in").hidden = true; $("#no").hidden = false; go("inicio"); };
+const expire = () => { out(); question("Sesión caducada", "Vuelva a iniciar sesión.", [["Aceptar"]]); return false; };
+if (sessionStorage.loaded) out();
+sessionStorage.loaded = 1;
+const tab = () => wait("", async () => open(await paper()));
+const list = () => { $("#pend").innerHTML = mine ? `<ion-card><p>Agenda: Medicina de Familia</p><p>Hora: ${mine}</p><ion-button onclick="cancel()">Anular cita</ion-button></ion-card>` : "<p>No se han encontrado citas pendientes</p>"; };
+list();
+const cancel = () => question("Anulación de cita", `¿Está seguro/a que desea anular la cita seleccionada?<br>Hora: ${mine}`, [["Cancelar"], ["Confirmar", () => wait("", () => { fetch("/hit-cancel"); mine = ""; list(); question("Anulación de cita", "La cita ha sido anulada correctamente", [["Aceptar"]]); })]]);
+const mark = (b) => { for (const x of document.querySelectorAll(".hueco-selected")) x.className = "hueco-unselected"; b.className = "hueco-selected"; hour = b.textContent; };
+const done = () => { list(); $("#hora").textContent = mine; go("fin"); };
+// 09:30 is gone: the site books another hour by itself, and asks only then.
+const book = () => wait("", () => { fetch("/hit-book"); mine = hour === "09:30" ? "13:40" : hour; if (mine === hour) return done(); question("Cita confirmada en otra hora", "Ha sido imposible confirmar su cita en la hora selecciona pero el sistema le ha citado de forma automática el mismo día a las 13:40. ¿Confirma que desea esta cita?", [["Cancelar", () => { mine = ""; list(); }], ["Confirmar", done]]); });
+// Only one row stays open, as Ionic does if a page does not ask for more. The medicines come late.
+for (const row of document.querySelectorAll("ion-accordion")) row.onclick = () => { const was = row.className; for (const r of document.querySelectorAll("ion-accordion")) { r.className = ""; r.lastElementChild.hidden = true; } if (!was) { row.className = "accordion-expanded"; row.lastElementChild.hidden = false; } };
+new IntersectionObserver(([e]) => { if (e.isIntersecting && !$("#more")) $("#end").insertAdjacentHTML("beforebegin", '<p id="more">Fecha: 03/01/2033</p>'); }).observe($("#end"));
+</script>

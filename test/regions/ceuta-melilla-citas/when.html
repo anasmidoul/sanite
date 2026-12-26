@@ -1,0 +1,9 @@
+<!-- Invented. Day, part of the day, hour and the last button on one page. Day 10 has no free hours. -->
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Estadística y Estudios - Documentos y Publicaciones</title><style>.hidden{display:none!important}td,th{padding:4px}.btn,.btnhoras{display:inline-block;padding:6px}</style></head><body><div class="message-head">Cita previa</div><div class="messagesLayout" id="m"></div><p>Seleccione el día</p><table class="ui-datepicker-calendar"><caption>Marzo 2033</caption><thead><tr><th>Lu</th><th>Ma</th><th>Mi</th><th>Ju</th></tr></thead><tbody><tr><td class="ui-state-disabled"><span>7</span></td><td class="ui-state-disabled"><span>8</span></td><td><a href="#">9</a></td><td><a href="#">10</a></td></tr></tbody></table>
+<div id="bandas" class="hidden"><p>Seleccione la franja horaria</p><div class="btn">09:00 - 11:00</div></div><div id="horas" class="hidden"><div class="btnhoras">09:10</div><div class="btnhoras">09:40</div></div>
+<div class="btn">Anterior</div><div id="fin" class="btn hidden">Confirmar</div>
+<script>const show=(e)=>e.classList.remove("hidden"),[d9,d10]=document.querySelectorAll("a"),[band,back]=document.querySelectorAll(".btn");let hour;
+d9.onclick=()=>{show(bandas);return false};d10.onclick=()=>{m.innerHTML='<div class="messageLevel2">Texto inventado: no quedan horas libres.</div>';return false};
+band.addEventListener("click",()=>setTimeout(()=>show(horas),400));back.addEventListener("click",()=>location.href="who");
+document.querySelectorAll(".btnhoras").forEach((b)=>b.addEventListener("click",()=>{hour=b.textContent;show(fin)}));
+fin.addEventListener("click",()=>fetch("/hit-book").then(()=>{sessionStorage.visit=hour;location.href="done"}))</script></body></html>

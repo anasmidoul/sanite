@@ -1,0 +1,16 @@
+<!DOCTYPE html><title>Pedir cita de atención primaria</title><script src="/menu.html"></script><h3>Pedir cita de atención primaria</h3>
+<h4>1. Seleccionar tipo de cita</h4><input type="submit" value="Medicina de familia" onclick="this.disabled=true;load(()=>show('p2'))"><input type="submit" value="Enfermería">
+<div id="p2" class="u-hidden"><p>Tipo de cita <label><input type="radio" name="tipo" checked>Por enfermedad</label> <label><input type="radio" name="tipo">Sólo para renovar recetas, recoger partes de confirmación, etc.</label></p>
+<h4>2. Elegir un día para su cita</h4><div id="months" style="display:flex;gap:40px"></div><p>Días con horario de tarde (a partir de las 15:00)</p></div>
+<div id="p3" class="u-hidden"><h4>3. Elegir hora para su cita</h4><table><tr><th>Horas</th><th>Minutos</th></tr><tr><td>08</td><td><a href="#" onclick="return hour(this)">08:30</a> <a href="#" onclick="return hour(this)">08:37</a></td></tr></table></div>
+<div id="p4" class="u-hidden"><h4>4. Confirmar cita</h4><p id="box"></p><input type="submit" value="Aceptar" onclick="fetch('/hit-book');sessionStorage.visit=day+' '+time;load(()=>{location.href=mine+'agenda/miscitas.jsf'})"></div>
+<script>
+let day, time;
+// August 2033 begins on a Monday, September on a Thursday.
+el("months").innerHTML = [["AGOSTO", "08", 0, 31, [29, 30]], ["SEPTIEMBRE", "09", 3, 30, [5, 30]]].map(([name, month, first, last, free]) => {
+  const cells = [...Array(first).fill("<td></td>"), ...Array.from({ length: last }, (_, i) => i + 1).map((d) => `<td>${free.includes(d) ? `<a href="#" onclick="return pick('${String(d).padStart(2, "0")}/${month}/2033')">${String(d).padStart(2, "0")}</a>` : `<span>${String(d).padStart(2, "0")}</span>`}</td>`)];
+  return `<table><caption>${name}</caption><tr>${["Lun", "Mar", "Mie", "Jue", "Vie", "Sab", "Dom"].map((d) => `<th>${d}</th>`).join("")}</tr>${[0, 7, 14, 21, 28].map((i) => `<tr>${cells.slice(i, i + 7).join("")}</tr>`).join("")}</table>`;
+}).join("");
+function pick(d) { day = d; load(() => { show("p3"); show("p4", false); }); return false; }
+function hour(a) { time = a.textContent; load(() => { el("box").textContent = `Nueva cita de medicina de familia → El ${day} - ${time} en el centro Villaficticia`; show("p4"); }); return false; }
+</script>

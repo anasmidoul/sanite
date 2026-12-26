@@ -1,0 +1,5 @@
+<!DOCTYPE html><title>ClicSalud+</title><script src="/menu.html"></script><h3 id="t"></h3><div id="x"></div>
+<script>
+const [title, body] = { esperaQuirurgica: ["Lista de espera quirúrgica", "<p>Operación inventada, 03/02/2033</p>"], datosBasicos: ["Datos básicos de salud", "<h4>Problemas actuales de salud</h4><p>Zimbritis 01/02/2030</p><h4>Alergias y contraindicaciones</h4><p>Polvo de zimbro</p>"], calendarioVacunacion: ["Vacunas", "<a href='#'>Mis vacunas</a> <a href='#'>Mis beneficiarios</a><p>No tiene próximas vacunas</p>"] }[location.pathname.split("/").pop().replace(".jsf", "")];
+el("t").textContent = title; load(() => { el("x").innerHTML = body; });
+</script>

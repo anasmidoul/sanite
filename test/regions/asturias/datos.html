@@ -1,0 +1,5 @@
+<!-- Invented. Without the word after "?" the page has nothing. -->
+<!doctype html><title>Mi asturSalud</title><script src="/ion.js"></script>
+<ion-app><div class="ion-page"><ion-back-button></ion-back-button><div id="x"></div></div></ion-app>
+<script>const { origin } = JSON.parse(new URLSearchParams(location.search).get("param") ?? "{}");
+wait("Cargando...", () => { $("#x").innerHTML = { vaccines: "<ion-segment-button>Administradas</ion-segment-button><ion-segment-button>Negadas</ion-segment-button><ion-card><b>Vacuna Inventada A</b><p>03-mar-2033</p></ion-card>", problems: "<ion-segment-button>Problemas</ion-segment-button><ion-segment-button>Antecedentes</ion-segment-button><ion-card><b>ZIMBRITIS LEVE</b></ion-card>" }[origin] ?? "<p>Nada</p>"; });</script>

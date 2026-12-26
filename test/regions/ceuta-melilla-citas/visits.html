@@ -1,0 +1,6 @@
+<!-- Invented. "Anular" only opens a question. -->
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Estadística y Estudios - Documentos y Publicaciones</title><style>.hidden{display:none!important}td,th{padding:4px}.btn,.btnhoras{display:inline-block;padding:6px}</style></head><body><div class="message-head">Cita previa</div><p>Citas pendientes</p><table><tr><th>Fecha</th><th>Hora</th><th>Profesional</th><th></th></tr><tbody id="v"></tbody></table>
+<div class="btn">Anterior</div><div id="q" role="dialog" class="swal2-popup hidden"><h2>Texto inventado: ¿Desea anular la cita?</h2><button id="si">Aceptar</button><button id="no">Cancelar</button></div>
+<script>document.querySelector(".btn").addEventListener("click",()=>location.href="page2");const hour=sessionStorage.visit;
+v.innerHTML=hour?'<tr><td>09/03/2033</td><td>'+hour+'</td><td>DRA. EJEMPLO FICTICIA</td><td><div class="btn" id="a">Anular</div></td></tr>':'<tr><td colspan="4">Texto inventado: sin citas.</td></tr>';
+if(hour)a.addEventListener("click",()=>q.classList.remove("hidden"));no.onclick=()=>q.classList.add("hidden");si.onclick=()=>fetch("/hit-cancel").then(()=>{delete sessionStorage.visit;location.reload()})</script></body></html>

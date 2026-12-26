@@ -1,0 +1,8 @@
+<!-- Invented test page. The structure is a guess from the public scripts and texts; people, centres and dates are invented. --><!doctype html><html lang="es"><meta charset="utf-8"><title>SaludInforma</title><style>#confirmacion{display:none;position:fixed;top:80px;left:80px;width:420px;height:260px;background:#fff;border:1px solid}</style><h1>Solicitar cita</h1>
+<table><caption>Abril 2033</caption><tr><td id="celda_1_4">4<td id="celda_1_5" class="seleccionado">5<td id="celda_1_12" class="citaAP">12</table>
+<p>martes 05/04/2033</p><a class="horaHueco" href="#" onclick="ask('09:10');return false">09:10</a> <a class="horaHueco" href="#" onclick="ask('09:20');return false">09:20</a>
+<div id="confirmacion"><p id="q"></p><p id="wrong"></p><label>Teléfono <input class="telefonoPopup"></label><label>Motivo <select class="selectMotivos"><option></option><option>Revisión</option><option>Otros</option></select></label>
+<input type="button" class="boton buttonNoOk" value="Cancelar" onclick="this.parentNode.style.display='none'"><input type="button" class="boton buttonOk" value="Aceptar" onclick="send()"></div>
+<script>const d=document.getElementById("confirmacion");
+function ask(h){q.textContent="¿Desea confirmar la cita para: Médico de familia, el martes 05/04/2033 a las "+h+"h. con Dra. Inventada Ruiz?";d.style.display="block"}
+function send(){if(!d.querySelector("select").value)wrong.textContent="Debe indicar un motivo.";else location.href="/CitaPreviaTotem/citaprevia/crearcita.htm?x=1"}</script>

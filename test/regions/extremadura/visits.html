@@ -1,0 +1,3 @@
+<!DOCTYPE html><script src="/menu.html"></script><h3>Citas planificadas</h3>
+<table role="grid"><thead><tr><th>Fecha</th><th>Hora</th><th>Servicio</th><th></th></tr></thead><tbody><tr id="r"><td>29/08/2033</td><td>08:30</td><td>Medicina de familia</td><td><button onclick="el('ask').style.display='block'">Anular</button></td></tr><tr><td>12/09/2033</td><td>10:15</td><td>Enfermería</td><td></td></tr></tbody></table>
+<div id="ask" class="ui-dialog" role="dialog"><span class="ui-dialog-title">Anular cita</span><p>¿Desea anular la cita?</p><button onclick="fetch('/hit-cancel');load(()=>{el('r').remove();el('ask').style.display='none'})">ACEPTAR</button><button onclick="el('ask').style.display='none'">CANCELAR</button></div>
