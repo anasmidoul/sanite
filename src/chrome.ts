@@ -4,6 +4,19 @@ import type { Readable, Writable } from "node:stream";
 import type { Options } from "./config.ts";
 import { type ErrorCode, SaludError } from "./errors.ts";
 
+/** Waits until Chrome is the program in front, and then puts back the one that was there before. It needs no permission, and looks at nothing but which program is in front. */
+const KEEP_KEYBOARD = `ObjC.import("AppKit");
+function run([chrome]) {
+  const front = () => $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  let before = front();
+  $.NSFileHandle.fileHandleWithStandardOutput.writeData($("ready").dataUsingEncoding($.NSUTF8StringEncoding));
+  for (const end = Date.now() + 10000; before.processIdentifier !== Number(chrome) && Date.now() < end;) {
+    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.05));
+    if (front().processIdentifier === Number(chrome)) return before.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
+    before = front(); // The person can have gone on somewhere else.
+  }
+}`;
+
 /** A minimal Chrome DevTools Protocol client over --remote-debugging-pipe: NUL-separated JSON. */
 export class Chrome {
   readonly process: ChildProcess;
@@ -12,6 +25,7 @@ export class Chrome {
   #waiting = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   #buffer: Buffer[] = [];
   #limit: number;
+  #keeper: ChildProcess | undefined;
   /** When each document last had no network request running. */
   readonly idle = new Map<string, number>();
 
@@ -60,6 +74,16 @@ export class Chrome {
     return chrome;
   }
 
+  /** Chrome takes the keyboard when a page opens a tab and when a tab is called to the front. From now on, once and for 10 seconds, the program that has it now gets it back. */
+  async keepKeyboard(): Promise<void> {
+    this.letKeyboard();
+    const keeper = this.#keeper = spawn("/usr/bin/osascript", ["-l", "JavaScript", "-e", KEEP_KEYBOARD, String(this.process.pid)], { stdio: ["ignore", "pipe", "ignore"] });
+    // Without it only the keyboard is lost, so nothing waits for it for long.
+    await new Promise<void>((resolve) => { keeper.once("error", () => resolve()).once("exit", () => resolve()); keeper.stdout!.once("data", () => resolve()); setTimeout(resolve, 2_000).unref(); });
+  }
+
+  letKeyboard(): void { this.#keeper?.kill(); }
+
   #drop(code: ErrorCode) {
     for (const { reject } of this.#waiting.values()) reject(new SaludError(code));
     this.#waiting.clear();
@@ -98,6 +122,7 @@ export class Chrome {
 
   /** Closing the pipe makes Chrome exit by itself. Signals are only the fallback. */
   async close(): Promise<void> {
+    this.letKeyboard();
     this.#out.destroy();
     this.#in.destroy();
     for (const signal of ["SIGTERM", "SIGKILL"] as const) {

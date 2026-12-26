@@ -74,6 +74,7 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 | Comando | Qué hace |
 |---|---|
 | `salud login` | Abre una ventana nueva de Chrome, donde inicias sesión tú. Todos los demás comandos necesitan esto primero |
+| `salud window` | Muestra la ventana de Chrome, que si no se queda en la esquina de la pantalla. El comando siguiente la vuelve a poner allí |
 | `salud status` | Dice si tienes la sesión abierta y cuántos minutos quedan. No muestra datos de salud |
 | `salud logout` | Pulsa "Cerrar sesión" ("Tancar sessió") en la propia La Meva Salut y acepta su pregunta, cierra Chrome y borra sus datos |
 | `salud meds` | Los medicamentos que tienes recetados ahora: nombre, principio activo, dosis, vía de administración, duración, vigencia, comentarios, quién los ha recetado, última dispensación, disponibilidad |
@@ -96,6 +97,8 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 
 Pon `--json` al final de un comando que muestra una lista, o de `salud slots 4`, para obtener un formato que otros programas pueden leer. `salud slots` solo hace sus preguntas
 en un terminal: con `--json`, o dentro de un script, muestra la lista de motivos y termina.
+
+Después de entrar, la herramienta mueve la ventana de Chrome a la esquina de la pantalla, y solo se ve su borde: macOS no deja que vaya más allá, y si se escondiera del todo las páginas dejarían de funcionar. Vuelve cuando La Meva Salut te necesita, o con `salud window`. No la cierres.
 
 Mientras se ejecuta un comando, no toques la ventana de Chrome. La sesión se cierra sola después de 15 minutos sin
 comandos, o de 60 minutos en total, o unos segundos después de que cierres la ventana. Entonces tienes que volver a iniciar sesión. La herramienta nunca inicia sesión por ti ni mantiene viva una sesión.
@@ -163,7 +166,7 @@ El día se puede escribir `2033-01-05` o `5/1/2033`, y la hora `09:30` o `9:30`.
 
 En ese último paso, la herramienta vuelve a buscar ese hueco, elige exactamente ese día y esa hora, comprueba que La Meva Salut
 propone ahora lo mismo, y muestra la persona, el profesional, el servicio, el centro, el lugar y el tipo de visita. **En ese momento todavía no se ha pedido ninguna cita.** Compruébalo y escribe `yes` para pedirla.
-Entonces la herramienta pulsa el último botón de La Meva Salut, "Enviar solicitud" ("Enviar sol·licitud"). También puedes pulsarlo tú en la ventana de Chrome, por ejemplo para añadir antes un comentario, y después pulsar Intro en el terminal.
+Entonces la herramienta pulsa el último botón de La Meva Salut, "Enviar solicitud" ("Enviar sol·licitud"). También puedes pulsarlo tú en la ventana de Chrome (`salud window` la muestra, desde otro terminal), por ejemplo para añadir antes un comentario, y después pulsar Intro en el terminal.
 Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la herramienta dice **NOT BOOKED** (cita no pedida; código de salida 15) y sale de esa página.
 
 - **Esto pide la cita de verdad, y la herramienta no puede anularla.** Pulsa ese botón una vez como máximo, y nunca vuelve a hacerlo por sí sola. Justo antes, comprueba que está abierto el historial de la misma
@@ -181,7 +184,7 @@ Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la
 - Después de pulsar el botón, deja la página abierta hasta que La Meva Salut haya respondido. La herramienta también lo espera, y pasado un minuto y medio se detiene y no toca esa página. Anota en la página que el botón se ha pulsado, tanto si lo has hecho tú como si lo ha hecho ella.
   En una página de citas que hayas abierto tú no puede anotarlo, y no se sabe qué aspecto tiene la página real mientras envía: si no mostrara ningún cambio durante más de seis segundos, la herramienta podría salir demasiado pronto.
 - Un comando posterior de `salud` que abra una página quita de la pantalla un hueco que no hayas enviado, o una petición que estés escribiendo en esa ventana.
-- Mientras espera tu "yes" o "no", el límite de 15 minutos no cuenta, y los demás comandos se rechazan, salvo `salud status` y `salud logout`. El límite de 60 minutos sí sigue contando. Si la sesión termina mientras tanto, el
+- Mientras espera tu "yes" o "no", el límite de 15 minutos no cuenta, y los demás comandos se rechazan, salvo `salud status`, `salud window` y `salud logout`. El límite de 60 minutos sí sigue contando. Si la sesión termina mientras tanto, el
   resultado es UNKNOWN.
 - Si ya tienes una cita ese día a esa hora, o el hueco ya no está, no empieza nada (33, 31).
 
@@ -193,7 +196,7 @@ Algunos centros de salud todavía no usan la página nueva de La Meva Salut para
 descubre por sí sola cuál de las dos usa tu centro. Lo que cambia allí:
 
 - **Funciona en una segunda pestaña.** La herramienta la abre con el botón "Acceder" ("Accedir") de la propia La Meva Salut, que también te inicia la sesión allí. Cuando ha terminado la cierra, salvo que tengas que hacer algo allí, y para el paso siguiente
-  abre otra. Chrome puede ponerse delante cada vez: vuelve al terminal para la siguiente pregunta. La herramienta no lee ninguna pestaña más que esas dos.
+  abre otra. Cuando se abre, Chrome puede quedarse el teclado un momento, y después el terminal lo recupera. La herramienta no lee ninguna pestaña más que esas dos.
 - La lista solo tiene los motivos que la herramienta sabe que llevan a un día y una hora: una visita de medicina, enfermería, pediatría, odontología o trabajo social, el seguimiento de una enfermedad crónica, la cura de una herida y las inyecciones.
   La web ofrece más, como vacunas, llamadas, bajas laborales y el plan de medicación. La herramienta solo dice cuáles son. Envían una solicitud enseguida o antes preguntan algo: hazlo tú en la ventana de Chrome.
 - Si la herramienta no encuentra la lista de citas de esa web, lo dice al mostrar los motivos y las horas libres. Entonces no pide ninguna cita allí, porque no podría comprobar el resultado (código de salida 40).
@@ -209,7 +212,7 @@ descubre por sí sola cuál de las dos usa tu centro. Lo que cambia allí:
 - Un programa de IA no puede usarla: solo recibe `not_available_here`.
 - Si La Meva Salut abre una web que la herramienta no conoce, la herramienta se detiene y te deja esa pestaña a ti (código de salida 39).
 
-Esta parte se escribió a partir del manual público de esa web, y solo se ha probado en una copia inventada. En la web real todavía no ha funcionado: el primer intento se detuvo, muy probablemente en la primera página de esa web. Si una página de allí es distinta, la herramienta se detiene (código de salida 8) y deja la pestaña abierta, para que puedas seguir tú.
+Esta parte se escribió a partir del manual público de esa web, y solo se ha probado en una copia inventada. En la web real, de momento ha mostrado los motivos y las horas libres. Todavía no se ha probado a pedir cita allí. Si una página de allí es distinta, la herramienta se detiene (código de salida 8) y deja la pestaña abierta, para que puedas seguir tú.
 Entonces escribe lo que ha visto, para que puedas informar de ello: el número de la comprobación, sí o no (`yes` o `no`) para cada cosa que busca y, si se detuvo en esa primera página, las líneas de la página que solo tienen palabras de una lista fija que está en el código de la herramienta, y más o menos cuántas líneas más hay. Ese texto no contiene ningún nombre ni ninguna fecha. No dice qué motivo has elegido, ni si tienes alguna cita.
 Hay dos cosas que allí no puede notar: una hora escrita de una forma que no conoce, al lado de otras que sí puede leer, y otra persona con el mismo nombre.
 

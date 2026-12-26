@@ -157,6 +157,9 @@ export class Lms {
   #second = false;
   /** The slot that "booking" left on screen, as the page shows it. Only that can be sent, and only once. */
   #ready: string | undefined;
+  /** Where the window was before the tool moved it out of the way. Undefined: it is where the person has it. */
+  #shownAt: { left: number; top: number } | undefined;
+  #moving = Promise.resolve();
   cancelled = false;
 
   constructor(chrome: Chrome, options: Options) {
@@ -190,7 +193,44 @@ export class Lms {
     return (targetInfos as { targetId: string; type: string; url: string; openerId?: string }[]).filter((t) => t.type === "page").map((t) => ({ id: t.targetId, place: placeOf(t.url, this.#options), opener: t.openerId }));
   }
 
+  /**
+   * Moves the window to the corner of the screen, where only a strip of it stays: macOS does not let a window leave the screen.
+   * Minimised or hidden, its pages would nearly stand still. Without this the tool works all the same, so nothing here is an error.
+   */
+  hideWindow(): Promise<void> {
+    return this.#move(async () => {
+      const { windowId, bounds } = await this.#chrome.send("Browser.getWindowForTarget", { targetId: this.#home });
+      const set = (to: object) => this.#chrome.send("Browser.setWindowBounds", { windowId, bounds: to });
+      if (bounds.windowState !== "normal") {
+        await this.#chrome.keepKeyboard();
+        await set({ windowState: "normal" });
+        await sleep(1_500); // Leaving the full screen takes a moment, and until then it cannot be moved.
+      }
+      this.#shownAt ??= { left: bounds.left, top: bounds.top };
+      await set({ left: 9_000, top: 9_000 });
+    });
+  }
+
+  /** One move after the other, or the corner could be taken for the place where the person had it. If it fails, the window stays where it is. */
+  #move(job: () => Promise<unknown>): Promise<void> { return (this.#moving = this.#moving.then(job).then(() => {}, () => {})); }
+
+  /** Calls a tab to the front of its window. While the window is out of the way, the person goes on typing where they are. */
+  async #toFront(tab: string | undefined): Promise<void> {
+    if (this.#shownAt) await this.#chrome.keepKeyboard();
+    await this.#chrome.send("Target.activateTarget", { targetId: tab }).catch(() => {});
+  }
+
+  /** For the person: where it was before, and in front of everything. */
   async showWindow(tab = this.#tab): Promise<void> {
+    await this.#move(async () => {
+      if (!this.#shownAt) return;
+      const { windowId, bounds } = await this.#chrome.send("Browser.getWindowForTarget", { targetId: this.#home });
+      const set = (to: object) => this.#chrome.send("Browser.setWindowBounds", { windowId, bounds: to });
+      if (bounds.windowState !== "normal") await set({ windowState: "normal" }); // Minimised by the person: until then it cannot be moved.
+      await set(this.#shownAt);
+      this.#shownAt = undefined;
+    });
+    this.#chrome.letKeyboard();
     if (tab) await this.#chrome.send("Target.activateTarget", { targetId: tab }).catch(() => {});
   }
 
@@ -204,6 +244,12 @@ export class Lms {
     }
   }
 
+  /** For the person who asks for the window: the booking that waits there comes before La Meva Salut's own tab. */
+  async showAnyway(): Promise<void> {
+    const open = (await this.#tabs()).some((t) => t.id === this.#site);
+    await this.showWindow(open ? this.#site : this.#home);
+  }
+
   /** Lets go of the tab. Between commands the tool is never attached. */
   async release(): Promise<void> {
     await this.#detach();
@@ -215,6 +261,9 @@ export class Lms {
     await this.#detach();
     this.#tab = tab;
   }
+
+  /** Whether LMS's tab can be behind another one. */
+  async #behind(): Promise<boolean> { return this.#second && (await this.#tabs()).length > 1; }
 
   /** Whether the tab in use is where it belongs. */
   #at(place: Place) { return place === (this.#tab === this.#home ? "lms" : "site"); }
@@ -284,7 +333,7 @@ export class Lms {
   }
 
   async #goTo(path: string): Promise<void> {
-    if (this.#second) await this.showWindow(); // A page behind another tab may stand still.
+    if (await this.#behind()) await this.#toFront(this.#home); // A page behind another tab may stand still.
     await this.#until({ op: "person.read" }, () => true, () => new SaludError("temporary"));
     try {
       // Only to learn when the page has stopped loading. Ends when the tab is released.
@@ -550,7 +599,11 @@ export class Lms {
       try {
         if (inWindow) {
           this.#second = true;
+          const known = (await this.#tabs()).map((t) => t.id);
           if (!(await on("return Boolean(open(URL.createObjectURL(this)))", { userGesture: true })).result.value) throw new SaludError("temporary");
+          let tab: string | undefined;
+          for (let i = 0; i < 20 && !tab; i++) { tab = (await this.#tabs()).find((t) => !known.includes(t.id))?.id; if (!tab) await sleep(100); }
+          await this.showWindow(tab);
         } else {
           pdf = (await on(`return new Promise((done)=>{const r=new FileReader();r.onload=()=>done(String(r.result).split(",")[1]||"");r.onerror=()=>done("");this.size>${MAX_PDF}?done(""):r.readAsDataURL(this)})`, { awaitPromise: true })).result.value;
           if (!pdf) throw new SaludError("pdf_broken");
@@ -671,6 +724,7 @@ export class Lms {
     if (!page.opens) throw page.notices.length ? new SaludError("temporary", 51) : new SaludError("no_link");
     await this.#check(expected);
     const known = (await this.#tabs()).map((t) => t.id);
+    if (this.#shownAt) await this.#chrome.keepKeyboard();
     // Asked a single time: no answer is no "no".
     if (!(await this.#once<{ pressed: boolean }>({ op: "access" }))?.pressed) throw new SaludError("temporary", 52);
     this.#second = true;
@@ -980,7 +1034,7 @@ export class Lms {
       if (reader === "ai") throw new SaludError("booking_open"); // That site is only for the person.
       // LMS's agenda can leave out these visits. The site's own list has them.
       const found = (await this.#olderVisits(expected, await this.#enter(expected))).find((v) => v.at === `${day} ${time}`);
-      if (found) await this.#leaveSite(); // If not, the list stays open for the person.
+      await (found ? this.#leaveSite() : this.showWindow()); // The person looks for it in that list.
       return found?.lines ?? null;
     }
     return (await this.agenda(expected, false)).visits.find((v) => visitTime(v[0]!) === `${day} ${time}`) ?? null;
@@ -995,7 +1049,7 @@ export class Lms {
     if (!older) return { ...result, site: null };
     try {
       const site = await this.#olderVisits(expected, await this.#enter(expected));
-      if (site.length) await this.#leaveSite(); // If not, its list stays open for the person.
+      await (site.length ? this.#leaveSite() : this.showWindow()); // The person looks at that list.
       return { ...result, site: site.map((v) => v.lines) };
     } catch (error) {
       if (["cancelled", "person_changed", "person_unclear", "session_expired", "session_closed"].includes(codeOf(error))) throw error;
@@ -1205,7 +1259,7 @@ export class Lms {
   /** Presses LMS's own logout and accepts its question. Returns whether LMS then said the session is closed. */
   async logOut(): Promise<boolean> {
     try {
-      if (this.#second) await this.showWindow();
+      if (await this.#behind()) await this.#toFront(this.#home);
       await this.#press({ op: "person.open", despiteDialog: true }, "person_unclear");
       await this.#press({ op: "logout" }, "page_changed", 43);
       let accepted = false;

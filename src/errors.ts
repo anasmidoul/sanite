@@ -19,7 +19,7 @@ export const ERRORS = {
   several_tabs: [17, "More than one tab is open in the login window. Keep only the La Meva Salut tab, then try again."],
   session_closed: [18, "The Chrome window was closed or the time limit passed, so the session ended. Run: salud login"],
   no_report: [20, "There is no report with that number. La Meva Salut lists {count}, numbered from 1. To see them, run salud reports, with --from if you used it"],
-  no_pdf: [21, "La Meva Salut offers no document for that report, only what the list shows. An image can only be opened in the Chrome window."],
+  no_pdf: [21, "La Meva Salut offers no document for that report, only what the list shows. An image can only be opened in the Chrome window: salud window shows it."],
   list_changed: [22, "The tool cannot be sure what this number means now: you have not seen the list since you logged in, or the list has changed. Nothing is shown. See the list first, then use its number. For reports: salud reports (with --from if you used it). For visits: salud slots"],
   pdf_picture: [23, "This report is a picture, not text, so no values are shown."],
   pdf_unclear: [24, "The tool is not certain how to read this report, and a wrong value would be worse than none, so no values are shown (check {count})."],

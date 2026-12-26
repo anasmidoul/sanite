@@ -226,6 +226,44 @@ test("when the tab leaves LMS the tool lets go of it, and runs nothing in a logi
   assert.ok(sent.indexOf("Target.detachFromTarget") > sent.indexOf("Runtime.evaluate"));
 });
 
+test("the window goes to the corner and always comes back to where the person had it", async () => {
+  const [home, corner] = [{ left: 22, top: 52 }, { left: 1400, top: 803 }];
+  let now = { ...home, windowState: "normal" };
+  let refuse = false;
+  const chrome = {
+    abort() {}, letKeyboard() {}, async keepKeyboard() {},
+    async send(method: string, { bounds }: { bounds?: Partial<typeof now> } = {}) {
+      if (method === "Target.getTargets") return { targetInfos: [{ targetId: "T", type: "page", url: "https://lamevasalut.gencat.cat/v2/home" }] };
+      if (method === "Browser.getWindowForTarget") return { windowId: 1, bounds: { ...now } };
+      if (bounds && now.windowState === "minimized" && !bounds.windowState) throw new Error("minimised");
+      if (bounds) now = { ...now, ...bounds, ...(bounds.left === 9_000 ? corner : {}) }; // macOS lets no window leave the screen.
+      if (refuse) throw new Error("no answer");
+      return {};
+    },
+  };
+  const lms = new Lms(chrome as unknown as Chrome, PRODUCTION);
+  await lms.findTab();
+  const at = (place: object) => assert.deepEqual(now, { ...place, windowState: "normal" });
+  await lms.hideWindow(); at(corner);
+  await lms.hideWindow(); at(corner); // What it reads now is the corner.
+  await lms.showWindow(); at(home);
+  await Promise.all([lms.hideWindow(), lms.showWindow(), lms.hideWindow(), lms.showWindow()]); at(home);
+  refuse = true; // The command ends after the move, before Chrome has said so.
+  await lms.hideWindow(); at(corner);
+  refuse = false;
+  await lms.hideWindow();
+  now.windowState = "minimized"; // By the person, while it is there.
+  await lms.hideWindow(); at(corner);
+  now.windowState = "minimized";
+  await lms.showWindow(); at(home);
+  await lms.hideWindow();
+  refuse = true; // Stopped on the way back: its place is not forgotten.
+  await lms.showWindow();
+  refuse = false;
+  await lms.hideWindow(); at(corner);
+  await lms.showWindow(); at(home);
+});
+
 test("the code that runs in the page refuses every other site and every login page", () => {
   const at = (origin: string, pathname: string) => {
     Object.assign(globalThis, { location: { origin, pathname } });

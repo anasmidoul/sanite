@@ -19,6 +19,9 @@ START AND FINISH
       Opens a Chrome window. Log in there yourself, then press Enter here. Everything else needs this first.
   salud status
       Says whether you are logged in, and for how many more minutes.
+  salud window
+      Shows that Chrome window. The tool keeps it at the corner of the screen while you don't need it.
+      Your next command puts it back there.
   salud logout
       Logs you out, closes that Chrome window and deletes its data.
 
@@ -93,7 +96,7 @@ AI assistant, the company behind that assistant receives everything printed.`;
 
 /** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|slots|book|status|logout|inspect|mcp|help)\b)/g, `${typed} `);
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|slots|book|status|logout|window|inspect|mcp|help)\b)/g, `${typed} `);
 
 /** A day or an hour as people write it, in the form of the commands: 5/1/2033 and 9:30 are fine too. */
 const tidy = (word: string) => word
@@ -108,6 +111,8 @@ const tell = (text: string) => process.stderr.write(`${text}\n`);
 /** What is enough to read once, also where one command asks several things. */
 const told = new Set<string>();
 const once = (text: string) => (told.has(text) ? "" : (told.add(text), `${text}\n`));
+/** An answer that can send the person to the window, which is out of the way. */
+const sayWindow = (text: string) => { say(text); if (text.includes("Chrome window")) process.stderr.write(once(named("To see the Chrome window: salud window"))); };
 
 export async function main(typedArgs: string[], options: Options): Promise<number> {
   const args = typedArgs.map(tidy);
@@ -138,14 +143,14 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     if (seen) tell(`If the tool keeps stopping there, report the lines below: they help to fix it. ${REPORT}\n${seen}`);
     // The lines of its first page mostly have words. For any other page its structure helps more.
     if (/^(page_changed|no_list)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !/\nwords: (?!left out)/.test(seen || "")) tell(named(seen ? "To help more, report also what this prints: salud inspect page" : "You can go on there yourself. To help to fix this, report the check number and what this prints: salud inspect page"));
-    if (codeOf(error) === "old_screen") tell(named(args[0] === "notifications" ? "To see it in the Chrome window: salud notifications --window\nNobody knows whether opening that older page marks your notifications as read." : "You can read that page yourself in the Chrome window. To help to add it here, report what this prints: salud inspect meds (or appointments, or reports)"));
+    if (codeOf(error) === "old_screen") tell(named(args[0] === "notifications" ? "To see it in the Chrome window: salud notifications --window\nNobody knows whether opening that older page marks your notifications as read." : "You can read that page yourself in the Chrome window: salud window. To help to add it here, report what this prints: salud inspect meds (or appointments, or reports)"));
     return ERRORS[codeOf(error)][0];
   }
 }
 
 async function run(name: Command, asJson: boolean, options: Options): Promise<number> {
   if (isSlots(name)) return await slots(name, options, asJson), 0;
-  if (name !== "status" && name !== "logout") tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
+  if (!["status", "logout", "window"].includes(name)) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
   if (/^reports \d/.test(name)) return report(name, options);
   let data: unknown;
   try {
@@ -162,11 +167,13 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     const { lmsLogout } = data as { lmsLogout: boolean | null };
     if (lmsLogout === false) say("La Meva Salut's own logout could not be confirmed.");
     say("Chrome is closed and its temporary data is deleted.");
+  } else if (name === "window") {
+    say("The Chrome window is in front now. Your next command moves it out of the way again.");
   } else if (name === "notifications --window") {
     say(`${heading(data as Person)}\n\nThe page with the notifications is open in the Chrome window.`);
   } else if (isList(name)) {
     const { items } = data as ReadResult;
-    say((asJson ? json : human)(data as ReadResult));
+    if (asJson) say(json(data as ReadResult)); else sayWindow(human(data as ReadResult));
     if (name.startsWith("reports") && !asJson) say(named(`${items.length ? "\nTo open one, type its number. For number 1:\n   salud reports 1            prints its text here\n   salud reports 1 --window   shows the original in the Chrome window\n" : ""}\nFor older ones, type an earlier first day, for example:\n   salud reports --from 2020-01-31`));
   } else {
     const { menu, list, detail } = data as Outline;
@@ -199,7 +206,7 @@ async function report(name: Command, options: Options): Promise<number> {
 async function slots(name: Command, options: Options, asJson = false): Promise<Booking> {
   tell(`${once(EMERGENCY)}${name === "slots" ? "" : once(SENDS)}Reading La Meva Salut. This can take two minutes or more. Nothing is reserved or booked. Please leave the Chrome window alone.`);
   const result = (await ask(name, options)) as Booking;
-  say(booking(result, asJson));
+  (asJson ? say : sayWindow)(booking(result, asJson));
   return result;
 }
 
@@ -225,7 +232,7 @@ async function guide(options: Options): Promise<number> {
       }
       const other = `slots ${number} ${answer}`;
       if (isSlots(other)) found = await slots(other as Command, options);
-      else if (hours.includes(answer)) say(messageOf(new SaludError("no_list")));
+      else if (hours.includes(answer)) sayWindow(messageOf(new SaludError("no_list")));
       else say(/^\d\d:\d\d$/.test(answer) ? `${answer} is not one of the free hours in this list.` : `The tool did not understand that. Type ${offered.length ? `an hour of this list, for example ${offered[0]}, or ` : ""}a day from Monday to Friday, from today on, for example ${example}.`);
     }
     if (!found.left) break; // The window shows a page that is now the person's.
@@ -240,8 +247,8 @@ async function guide(options: Options): Promise<number> {
 async function settle(options: Options): Promise<void> {
   const { person, visits, whole, site } = (await ask("book agenda", options)) as Agenda;
   const list = (all: string[][]) => all.map((v) => `\n   ${v.map(line).join("\n   ")}\n`).join("");
-  say(`Upcoming appointments of ${line(person.name)}${whole ? "" : " (PARTIAL: see the rest in the Chrome window)"}\n${list(visits) || "\n   La Meva Salut shows none.\n"}`);
-  if (site) say(`On your centre's older booking site\n${site === "unread" ? `\n${SITE.unread}\n` : site.length ? `(the same visit can be in both lists)\n${list(site)}` : `\n${SITE.empty}\n`}`);
+  sayWindow(`Upcoming appointments of ${line(person.name)}${whole ? "" : " (PARTIAL: see the rest in the Chrome window)"}\n${list(visits) || "\n   La Meva Salut shows none.\n"}`);
+  if (site) sayWindow(`On your centre's older booking site\n${site === "unread" ? `\n${SITE.unread}\n` : site.length ? `(the same visit can be in both lists)\n${list(site)}` : `\n${SITE.empty}\n`}`);
   const prepared = new Date(readQuestion(options.base).time).toLocaleString("en-GB");
   const answer = await prompt(`You started a booking on ${prepared}, which is not the day of the visit, and the tool does not know whether it went through. If it was for another person, open that person's record first.
 La Meva Salut can go on showing an older list for about five minutes, and can leave out appointments without a word.
@@ -256,7 +263,7 @@ const SENDS = "La Meva Salut will receive the reason you chose. It may record th
 /** Prepares one booking, sends it once the person says yes, and then looks at the agenda. */
 async function book(name: Command, options: Options): Promise<number> {
   const prepare = async () => {
-    tell(`${once(EMERGENCY)}${once(SENDS)}Preparing the booking. This can take three minutes or more. Nothing is booked before you say yes. Please leave the Chrome window alone until the tool asks you.`);
+    tell(`${once(EMERGENCY)}${once(SENDS)}Preparing the booking. This can take three minutes or more. Nothing is booked before you say yes. Please leave the Chrome window alone.`);
     const before = hasQuestion(options.base);
     return (await ask(name, options).catch((error: unknown) => {
       if (before || !hasQuestion(options.base)) throw error;
@@ -274,7 +281,7 @@ async function book(name: Command, options: Options): Promise<number> {
     await settle(options);
     result = await prepare();
   }
-  say(booking(result, false));
+  sayWindow(booking(result, false));
   if (result.outcome !== "ready") return ERRORS.slot_gone[0];
   const { older } = result;
   const agenda = older ? "the booking site's list of your visits" : "your agenda";
@@ -283,7 +290,7 @@ NOTHING IS BOOKED YET.${older?.write ? `
 - FIRST write why you want the visit: in the Chrome window, in the empty box of the booking page that is open now. The tool never writes that for you. Change nothing else there. THEN come back here and type yes.` : ""}
 - If you type yes, the tool presses ${older ? "«Sol·licitar» («Solicitar» in Spanish)" : "«Enviar sol·licitud» («Enviar solicitud» in Spanish)"} and books exactly this visit. It cannot cancel it afterwards.
 - If you type no, or press Ctrl-C, nothing is booked, and the tool leaves that page.
-- You can also press that button yourself in the Chrome window. Then press Enter here, and the tool looks at ${agenda}.
+- You can also press that button yourself in the Chrome window${older?.write ? "" : named(", which salud window shows from another terminal")}. Then press Enter here, and the tool looks at ${agenda}.
 - Do not close this terminal window before you answer: then the tool cannot check whether the visit is booked.
 The session stays open while you read, but not longer than 60 minutes after login.
 `);
@@ -369,7 +376,10 @@ Ready. Now you can type:
    salud reports         your reports and lab results, each with a number
    salud notifications   the messages that La Meva Salut has sent you
    salud slots           book a visit, step by step
+   salud window          shows the Chrome window
    salud help            everything else
+The Chrome window is now at the corner of your screen, with only its edge in sight. Don't close it: the tool works there.
+It comes back by itself when La Meva Salut needs you.
 When you finish: salud logout`;
 
 async function login(options: Options, ai: boolean): Promise<number> {
@@ -392,7 +402,7 @@ async function login(options: Options, ai: boolean): Promise<number> {
 3. When you can see the home page, come back here.
 
 After you press Enter, this tool can control that window. Chrome shows no sign of it.
-Keep only one tab open, and don't use the window while a command is running.
+It then moves the window to the corner of your screen, out of your way. Keep only one tab open there.
 `);
     for (;;) {
       const typed = await question("Press Enter when you are logged in (Ctrl-C to cancel): ");
