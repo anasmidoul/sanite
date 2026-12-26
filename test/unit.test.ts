@@ -10,7 +10,7 @@ import { ERRORS, SaludError } from "../src/errors.ts";
 import { checkSocket, claim, cleanLeftovers, sessionDir, socketPath } from "../src/files.ts";
 import type { Chrome } from "../src/chrome.ts";
 import { LABELS } from "../src/labels.ts";
-import { isShape, Lms, LOGIN_PATHS, placeOf, toDay } from "../src/lms.ts";
+import { isShape, Lms, LOGIN_PATHS, olderTime, placeOf, toDay } from "../src/lms.ts";
 import { fit } from "../src/mcp.ts";
 import { clean, human, json, opened, outline } from "../src/render.ts";
 import { processes, until } from "./harness.ts";
@@ -34,6 +34,18 @@ test("only logged-in LMS pages count as LMS", () => {
     "https://xlamevasalut.gencat.cat/v2/home", "https://notqueue-it.net/", "https://lamevasalut.gencat.cat/v2/unauthorized", "https://lamevasalut.gencat.cat/group/cps/x", "about:blank", "chrome-error://chromewebdata/",
   ]) assert.equal(at(url), "other", url);
   assert.equal(at(""), "moving");
+  // The older booking site is known by its whole address up to its folder.
+  for (const path of ["", "/", "?culture=ca", "/ca/", "/es/Motiu?x=1", "/Accessibilitat"]) assert.equal(at(`https://citasalut.gencat.cat/PPM${path}`), "site", path);
+  for (const path of ["Access/Login", "Access/Logoff?x", "access/logoff", "ErrorHandler/General"]) assert.equal(at(`https://citasalut.gencat.cat/PPM/${path}`), "site closed", path);
+  for (const url of ["https://citasalut.gencat.cat/", "https://citasalut.gencat.cat/PPMX/ca", "http://citasalut.gencat.cat/PPM/ca", "https://citasalut.gencat.cat.evil.example/PPM/ca", "https://citasalut.gencat.cat:444/PPM/ca", "https://x@evil.example/PPM/"]) assert.equal(at(url), "other", url);
+});
+
+test("the older booking site's day and hour are read in both languages, and nothing else is", () => {
+  for (const [text, time] of [
+    ["Dimecres, 22 de setembre de 2021 a les 11:30 h", "2021-09-22 11:30"], ["Divendres, 01 d'octubre de 2021 a les 9:05 h", "2021-10-01 09:05"], ["Dijous, 1 d\u2019abril del 2032 a la 1:00 h", "2032-04-01 01:00"], ["Dimarts, 2 de març de 2032, a les 16:45", "2032-03-02 16:45"],
+    ["Miércoles, 22 de septiembre de 2021 a las 11:30 h", "2021-09-22 11:30"], ["viernes 7 de enero de 2033 a las 08:00 h", "2033-01-07 08:00"],
+    ["Divendres, 01 d'octubre de 2021", null], ["Dimecres, 31 de setembre de 2021 a les 11:30 h", null], ["Dimecres, 22 de brumari de 2021 a les 11:30 h", null], ["El dimecres 22 de setembre de 2021 a les 11:30 h", null], ["", null],
+  ] as const) assert.equal(olderTime(text), time, text);
 });
 
 test("a date in words is read in Catalan and Spanish, or not at all", () => {
@@ -98,6 +110,8 @@ test("every error has its own exit code, and none can be read as an empty list",
   assert.equal(new Set(codes).size, codes.length);
   assert.ok(codes.every((c) => c > 0));
   for (const [, message] of Object.values(ERRORS)) assert.doesNotMatch(message, /shows no|no active|no upcoming/i);
+  // Any other can come while a booking is open, and would read like the answer about it.
+  assert.deepEqual(Object.entries(ERRORS).flatMap(([code, [, message]]) => (/nothing is booked|no booking was/i.test(message) ? [code] : [])), ["slot_gone", "visit_exists"]);
 });
 
 test("a session folder that is open to others, a link, or not ours is refused", async () => {

@@ -166,9 +166,6 @@ describe("free slots", { concurrency: 3 }, () => {
     await go({ bookingTrick: "renamed" }, "slots");
     assert.equal(JSON.parse((await go({ bookingTrick: "renamed" }, "slots", "2", "--json")).out).outcome, "unknown_reason");
     assert.deepEqual(w.portal.clicks, ["request"]);
-    const old = await go({ bookingTrick: "old page" }, "slots", "2");
-    assert.match(old.out, /old booking page now[^]*does NOT mean there are no slots/);
-    assert.match((await go({ bookingTrick: "old page" }, "slots")).out, /old booking page now/);
   }));
 
   test("without its button in the agenda, LMS's own menu and card lead to the same page", () => steps(async (go, w) => {
@@ -179,11 +176,6 @@ describe("free slots", { concurrency: 3 }, () => {
       const day = await go({ lang, booking: false }, "slots", "2");
       assert.match(day.out, /\nFirst free slot\n[^]*\nFree hours on 2032-12-29\n/);
       assert.deepEqual(w.portal.clicks.slice(0, 2), ["request", `reason ${FEVER[lang]}`]);
-      // On an older account, that page belongs to another application.
-      const older = await go({ lang, older: true }, "slots");
-      assert.equal(older.code, 0, older.err);
-      assert.match(older.out, /old booking page now[^]*does NOT mean there are no slots/);
-      assert.deepEqual(w.portal.clicks, ["request"]);
     }
   }));
 

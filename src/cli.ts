@@ -5,10 +5,10 @@ import { ask } from "./ask.ts";
 import type { Options } from "./config.ts";
 import { type Command, isBook, isCommand, isList, isSlots, type LoginMessage, type Reply, type Sent, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
-import { hasQuestion, questionTime } from "./files.ts";
-import type { Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
+import { hasQuestion, readQuestion } from "./files.ts";
+import type { Agenda, Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
-import { booking, EMERGENCY, heading, human, inWindow, json, line, opened, outline, PAGES } from "./render.ts";
+import { booking, EMERGENCY, heading, human, inWindow, json, line, opened, outline, PAGES, SITE } from "./render.ts";
 
 const HELP = `salud: see your own health record from La Meva Salut in this terminal, and book a visit
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
@@ -45,27 +45,30 @@ SEE YOUR RECORD
   salud notifications
       The messages that La Meva Salut has sent you, with their whole text. It opens none of them.
   salud notifications --window
-      Shows the page with those messages in the Chrome window. On an older account, that may mark them as read.
+      Shows the page with those messages in the Chrome window, also the older page that salud notifications
+      cannot read. Nobody knows whether opening that older page marks them as read.
 
 BOOK A VISIT
 
   salud slots
       Goes with you step by step: what the visit is for, then a free day and hour, then you say yes or no.
-      La Meva Salut proposes the professional, and you see the name before you say yes.
+      You see the centre, the day and the hour before you say yes, and the professional if the site gives the name.
       Nothing is booked before you type yes. The tool cannot cancel a visit afterwards.
-      If your account still has the older booking page, the tool cannot show free slots, and tells you so.
+      Some centres still use La Meva Salut's older booking site. The tool then opens it in a second tab.
+      For most visits there you must first write in that window why you want the visit. The tool never
+      writes it for you.
   salud book
       The same as salud slots. But if the tool could not tell whether an earlier visit was booked, it first
       shows your next visits and asks you about it.
 
-  If you already know what you want, you can skip the questions. First run salud slots once after each login:
-  the numbers come from its list. Write the day like 2033-01-05 or 05/01/2033.
+  If you already know what you want, you can skip the questions. First run salud slots once after each login,
+  note the number of your reason, and press Enter to stop. Write the day like 2033-01-05 or 05/01/2033.
   salud slots 4
       The first free slot for reason number 4, and the free hours of its day.
       For another reason, type its number instead of 4.
-  salud slots 4 YYYY-MM-DD
-      The same, but with the free hours of the day you type.
-  salud book 4 YYYY-MM-DD HH:MM
+  salud slots 4 2033-01-05
+      The same, but with the free hours of that day.
+  salud book 4 2033-01-05 09:30
       Shows you the visit for reason 4 on that day at that hour, and books it if you type yes.
 
 WITH AN AI PROGRAM
@@ -97,9 +100,14 @@ const tidy = (word: string) => word
   .replace(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/, (_, d: string, m: string, y: string) => `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`)
   .replace(/^(\d{1,2})[:.](\d{2}) ?h?$/, (_, h: string, m: string) => `${h.padStart(2, "0")}:${m}`);
 
-const STOPPED = "Stopped. This time the tool has booked nothing.";
+const NOTHING = "This time the tool has booked nothing.";
+/** While an earlier booking is open, NOTHING would read like the answer about that one. */
+const stoppedText = ({ base }: Options) => (hasQuestion(base) ? "Stopped." : `Stopped. ${NOTHING}`);
 const say = (text: string) => process.stdout.write(`${text}\n`);
 const tell = (text: string) => process.stderr.write(`${text}\n`);
+/** What is enough to read once, also where one command asks several things. */
+const told = new Set<string>();
+const once = (text: string) => (told.has(text) ? "" : (told.add(text), `${text}\n`));
 
 export async function main(typedArgs: string[], options: Options): Promise<number> {
   const args = typedArgs.map(tidy);
@@ -123,8 +131,10 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     return await (isBook(name) ? book(name, options) : run(name, asJson, options));
   } catch (error) {
     // Once a slot is ready, "book" turns this into "booking_unknown".
-    tell(codeOf(error) === "cancelled" && /^(slots|book)$/.test(args[0]!) ? `\n${STOPPED}` : `salud: ${named(messageOf(error))}`);
+    tell(codeOf(error) === "cancelled" && /^(slots|book)$/.test(args[0]!) ? `\n${stoppedText(options)}` : `salud: ${named(messageOf(error))}`);
+    if (/^(blocked|page_changed|temporary|other_site|session_closed|session_expired)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !hasQuestion(options.base)) tell(NOTHING);
     if (codeOf(error) === "no_link" && /^(slots|book)$/.test(args[0]!)) tell("Your centre may not offer online booking in La Meva Salut.");
+    if (codeOf(error) === "page_changed" && /^(slots|book)$/.test(args[0]!)) tell(named("You can go on there yourself. To help to fix this, report what this prints: salud inspect page"));
     if (codeOf(error) === "old_screen") tell(named(args[0] === "notifications" ? "To see it in the Chrome window: salud notifications --window\nNobody knows whether opening that older page marks your notifications as read." : "You can read that page yourself in the Chrome window. To help to add it here, report what this prints: salud inspect meds (or appointments, or reports)"));
     return ERRORS[codeOf(error)][0];
   }
@@ -184,7 +194,7 @@ async function report(name: Command, options: Options): Promise<number> {
 
 /** The reasons for a visit, or the free hours for one of them. */
 async function slots(name: Command, options: Options, asJson = false): Promise<Booking> {
-  tell(`${EMERGENCY}\n${name === "slots" ? "" : `${SENDS}\n`}Reading La Meva Salut. This can take two minutes or more. Nothing is reserved or booked. Please leave the Chrome window alone.`);
+  tell(`${once(EMERGENCY)}${name === "slots" ? "" : once(SENDS)}Reading La Meva Salut. This can take two minutes or more. Nothing is reserved or booked. Please leave the Chrome window alone.`);
   const result = (await ask(name, options)) as Booking;
   say(booking(result, asJson));
   return result;
@@ -202,7 +212,8 @@ async function guide(options: Options): Promise<number> {
     let found = await slots(`slots ${number}` as Command, options);
     while (found.proposal && found.day) {
       const { date, hours } = found.day;
-      const answer = tidy((await prompt(`\nType ${hours.length ? `one of these hours, like ${hours[0]}, or ` : ""}another day, written like ${found.proposal.date}. Press Enter to go back: `)).trim());
+      const example = found.older?.days.find((d) => d !== date) ?? found.proposal.date;
+      const answer = tidy((await prompt(`\nType ${hours.length ? `one of these hours, like ${hours[0]}, to go on, or ` : ""}another day, like ${example}, to see its hours. Press Enter to go back: `)).trim());
       if (!answer) break;
       if (hours.includes(answer)) {
         say("\nSTEP 3 OF 3: IS THIS RIGHT?\n");
@@ -210,24 +221,26 @@ async function guide(options: Options): Promise<number> {
       }
       const other = `slots ${number} ${answer}`;
       if (isSlots(other)) found = await slots(other as Command, options);
-      else say(/^\d\d:\d\d$/.test(answer) ? `${answer} is not one of the free hours in this list.` : `The tool did not understand that. Type ${hours.length ? `an hour of this list, for example ${hours[0]}, or ` : ""}a day from Monday to Friday, from today on, for example ${found.proposal.date}.`);
+      else say(/^\d\d:\d\d$/.test(answer) ? `${answer} is not one of the free hours in this list.` : `The tool did not understand that. Type ${hours.length ? `an hour of this list, for example ${hours[0]}, or ` : ""}a day from Monday to Friday, from today on, for example ${example}.`);
     }
     if (!found.left) break; // The window shows a page that is now the person's.
-    say(`\nSTEP 1 OF 3: WHAT IS THE VISIT FOR?\n\n${booking(first, false)}`);
+    say(`\nSTEP 1 OF 3: WHAT IS THE VISIT FOR?\n\n${booking(first, false).split(/\n(?:La Meva Salut says|Note):/)[0]}`);
     before = found.proposal ? "" : `For number ${number}, no free slot was shown: see the answer above this list. You can try another number.\n`;
   }
-  say(STOPPED);
+  say(stoppedText(options));
   return 0;
 }
 
-/** Shows the agenda and asks what became of an earlier booking. Only the person at the terminal can say so. */
+/** Shows the agenda, and the older booking site's list if that booking was there, and asks what became of it. Only the person at the terminal can say so. */
 async function settle(options: Options): Promise<void> {
-  const { person, visits, whole } = (await ask("book agenda", options)) as { person: Person; visits: string[][]; whole: boolean };
-  say(`Upcoming appointments of ${line(person.name)}${whole ? "" : " (PARTIAL: see the rest in the Chrome window)"}\n${visits.map((v) => `\n   ${v.map(line).join("\n   ")}\n`).join("") || "\n   La Meva Salut shows none.\n"}`);
-  const prepared = new Date(questionTime(options.base)).toLocaleString("en-GB");
-  const answer = await prompt(`An earlier booking was prepared on ${prepared}. If it was for another person, open that person's record first.
+  const { person, visits, whole, site } = (await ask("book agenda", options)) as Agenda;
+  const list = (all: string[][]) => all.map((v) => `\n   ${v.map(line).join("\n   ")}\n`).join("");
+  say(`Upcoming appointments of ${line(person.name)}${whole ? "" : " (PARTIAL: see the rest in the Chrome window)"}\n${list(visits) || "\n   La Meva Salut shows none.\n"}`);
+  if (site) say(`On your centre's older booking site\n${site === "unread" ? `\n${SITE.unread}\n` : site.length ? `(the same visit can be in both lists)\n${list(site)}` : `\n${SITE.empty}\n`}`);
+  const prepared = new Date(readQuestion(options.base).time).toLocaleString("en-GB");
+  const answer = await prompt(`You started a booking on ${prepared}, which is not the day of the visit, and the tool does not know whether it went through. If it was for another person, open that person's record first.
 La Meva Salut can go on showing an older list for about five minutes, and can leave out appointments without a word.
-If you know now whether that visit is booked, type the word settled. You know it if you see it in this list, or if your centre told you.
+If you know now whether that visit is booked, type the word settled. You know it if you see it in a list of your visits, or if your centre told you.
 If you do not know, press Enter to stop, and call your centre: `).catch(() => "");
   if (answer.trim().toLowerCase() !== "settled") throw new SaludError("booking_open");
   await ask("book settled", options);
@@ -238,7 +251,7 @@ const SENDS = "La Meva Salut will receive the reason you chose. It may record th
 /** Prepares one booking, sends it once the person says yes, and then looks at the agenda. */
 async function book(name: Command, options: Options): Promise<number> {
   const prepare = async () => {
-    tell(`${EMERGENCY}\n${SENDS}\nPreparing the booking. This can take three minutes or more. Nothing is booked before you say yes. Please leave the Chrome window alone.`);
+    tell(`${once(EMERGENCY)}${once(SENDS)}Preparing the booking. This can take three minutes or more. Nothing is booked before you say yes. Please leave the Chrome window alone until the tool asks you.`);
     const before = hasQuestion(options.base);
     return (await ask(name, options).catch((error: unknown) => {
       if (before || !hasQuestion(options.base)) throw error;
@@ -258,12 +271,15 @@ async function book(name: Command, options: Options): Promise<number> {
   }
   say(booking(result, false));
   if (result.outcome !== "ready") return ERRORS.slot_gone[0];
+  const { older } = result;
+  const agenda = older ? "the booking site's list of your visits" : "your agenda";
   say(`
-NOTHING IS BOOKED YET.
-- If you type yes, the tool presses «Enviar sol·licitud» («Enviar solicitud» in Spanish) and books exactly this visit. It cannot cancel it afterwards.
-- If you type no, nothing is booked, and the tool leaves that page.
-- You can also press that button yourself in the Chrome window. Then press Enter here, and the tool looks at your agenda.
-- To stop, type no or press Ctrl-C. Do not close this terminal window: then the tool cannot check whether the visit is booked.
+NOTHING IS BOOKED YET.${older?.write ? `
+- FIRST write why you want the visit: in the Chrome window, in the empty box of the booking page that is open now. The tool never writes that for you. Change nothing else there. THEN come back here and type yes.` : ""}
+- If you type yes, the tool presses ${older ? "«Sol·licitar» («Solicitar» in Spanish)" : "«Enviar sol·licitud» («Enviar solicitud» in Spanish)"} and books exactly this visit. It cannot cancel it afterwards.
+- If you type no, or press Ctrl-C, nothing is booked, and the tool leaves that page.
+- You can also press that button yourself in the Chrome window. Then press Enter here, and the tool looks at ${agenda}.
+- Do not close this terminal window before you answer: then the tool cannot check whether the visit is booked.
 The session stays open while you read, but not longer than 60 minutes after login.
 `);
   const { date, time } = result.proposal!;
@@ -277,20 +293,25 @@ The session stays open while you read, but not longer than 60 minutes after logi
     // Ctrl-C, and the end of the input, are a no.
     const no = (error: unknown) => { if (codeOf(error) !== "cancelled") throw error; return "no"; };
     let answer: string;
-    do answer = (await prompt("Type the whole word yes to book it, or no to stop: ", lost).catch(no)).trim().toLowerCase(); while (!["yes", "no", "n", ""].includes(answer));
-    // Enter and "no" are the same: the page itself knows whether somebody pressed the button.
-    if (answer !== "yes") {
-      tell("\nLooking whether somebody pressed the last button. Please wait a few seconds.");
-      if (await ask("book drop", options)) {
-        say("\nNOT BOOKED. Nobody pressed the last button on that page, and the tool has left it.");
-        return ERRORS.cancelled[0];
+    let sent: Sent;
+    do {
+      do answer = (await prompt("Type the whole word yes to book it, or no to stop: ", lost).catch(no)).trim().toLowerCase(); while (!["yes", "no", "n", ""].includes(answer));
+      // Enter and "no" are the same: the page itself knows whether somebody pressed the button.
+      if (answer !== "yes") {
+        tell("\nMaking sure that the last button was not pressed. Please wait a few seconds.");
+        if (await ask("book drop", options)) {
+          say(named("\nNOT BOOKED. The last button was not pressed, and the tool has left that page. To choose another visit: salud slots"));
+          return ERRORS.cancelled[0];
+        }
       }
-    }
-    tell(`${answer === "yes" ? "Booking it, and then reading" : "Reading"} your agenda. This can take a minute or more. Please leave the Chrome window alone.`);
-    const { visit, page } = (await ask(answer === "yes" ? `book send ${name.slice(5)}` : "book check", options)) as Sent;
-    if (!visit && page) tell(`\n${PAGES[page]}`);
+      tell(`${answer !== "yes" ? "Reading" : older?.write ? "Booking it, if that box is filled in, and then reading" : "Booking it, and then reading"} ${agenda}. This can take a minute or more. Please leave the Chrome window alone.`);
+      sent = (await ask(answer === "yes" ? `book send ${name.slice(5)}` : "book check", options)) as Sent;
+      if (sent.page === "waits") tell(`\n${PAGES.waits}\nWrite it there. Then type yes again, or no.\n`);
+    } while (sent.page === "waits");
+    const { visit, page } = sent;
+    if (!visit && (page || older)) tell(`\n${page ? PAGES[page] : named("The Chrome window now shows the booking site's own list of your visits. Look there: salud appointments can leave such a visit out.")}`);
     if (!visit) throw new SaludError("booking_unknown");
-    say(`\nBOOKED: your agenda in La Meva Salut now shows a visit on ${date} at ${time} that was not there before.\n   ${visit.map(line).join("\n   ")}`);
+    say(`\nBOOKED: ${older ? "the booking site now lists" : "your agenda in La Meva Salut now shows"} a visit on ${date} at ${time} that was not there before.\n   ${visit.map(line).join("\n   ")}${older ? named("\nsalud appointments may not show it. To change or cancel it, call your centre or use its booking site.") : ""}`);
     return 0;
   } catch (error) {
     // From here on nothing that fails may read like "not booked".

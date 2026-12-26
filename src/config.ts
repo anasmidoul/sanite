@@ -8,6 +8,8 @@ export interface Options {
   loginHosts: string[];
   /** Hosts (and their subdomains) of the waiting room. */
   queueHosts: string[];
+  /** The older booking site of primary care, which LMS opens in a tab of its own for some centres. The tool only goes there through LMS. */
+  bookingSite: string;
   startUrl: string;
   /** Private folder that holds the session. */
   base: string;
@@ -34,6 +36,7 @@ export const PRODUCTION: Options = {
   origin: "https://lamevasalut.gencat.cat",
   loginHosts: ["acces.lamevasalut.gencat.cat"],
   queueHosts: ["queue-it.net"],
+  bookingSite: "https://citasalut.gencat.cat/PPM/",
   startUrl: "https://lamevasalut.gencat.cat/v2",
   base: `${homedir()}/Library/Caches/salud-cli`,
   chrome: [

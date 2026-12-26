@@ -206,6 +206,11 @@ export const LABELS = {
     },
     title: ["Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria"],
     oldTitle: ["Sol·licitud de cites i consultes", "Solicitud de citas y consultas"],
+    /** What the older page opens in a new tab: only the site for primary care. */
+    oldSite: ["Cites i consultes d'atenció primària", "Citas y consultas de atención primaria"],
+    access: ["Accedir", "Acceder"],
+    /** The parts of a form there that look the same for every reason. */
+    olderSteps: ["#diaContainer", "#horaContainer", "#submitContainer"],
     sections: [
       "Destacats", "Destacados", "Símptomes i cures", "Síntomas y curas", "Medicació i vacunes", "Medicación y vacunas", "Seguiment i control", "Seguimiento y control",
       "Altres consultes de salut", "Otras consultas de salud",
@@ -339,8 +344,19 @@ export const CARE_LABELS: string[] = [
   "Navegació de la setmana", "Navegación de la semana", "Setmana anterior", "Semana anterior",
 ];
 
+/** Printed only on the older booking site. No reason, day, hour, name or place. "#" and "." are its public ids and classes. */
+const OLDER_LABELS: string[] = [
+  ...LABELS.booking.olderSteps, "#centreContainer", "#diaContainerNoTime", "#diaFinalContainerNoTime", "#errorDiv", "#overlay-back", "#mainForm", "#msgContainer",
+  ".ui-datepicker", ".ui-datepicker-header", ".ui-datepicker-prev", ".ui-datepicker-next", ".ui-datepicker-title", ".ui-datepicker-calendar", ".dateAvailable", ".dateNotAvailable", ".ui-state-active", ".ui-datepicker-current-day",
+  ".ui-state-disabled", ".dropdown-hores-mob", ".dropdown-toggle", ".dropdown-menu", ".dropdown-item", ".cultureSwitcher", ".user-dropdown", ".loader-container", ".buttonSolicitar", ".buttonSolicitarMobil", ".button-gestio-cites", ".button-solicitar-cites",
+  ".box-meves-dades-mob", ".box", ".boxCalendar", ".boxBorderBottom", ".boxBorderTop", ".go-back", ".text-inquiry", ".propostaVisitaInfoOK", ".propostaVisitaInfoKO", ".warningBoxYellow", ".uploadFilesInfo", ".popup-content", ".buttonConfirmAccept", ".buttonConfirmCancel",
+  "Cites, consultes i gestions", "Citas, consultas y gestiones", "Veure les teves cites", "Ver tus citas", "Destacats", "Destacados", "Motius", "Motivos", "Les meves dades", "Mis datos", "Nom", "Nombre", "CIP", "Centre", "Centro",
+  "Selecciona la data.", "Selecciona la fecha.", "Selecciona l'hora.", "Selecciona la hora.", "Selecció hora", "Selección hora", "Sol·licitar", "Solicitar", "Consulta no presencial", "Desconnectar", "Desconectar",
+  "Descarregar comprovant", "Descargar comprobante", "Anul·lar cita", "Anular cita",
+];
+
 /** In this order: the page answers with positions in it. */
-export const INSPECT_LABELS: string[] = [...PLAIN_LABELS, ...CARE_LABELS];
+export const INSPECT_LABELS: string[] = [...PLAIN_LABELS, ...CARE_LABELS, ...OLDER_LABELS];
 
 export const INSPECT_TAGS: string[] = (
   "a abbr address article aside b blockquote body br button caption cite code col colgroup dd del details dialog div dl dt em fieldset " +

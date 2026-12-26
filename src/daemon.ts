@@ -3,7 +3,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { Chrome } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { codeOf, type ErrorCode, SaludError } from "./errors.ts";
-import { claim, cleanLeftovers, closeQuestion, destroy, hasQuestion, openQuestion, readOwner, socketPath } from "./files.ts";
+import { claim, cleanLeftovers, closeQuestion, destroy, hasQuestion, openQuestion, readOwner, readQuestion, socketPath } from "./files.ts";
 import { INSPECTIONS, LISTS } from "./labels.ts";
 import { type Booking, Lms, type OpenedReport, type Person, type Reader, type ReadResult } from "./lms.ts";
 
@@ -51,8 +51,8 @@ export interface Status { state: "waiting for login" | "not confirmed" | "open";
 /** What an AI gets: no name. Only whether the record is the account holder's own, and which login it comes from. */
 export type Unnamed<T extends { person: Person }> = Omit<T, "person"> & { ownRecord: boolean; sessionStarted: string };
 
-/** What the agenda shows at the day and hour of a prepared booking, and the page LMS opened after the tool sent it. "other": the tool did not press the last button. */
-export interface Sent { visit: string[] | null; page: "confirmed" | "refused" | "other" | null }
+/** What the agenda shows at the day and hour of a prepared booking, and the page LMS opened after the tool sent it. "other" and "waits": the tool did not press the last button. */
+export interface Sent { visit: string[] | null; page: Awaited<ReturnType<Lms["send"]>> }
 export interface CheckedBooking extends Sent { ownRecord: boolean; sessionStarted: string }
 
 /** The background process: owns Chrome, the profile and the socket, for one login. */
@@ -162,7 +162,7 @@ export async function runDaemon(options: Options): Promise<void> {
     const confirmed = person;
     if (!confirmed) throw new SaludError("person_unclear");
     if (command === "book agenda") {
-      const agenda = await exclusive((l) => l.agenda(confirmed));
+      const agenda = await exclusive((l) => l.agenda(confirmed, hasQuestion(options.base) && readQuestion(options.base).older));
       agendaSeen = true;
       return agenda;
     }
@@ -172,7 +172,7 @@ export async function runDaemon(options: Options): Promise<void> {
       return closeQuestion(options.base);
     }
     if (command === "book drop") {
-      const dropped = handed !== undefined && !handed.sent && (await exclusive((l) => l.drop()));
+      const dropped = handed !== undefined && !handed.sent && (await exclusive((l) => l.drop(confirmed)));
       if (dropped) {
         closeQuestion(options.base);
         handed = undefined;
@@ -188,8 +188,8 @@ export async function runDaemon(options: Options): Promise<void> {
       let page: Sent["page"] = null;
       const visit = await exclusive(async (l, unsent) => {
         if (sends) page = unsent ? await l.send(confirmed, () => { slot.sent = true; }) : "other";
-        if (unsent && page === "other") return await l.showWindow(), null; // The page is the person's.
-        const found = await l.visitAt(slot.day, slot.time, confirmed).catch((error: unknown) => {
+        if (page === "waits" || page === "asks" || (unsent && page === "other")) return await l.showWindow(), null; // The page is the person's.
+        const found = await l.visitAt(slot.day, slot.time, confirmed, reader).catch((error: unknown) => {
           if (page !== "confirmed" && page !== "refused") throw error;
           return null; // What LMS already said must not get lost.
         });
@@ -206,7 +206,7 @@ export async function runDaemon(options: Options): Promise<void> {
       return exclusive(async (l) => {
         if (hasQuestion(options.base)) throw new SaludError("booking_open");
         // Before the slot is on screen, where the person could send it: whatever happens next, it is remembered.
-        const chosen = () => { openQuestion(options.base); agendaSeen = false; handed = { asked: `${number}${list ? `-${list}` : ""} ${day} ${time}`, day, time, sent: false }; };
+        const chosen = (older?: boolean) => { openQuestion(options.base, older); agendaSeen = false; handed = { asked: `${number}${list ? `-${list}` : ""} ${day} ${time}`, day, time, sent: false }; return forget; };
         const forget = () => { closeQuestion(options.base); handed = undefined; };
         const booking = await l.booking({ number: Number(number), day, time }, confirmed, reader, list, chosen).catch((error: unknown) => { if (codeOf(error) === "slot_gone") forget(); throw error; });
         if (booking.outcome === "ready") await l.showWindow();

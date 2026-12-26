@@ -85,8 +85,8 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud notifications` | The messages that La Meva Salut has sent you: date, title, whole text, whether it shows them as unread, and the text of their link. It opens none of them |
 | `salud notifications --window` | Shows the page with those messages in the Chrome window. On an account with La Meva Salut's older page, nobody knows whether that marks them as read |
 | `salud slots` | **Books a visit step by step.** It lists what a visit can be for, and you type a number. It shows the first free slot and the free hours of that day, and you type an hour or another day. Then it shows exactly that visit, and you type yes or no. See [below](#booking) |
-| `salud slots 4 [YYYY-MM-DD]` | Without questions: the first free slot for reason number 4 of that list, and the free hours of its day, or of the day you give, from Monday to Friday. First run `salud slots` once after each login, to see the list. It reserves nothing. See [below](#free-slots) |
-| `salud book 4 YYYY-MM-DD 09:30` | Without the first questions: shows you exactly that slot, and books it if you type yes |
+| `salud slots 4` | Without questions: the first free slot for reason number 4 of that list, and the free hours of its day. With a day at the end, such as `salud slots 4 2033-01-05`, it shows the free hours of that day instead, from Monday to Friday. First run `salud slots` once after each login, to see the list. It reserves nothing. See [below](#free-slots) |
+| `salud book 4 2033-01-05 09:30` | Without the first questions: shows you exactly that slot, and books it if you type yes |
 | `salud book` | The same as `salud slots`. But if the tool could not tell whether an earlier visit was booked, it first shows your next visits and asks you about it |
 | `salud login --ai` | The same as `login`, and for this session an AI program may read your record and book a visit. See [below](#use-with-an-ai-assistant) |
 | `salud inspect meds` | The structure of a page without your data, to [report a problem](#reporting-a-problem). Also for `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` and `booking` |
@@ -149,15 +149,13 @@ What to know before you ask for a reason:
 - You can ask for a working day from the first one proposed up to four weeks after that week. For each week La Meva Salut asks its server about every day,
   so the tool goes no further.
 - **No hours is not the same as full.** La Meva Salut shows the same when its own request fails, and the tool says so each time.
-- These answers are kept apart, also in the JSON (`outcome`): `slots`, `none_online`, `professional_unavailable`, `callback_or_request_only`, `document_request`,
-  `too_many_pending`, `not_available_here`, `asks_questions_first`, `other_list` and `unknown_reason`. All of them end with exit code 0.
-- A question, a medical warning or a message that the tool does not know stops it (exit code 7).
+- A question, a medical warning or a message that the tool does not know stops it (exit code 7, or 8 on the [older booking site](#the-older-booking-site)).
 
 This is not for emergencies. Call 112, or 061 Salut Respon.
 
 ### Booking
 
-`salud slots` takes you there step by step: what the visit is for, then the day and the hour, then yes or no. If you already know the first two, `salud book 4 YYYY-MM-DD 09:30` goes
+`salud slots` takes you there step by step: what the visit is for, then the day and the hour, then yes or no. If you already know the first two, `salud book 4 2033-01-05 09:30` goes
 straight to the last step. It uses the numbers of the last list of reasons.
 You can type a day as `2033-01-05` or `5/1/2033`, and an hour as `09:30` or `9:30`.
 
@@ -172,11 +170,11 @@ If you type `no`, press Ctrl-C, or press Enter without having pressed that butto
 - Then it reads your agenda again. It says **BOOKED** only if a visit with that day and hour is there now and was not there before.
 - Otherwise it says **UNKNOWN** (exit code 34), never "not booked". La Meva Salut can keep an older copy of the agenda for about five minutes, so a new booking may
   not show at once. Look again later, or call your centre. The tool never tries again by itself.
-- NOT BOOKED is said only if that slot is still on screen and the page has noted no press of the last button since the tool chose the reason. After NOT BOOKED, that button does nothing on that page. If you had
-  gone to another page of La Meva Salut meanwhile, or had it open in a second tab, the result is UNKNOWN.
+- NOT BOOKED is said only if that slot is still on screen and the page has noted no press of the last button since the tool chose the reason. After NOT BOOKED, that button does nothing on that page. If you have
+  gone to another page of La Meva Salut meanwhile, or have it open in a second tab, the result is UNKNOWN. A second tab that you have already closed, or that shows another site by now, goes unnoticed.
 - After UNKNOWN, or if you close the terminal before the answer, the next `salud book`, also without a slot, first shows your upcoming appointments and when the earlier booking was prepared. `salud slots` does this at its last step.
   Once you know what became of it, type `settled`. If it was for another person, open that person's record first. To remember this, the tool
-  keeps one small file with only a date and a time in it, `~/Library/Caches/salud-cli/booking`. It stays after logout, until the question is settled.
+  keeps one small file, `~/Library/Caches/salud-cli/booking`. It holds only a date and a time, and whether the booking was on the older booking site. It stays after logout, until the question is settled.
 - If you press the button yourself, do it only after the tool has said that the slot is ready. If the command stops before that, the tool opens your agenda, unless you have already pressed. After exit code 7 the page stays too.
 - After you press the button, leave the page open until La Meva Salut has answered. The tool waits for that too, and after a minute and a half it stops and leaves that page alone. It notes in the page that the button was pressed, whoever did it.
   In a booking page that you opened yourself it cannot note that, and how the real page looks while it sends is not known: if it showed no change for more than six seconds, the tool could leave too early.
@@ -185,9 +183,31 @@ If you type `no`, press Ctrl-C, or press Enter without having pressed that butto
   result is UNKNOWN.
 - If there is already a visit on that day at that hour, or the slot is gone, it starts nothing (33, 31).
 
-This is not for emergencies. Call 112, or 061 Salut Respon.
-
 To change or cancel a visit, use La Meva Salut or call your centre.
+
+### The older booking site
+
+Some health centres do not use La Meva Salut's new booking page yet. For them, La Meva Salut opens another site of the Generalitat, `citasalut.gencat.cat`. The commands are the same, and the tool
+finds out by itself which one your centre uses. What is different there:
+
+- **It works in a second tab.** The tool opens it with La Meva Salut's own button "Accedir" ("Acceder"), which also logs you in there. It closes that tab when it has finished, unless something there needs you, and opens a new one
+  for the next step. Chrome may come to the front each time: go back to your terminal for the next question. The tool reads no other tab than these two.
+- The list has only the reasons that the tool knows to have a day and an hour: a visit with your doctor, nurse, paediatrician, dentist or social worker, a check of a long-term illness, wound care and injections.
+  The site offers more, such as vaccines, phone calls, sick leave and the medication plan. These send a request at once or ask something first, so do that yourself in the Chrome window.
+- It shows the free hours of one day and the other free days of that month, from Monday to Friday, up to two months after the month of the first free day.
+- **It takes longer.** Nothing on that site shows when the hours of a day have arrived. So the tool believes them only once the page has stayed the same for 18 seconds, and it waits again after each other day or month.
+- **For most visits you must first write why you want it.** Write that in the Chrome window before you type `yes`. The tool never writes it for you, and looks only whether the box is empty. If it is, the tool says NOT BOOKED YET and asks you again.
+- That site gives the professional's name only after booking, so the tool cannot show it before you say yes.
+- The last button there is "Sol·licitar" ("Solicitar"). The tool presses it once at most, after your yes, and only if the page still shows exactly that visit and the same person's name.
+  If you type `no`, it says NOT BOOKED as long as that page is still open and nobody has pressed that button in it, also if you have chosen another hour there or used La Meva Salut's own tab meanwhile. With La Meva Salut open in a third tab, the result is UNKNOWN.
+- Then the tool looks at that site's own list of your visits, not at your agenda, which can leave such a visit out. It says BOOKED only if the visit is in that list now. Otherwise the result is UNKNOWN, and the list stays open for you.
+  The next `salud book` shows that list too, also after a new login. If the tool cannot read it then, it says so.
+- That site takes one visit of each kind with the same professional. If you already have one, it shows no hours, and the tool prints the site's own sentence about it (`has_visit`).
+- An AI program cannot use it: it only gets `not_available_here`.
+- If La Meva Salut opens a site that the tool does not know, the tool stops and leaves that tab to you (exit code 39).
+
+This part was written from that site's public manual, and tested only on an invented copy. Nobody has tried it on the real one yet. If a page there looks different, the tool stops (exit code 8) and leaves the tab open, so that you can go on yourself.
+Two things it cannot notice there: an hour written in a way that it does not know, beside others that it can read, and another person with the same name.
 
 ### When something goes wrong
 
@@ -219,8 +239,9 @@ Every failure has its own message on the error output and its own exit code, and
 | 33 | You already have a visit on that day at that hour |
 | 34 | UNKNOWN whether the visit is booked. It does not mean that it is not |
 | 35 | Only for AI programs: a booking is on screen and waits for you |
-| 37 | La Meva Salut may still be sending a booking or a request. Wait, or leave that page yourself in the Chrome window |
+| 37 | La Meva Salut may still be sending a booking or a request. Wait, or leave that page yourself in the Chrome window, or close it if it is in a second tab |
 | 38 | The temporary data could not all be deleted. Free some disk space, then run `salud status` |
+| 39 | La Meva Salut opened a booking site that the tool does not know, in a new tab. You can go on there yourself |
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
@@ -235,8 +256,9 @@ recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool re
 that item's `notFound`.
 
 `salud slots` has `kind` `bookingReasons` and `items` with `number`, `section`, `title` and `kind` (`null` if the tool does not know it). With a number, `kind` is
-`freeSlots`, with `reason`, `proposal` and `day`. Both have `outcome` and `meaning`, a short text that explains it, in place of `status`. In `day`, `shown` is `hours`, `none`,
-`closed` (the day cannot be chosen) or `outside` (the tool did not look). If the command fails, nothing is printed on the standard output, so check the exit code.
+`freeSlots`, with `reason`, `proposal` and `day`. Both have `outcome` and `meaning`, a short text that explains it, in place of `status`. `outcome` is `reasons`, `slots`, `none_online`, `professional_unavailable`,
+`callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` or `unknown_reason`, and on the older booking site also `has_visit` or `not_available_here`. All of them end with exit code 0. In `day`, `shown` is `hours`, `none`,
+`closed` (the day cannot be chosen) or `outside` (the tool did not look). On the older booking site there is also `freeDays`, the free days of the last month it looked at. If the command fails, nothing is printed on the standard output, so check the exit code.
 
 ## Use with an AI assistant
 
@@ -252,7 +274,7 @@ At `salud login --ai`, confirm the person, read the notice and type yes. `salud 
 
 - **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms. The AI program
   may also keep the conversation on your disk. `salud` cannot take anything back.
-- The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots.
+- The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots. On the [older booking site](#the-older-booking-site) it can neither see slots nor book.
 - **It can really book a primary care visit for you**, in two steps: it puts the slot on screen, and then it presses the last button. It is told to do that only if you ask for that visit, but the tool cannot check it.
   AI programs normally ask you before such a step: read that question, and never choose to always allow `send_booking`. An AI program can only send what an AI program prepared, once, and only if it names exactly that reason, day and hour again. It can never send a booking that you prepared. While a booking or a
   request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book` or `salud slots`, pressed Enter in the terminal. The 15-minute limit still counts then, except while the tool waits for your yes or no in the terminal. It does not notice other
@@ -348,8 +370,8 @@ Without `npm link`, write these two lines instead: `command = "/full/path/to/nod
   come out nearer to the heading beside its own.
 - A PDF that unpacks to hundreds of megabytes can end the command with an error of Node.js instead of a clear message. No values are shown then.
 - La Meva Salut's page has nothing that marks a report as read. Whether its server notes that you opened one is not known; assume it does.
-- **Free slots**: only reasons that lead straight to a proposal, and only La Meva Salut's new booking page. On other accounts its older one opens another application, which the tool
-  cannot read, and says so. The page can be slow: a search may take two minutes or more. La Meva Salut's AI assistant is never opened, because it can book by itself.
+- **Free slots**: only reasons that lead straight to a day and an hour. The page can be slow: a search may take two minutes or more, and on the [older booking site](#the-older-booking-site) the tool opens a page several times for one visit.
+  La Meva Salut's AI assistant is never opened, because it can book by itself.
 - **Notifications**: listing them marks nothing as read, as far as La Meva Salut's public page code shows. There, a notification
   is marked only when it is pressed, or with the button that marks them all. The tool presses neither: in the content of that page its code can press only the button for
   the next page. What La Meva Salut's server notes of the visit, beyond its usual access log, is not known.
@@ -366,18 +388,18 @@ Without `npm link`, write these two lines instead: `command = "/full/path/to/nod
 - Until you press Enter in the terminal, the tool sends **nothing** to that Chrome window, so it cannot see your
   login. A test checks that not one byte is sent.
 - It never reads cookies, storage, tokens or browsing history. It never calls the site's private interface. After you
-  press Enter it asks Chrome for the address of the open tab, and keeps only what kind of page it is, such as "login page".
+  press Enter it asks Chrome for the addresses of the open tabs, and keeps only what kind of page each one is, such as "login page".
 - To read a report, a small piece of the tool's code runs in the page itself while the report arrives ([`catchFile`](src/agent.ts)):
   usually a few seconds, at most 40. It only takes the PDF from memory, or opens it in a new tab, and stops it from being saved. From the first report on, that Chrome window saves no file at
   all, not even one you ask for yourself, until the session ends. A file that you saved from it before is in the temporary folder and is **deleted with it**: move it out first.
-- The tool writes no health data to disk and sends nothing to anybody but La Meva Salut. It has no telemetry and no log.
+- The tool writes no health data to disk and sends nothing to anybody but La Meva Salut and, if your centre uses it, the older booking site. It has no telemetry and no log.
   La Meva Salut's own pages also start an outside analytics service (Piwik PRO), according to their public code, as they do in any browser. What it
   records is not known and may depend on your answer to the cookie notice. Chrome itself
   keeps a cache inside the temporary profile, in `~/Library/Caches/salud-cli`, which is deleted when the session
   ends. After a crash or power cut, the next `salud` command deletes it. If it cannot be deleted, the tool says so (exit code 38).
 - Your terminal may keep what was printed in its scrollback.
   It also saves the commands you type, in `~/.zsh_history` and `~/.zsh_sessions`. If you type them in the command, as in
-  `salud book 4 YYYY-MM-DD 09:30`, that includes the number of the reason, the day and the hour. `salud logout` does not delete that.
+  `salud book 4 2033-01-05 09:30`, that includes the number of the reason, the day and the hour. `salud logout` does not delete that.
 - If the session ends by timeout or by closing Chrome, the tool does not press "Tancar sessió". The login data is deleted
   with the profile, but it is not known when La Meva Salut ends the login on its side. Use `salud logout` when you can.
 - **Other programs running as your macOS user can use an open session.** They could ask the tool for the same
@@ -395,7 +417,7 @@ For `previous-meds`, `past-appointments`, `notifications` and `booking` the tool
 page, and opens nothing on it: pressing a notification, for example, would mark it as read. `salud inspect page` presses
 nothing at all: open the page yourself first. A page that belongs to another site shows only as a frame that cannot be read.
 After you choose a reason for a visit, every booking page except the calendar is refused, because its structure alone could
-tell the reason.
+tell the reason. If the older booking site is open in a second tab, `salud inspect page` shows that one, without the first step of its form.
 
 If the Chrome window stays blank for more than half a minute, close it and run `salud login` again.
 
@@ -420,7 +442,8 @@ for `salud inspect` alone; the commands that read your record refuse to work.
 | `salud mcp`, with a real MCP client | yes | **not yet**, and not tried inside Claude Code, Claude Desktop or Codex |
 | Logout, including the site's own question | yes | yes, same day |
 | Session expiry, waiting room, Spanish | yes | **not yet** |
-| Accounts that still have La Meva Salut's older pages (agenda, booking, notifications) | yes | **not yet** |
+| Accounts that still have La Meva Salut's older pages (agenda, notifications) | yes | **not yet** |
+| The older booking site: free slots, and booking a visit | yes, on an invented copy made from its public manual | **not yet**. Never make a booking just to test it |
 
 The parts that read a single prescription or appointment, the reports, the notifications, the free slots and booking were written from La Meva Salut's public page
 code. Until somebody has compared them with a real record, check what the tool prints against the site.
@@ -438,8 +461,8 @@ The tests run the real commands and real Chrome against an invented portal with 
 
 - [src/cli.ts](src/cli.ts): commands and messages
 - [src/daemon.ts](src/daemon.ts): the background process that owns Chrome and the private socket
-- [src/lms.ts](src/lms.ts): steps through the site; [src/agent.ts](src/agent.ts): the only code that runs inside the page. Its `press` is the one place
-  where something is pressed. It refuses every control that could send, book, cancel, mark as read or upload, but for the last button of a prepared booking ([test/guard.test.ts](test/guard.test.ts))
+- [src/lms.ts](src/lms.ts): steps through the site; [src/agent.ts](src/agent.ts): the only code that runs inside its pages. Its `press` is the one place
+  where something is pressed. [src/older.ts](src/older.ts) is the same for the older booking site. Both refuse every control that could send, book, cancel, mark as read or upload, but for the last button of a prepared booking ([test/guard.test.ts](test/guard.test.ts))
 - [src/pdf.ts](src/pdf.ts): turns a PDF into lines of text, or refuses. It uses [pdf.js](https://github.com/mozilla/pdf.js) by
   Mozilla, at one exact version. The tool changes it in memory while loading it, so that it stops where it would guess or skip
   something (`PATCHES`)

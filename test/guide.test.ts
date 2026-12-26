@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { describe, test } from "node:test";
+import { openQuestion } from "../src/files.ts";
 import type { Scenario } from "./portal.ts";
 import { Login, sleep, World } from "./harness.ts";
 
@@ -10,10 +11,11 @@ const LAST = "Type the whole word yes to book it, or no to stop:";
 const STOPPED = "Stopped. This time the tool has booked nothing.";
 
 /** One person at a real terminal: every question that is expected, with the answer to it, and the words that end it. */
-async function talk(scenario: Partial<Scenario>, command: string, answers: [question: string, answer: string][], end: string): Promise<{ text: string; code: number | null; w: World }> {
+async function talk(scenario: Partial<Scenario>, command: string, answers: [question: string, answer: string][], end: string, before: (w: World) => void = () => {}): Promise<{ text: string; code: number | null; w: World }> {
   const w = await World.create(scenario);
   try {
     await w.login();
+    before(w);
     const person = new Login(w, w.inTerminal(command));
     for (const [question, answer] of answers) {
       await person.sees(question);
@@ -30,7 +32,8 @@ describe("booking step by step", { concurrency: 3 }, () => {
   for (const lang of ["ca", "es"] as const) test(`the reason, the day and the hour, and a yes book exactly that visit, in ${lang}`, async () => {
     const { text, code, w } = await talk({ lang, booking: lang === "ca" }, "slots", [[REASON, "99"], [REASON, "2"], [DAY, "5/1/2033"], [DAY, "9 i mitja"], [DAY, "9:30"], [DAY, "11.10"], [LAST, "y"], [LAST, "yes"]], "that was not there before.");
     assert.equal(code, 0, text);
-    assert.match(text, /STEP 1 OF 3: WHAT IS THE VISIT FOR\?\n[^]*\n {4}2\. (Febre|Fiebre)\n[^]*That number is not in the list\.\n[^]*STEP 2 OF 3: WHICH DAY AND HOUR\?\n[^]*\nReason 2: (Febre|Fiebre)\n[^]*\nFirst free slot\n[^]*\nFree hours on 2032-12-29\n {3}09:30 {2}10:15 {2}12:00\n[^]*one of these hours, like 09:30, or another day, written like 2032-12-29\.[^]*\nFree hours on 2033-01-05\n {3}11:00 {2}11:10\n[^]*The tool did not understand that\. Type an hour of this list, for example 11:00, or a day from Monday to Friday, from today on, for example 2032-12-29\.\n[^]*09:30 is not one of the free hours in this list\.\n[^]*STEP 3 OF 3: IS THIS RIGHT\?\n[^]*Date +2033-01-05 [^]*Time +11:10\n[^]*NOTHING IS BOOKED YET\.\n[^]*\nBOOKED: your agenda in La Meva Salut now shows a visit on 2033-01-05 at 11:10/);
+    for (const said of ["This is not for emergencies.", "La Meva Salut will receive the reason you chose."]) assert.equal(text.split(said).length, 2, said); // Once.
+    assert.match(text, /STEP 1 OF 3: WHAT IS THE VISIT FOR\?\n[^]*\n {4}2\. (Febre|Fiebre)\n[^]*That number is not in the list\.\n[^]*STEP 2 OF 3: WHICH DAY AND HOUR\?\n[^]*\nReason 2: (Febre|Fiebre)\n[^]*\nFirst free slot\n[^]*\nFree hours on 2032-12-29\n {3}09:30 {2}10:15 {2}12:00\n[^]*one of these hours, like 09:30, to go on, or another day, like 2032-12-29, to see its hours\.[^]*\nFree hours on 2033-01-05\n {3}11:00 {2}11:10\n[^]*The tool did not understand that\. Type an hour of this list, for example 11:00, or a day from Monday to Friday, from today on, for example 2032-12-29\.\n[^]*09:30 is not one of the free hours in this list\.\n[^]*STEP 3 OF 3: IS THIS RIGHT\?\n[^]*Date +2033-01-05 [^]*Time +11:10\n[^]*NOTHING IS BOOKED YET\.\n[^]*\nBOOKED: your agenda in La Meva Salut now shows a visit on 2033-01-05 at 11:10/);
     assert.deepEqual([w.portal.scenario.booked, w.portal.clicks.filter((c) => c === "BOOK").length], [[["2033-01-05", "11:10"]], 1]);
   });
 
@@ -39,6 +42,7 @@ describe("booking step by step", { concurrency: 3 }, () => {
     const { text, code, w } = await talk({}, "book", [[REASON, "2"], [DAY, ""], [REASON, "2"], [DAY, "10:15"], [LAST, "no"]], "NOT BOOKED.");
     assert.equal(code, 15, text);
     assert.equal(text.match(/STEP 1 OF 3: WHAT IS THE VISIT FOR\?\n[^]*?\n {4}1\. Símptomes gripals\n/g)?.length, 2);
+    assert.equal(text.match(/\nNote: These are the reasons/g)?.length, 1); // The second time without its notes.
     assert.deepEqual([w.portal.scenario.booked, w.portal.clicks.includes("BOOK"), existsSync(`${w.base}/booking`)], [[], false, false]);
   });
 
@@ -52,12 +56,21 @@ describe("booking step by step", { concurrency: 3 }, () => {
     assert.deepEqual(other.w.portal.clicks, ["request", "request"]); // Only the way to the list, twice.
     const left = await talk({}, "slots", [[REASON, "\x03"]], STOPPED); // Ctrl-C.
     assert.equal(left.code, 15, left.text);
+    // While an earlier booking is open, that sentence would read like the answer about it.
+    for (const key of ["", "\x03"]) {
+      const open = await talk({}, "slots", [[REASON, key]], "Stopped.", (w) => openQuestion(w.base));
+      assert.doesNotMatch(open.text, /booked nothing/);
+    }
   });
 
-  test("an older account is told that its booking is on another site, and is asked nothing", async () => {
-    const { text, code } = await talk({ older: true }, "slots", [], STOPPED);
+  test("the older booking site asks the same three things, and waits for the patient's own words", async () => {
+    const { text, code, w } = await talk({ older: true, siteUser: "writes" }, "slots", [[REASON, "6"], [DAY, "2/2/2033"], [DAY, "16:45"], [LAST, "yes"]], "that was not there before.");
     assert.equal(code, 0, text);
-    assert.match(text, /old booking page now[^]*does NOT mean there are no slots/);
-    assert.ok(!text.includes(REASON));
+    assert.match(text, /STEP 1 OF 3[^]*\n {4}6\. Visita presencial amb el\/la metge\/ssa de família\n[^]*second tab, and closes that tab[^]*STEP 2 OF 3[^]*\nFree hours on 2033-01-04 \(Tuesday\)\n {3}09:30 {2}10:10\n[^]*another day, like 2033-01-07, to see its hours[^]*\nFree hours on 2033-02-02 \(Wednesday\)\n {3}11:20 {2}16:45\n[^]*STEP 3 OF 3[^]*NOTHING IS BOOKED YET\.\n- FIRST write why you want the visit: in the Chrome window[^]*Booking it, if that box is filled in[^]*\nBOOKED: the booking site now lists a visit on 2033-02-02 at 16:45/);
+    assert.deepEqual([w.portal.scenario.siteVisits.length, w.portal.clicks.filter((c) => c.startsWith("SITE"))], [1, ["SITE SEND"]]);
+    const none = await talk({ older: true }, "slots", [[REASON, "6"], [DAY, "10:10"], [LAST, "yes"], [LAST, "no"]], "NOT BOOKED.");
+    assert.equal(none.code, 15, none.text);
+    assert.match(none.text, /NOT BOOKED YET\. The box in the Chrome window[^]*Write it there\. Then type yes again, or no\./);
+    assert.deepEqual([none.w.portal.scenario.siteVisits, none.w.portal.clicks.filter((c) => c.startsWith("SITE")), existsSync(`${none.w.base}/booking`)], [[], [], false]);
   });
 });
