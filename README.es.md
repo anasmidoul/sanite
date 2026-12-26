@@ -75,7 +75,7 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 | Comando | Qué hace |
 |---|---|
 | `salud login` | Abre una ventana nueva de Chrome, donde inicias sesión tú. Todos los demás comandos necesitan esto primero |
-| `salud window` | Muestra la ventana de Chrome, que si no se queda en la esquina de la pantalla. El comando siguiente la vuelve a poner allí |
+| `salud window` | Muestra la ventana de Chrome, que si no está oculta. El comando siguiente la vuelve a ocultar |
 | `salud status` | Dice si tienes la sesión abierta y cuántos minutos quedan. No muestra datos de salud |
 | `salud logout` | Pulsa "Cerrar sesión" ("Tancar sessió") en la propia La Meva Salut y acepta su pregunta, cierra Chrome y borra sus datos |
 | `salud meds` | Los medicamentos que tienes recetados ahora: nombre, principio activo, dosis, vía de administración, duración, vigencia, comentarios, quién los ha recetado, última dispensación, disponibilidad |
@@ -99,7 +99,7 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 Pon `--json` al final de un comando que muestra una lista, o de `salud slots 4`, para obtener un formato que otros programas pueden leer. `salud slots` solo hace sus preguntas
 en un terminal: con `--json`, o dentro de un script, muestra la lista de motivos y termina.
 
-Después de entrar, la herramienta mueve la ventana de Chrome a la esquina de la pantalla, y solo se ve su borde: macOS no deja que vaya más allá, y si se escondiera del todo las páginas dejarían de funcionar. Vuelve cuando La Meva Salut te necesita, o con `salud window`. No la cierres.
+Después de entrar, la herramienta oculta ese Chrome, no el tuyo. Mientras lee una página, le dice a Chrome que siga como si la página se viera: si no, Chrome casi la pararía. Cuando se abre la web más antigua para pedir cita, el borde de la ventana puede aparecer un momento en una esquina de la pantalla. Chrome vuelve cuando La Meva Salut te necesita, o con `salud window`. Su icono se queda en el Dock: no salgas de ese Chrome.
 
 Mientras se ejecuta un comando, no toques la ventana de Chrome. La sesión se cierra sola después de 15 minutos sin
 comandos, o de 60 minutos en total, o unos segundos después de que cierres la ventana. Entonces tienes que volver a iniciar sesión. La herramienta nunca inicia sesión por ti ni mantiene viva una sesión.
@@ -172,7 +172,7 @@ Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la
 
 - **Esto pide la cita de verdad, y la herramienta no puede anularla.** Pulsa ese botón una vez como máximo, y nunca vuelve a hacerlo por sí sola. Justo antes, comprueba que está abierto el historial de la misma
   persona y que la página sigue mostrando exactamente lo que ha escrito. Si no, no lo pulsa. Si ya lo has pulsado tú, la herramienta lo ve y no vuelve a pulsarlo.
-- El código que pulsa botones rechaza cualquier otro control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos. Una prueba automática se lo pide de todas las formas que puede. No escribe ningún comentario ni responde a ninguna pregunta. Si La Meva Salut hace una, la herramienta se detiene.
+- El código que pulsa botones rechaza cualquier otro control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos. Una prueba automática se lo pide de todas las formas que puede. Solo escribe el motivo con tus palabras en la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita), y no responde a ninguna pregunta. Si La Meva Salut hace una, la herramienta se detiene.
 - Después vuelve a leer tu agenda. Solo dice **BOOKED** (cita concertada) si ahora hay una cita con ese día y esa hora que antes no estaba.
 - Si no, dice **UNKNOWN** (no se sabe; código de salida 34), nunca "no concertada". La Meva Salut puede conservar una copia antigua de la agenda durante unos cinco minutos, así que una cita nueva puede
   no aparecer enseguida. Vuelve a mirar más tarde o llama a tu centro. La herramienta nunca lo intenta de nuevo por sí sola.
@@ -203,14 +203,14 @@ descubre por sí sola cuál de las dos usa tu centro. Lo que cambia allí:
 - Si la herramienta no encuentra la lista de citas de esa web, lo dice al mostrar los motivos y las horas libres. Entonces no pide ninguna cita allí, porque no podría comprobar el resultado (código de salida 40).
 - Muestra las horas libres de un día y los demás días libres de ese mes, de lunes a viernes, hasta dos meses después del mes del primer día libre.
 - **Tarda más.** Nada en esa web indica cuándo han llegado las horas de un día. Por eso la herramienta solo se fía de ellas cuando la página lleva 18 segundos sin cambiar, y vuelve a esperar con cada otro día o mes.
-- **Para la mayoría de las visitas, primero tienes que escribir por qué quieres la visita.** Hazlo en la ventana de Chrome antes de escribir `yes`. La herramienta nunca lo escribe por ti, y solo mira si el recuadro está vacío. Si lo está, dice NOT BOOKED YET (todavía no pedida) y te vuelve a preguntar.
+- **Para la mayoría de las visitas, esa web pregunta por qué la quieres.** La herramienta te lo pregunta igual, en el terminal. Escríbelo con tus palabras, en una línea de hasta 250 caracteres. Te las vuelve a mostrar antes de tu "yes", y solo después las escribe en el recuadro de la web y pulsa el botón. Nunca añade ni cambia una palabra. Si en el recuadro ya hay otras palabras, o no caben tantas, la herramienta no pulsa nada, dice NOT BOOKED YET (todavía no pedida) y te vuelve a preguntar.
 - Esa web solo da el nombre del profesional después de pedir la cita, así que la herramienta no te lo puede mostrar antes de tu "yes".
 - El último botón de allí es "Solicitar" ("Sol·licitar"). La herramienta lo pulsa una vez como máximo, después de tu "yes", y solo si la página sigue mostrando exactamente esa cita y el nombre de la misma persona.
   Si escribes `no`, dice NOT BOOKED siempre que esa página siga abierta y nadie haya pulsado ese botón en ella, también si has elegido otra hora allí o si mientras tanto has usado la pestaña de La Meva Salut. Con La Meva Salut abierta en una tercera pestaña, el resultado es UNKNOWN.
 - Después, la herramienta mira la lista de citas de esa web, y no tu agenda, donde esa cita puede faltar. Dice BOOKED solo si la cita está ahora en esa lista. Si no, el resultado es UNKNOWN, y la lista se queda abierta para que la mires.
   El siguiente `salud book` también muestra esa lista, incluso después de volver a iniciar sesión. Si entonces la herramienta no la puede leer, lo dice.
 - Esa web solo admite una cita de cada tipo con el mismo profesional. Si ya tienes una, no muestra ninguna hora, y la herramienta muestra la frase de la web que lo dice (`has_visit`).
-- Un programa de IA no puede usarla: solo recibe `not_available_here`.
+- Un programa de IA también puede usarla, si lo permitiste al iniciar la sesión.
 - Si La Meva Salut abre una web que la herramienta no conoce, la herramienta se detiene y te deja esa pestaña a ti (código de salida 39).
 
 Esta parte se escribió a partir del manual público de esa web, y solo se ha probado en una copia inventada. En la web real, de momento ha mostrado los motivos y las horas libres. Todavía no se ha probado a pedir cita allí. Si una página de allí es distinta, la herramienta se detiene (código de salida 8) y deja la pestaña abierta, para que puedas seguir tú.
@@ -266,7 +266,7 @@ el `notFound` de ese elemento.
 
 `salud slots` tiene como `kind` `bookingReasons`, y sus `items` tienen `number`, `section`, `title` y `kind` (`null` si la herramienta no lo conoce). Con un número, `kind` es
 `freeSlots`, con `reason`, `proposal` y `day`. En lugar de `status`, los dos tienen `outcome` y `meaning`, un texto breve que lo explica. `outcome` es `reasons`, `slots`, `none_online`, `professional_unavailable`,
-`callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` o `unknown_reason`, y en la web más antigua para pedir cita también `has_visit` o `not_available_here`. Todos terminan con el código de salida 0. En `day`, `shown` es `hours`, `none`,
+`callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` o `unknown_reason`, y en la web más antigua para pedir cita también `has_visit`. Todos terminan con el código de salida 0. En `day`, `shown` es `hours`, `none`,
 `closed` (el día no se puede elegir) u `outside` (la herramienta no ha mirado). En la web más antigua para pedir cita también hay `freeDays`, los días libres del último mes que ha mirado. Si el comando falla, no se escribe nada en la salida estándar, así que comprueba el código de salida.
 
 ## Uso con un asistente de IA
@@ -283,9 +283,9 @@ En `salud login --ai`, confirma la persona, lee el aviso y escribe yes. `salud l
 
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa. El programa de IA
   también puede guardar la conversación en tu disco. `salud` no puede recuperar nada.
-- La IA puede pedir el estado de la sesión, cualquier lista que `salud` te pueda mostrar a ti, el texto de un informe y los huecos libres. En la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita) no puede ver huecos ni pedir cita.
-- **Puede pedir de verdad una cita de atención primaria por ti**, en dos pasos: pone el hueco en pantalla y después pulsa el último botón. Se le indica que lo haga solo si le pides esa cita, pero la herramienta no puede comprobarlo.
-  Normalmente, los programas de IA te preguntan antes de un paso así: lee esa pregunta, y no elijas nunca que `send_booking` esté siempre permitido. Un programa de IA solo puede enviar lo que ha preparado un programa de IA, una vez, y solo si vuelve a nombrar exactamente ese motivo, ese día y esa hora. Nunca puede enviar una solicitud que hayas preparado tú. Mientras haya en pantalla una solicitud de cita o una
+- La IA puede pedir el estado de la sesión, cualquier lista que `salud` te pueda mostrar a ti, el texto de un informe y los huecos libres.
+- **Puede pedir de verdad una cita de atención primaria por ti**, en dos pasos: elige el hueco y después pulsa el último botón. En la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita) también pone el motivo, que tiene que ser con tus palabras. Se le indica que lo haga solo si le pides esa cita, pero la herramienta no puede comprobarlo.
+  Normalmente, los programas de IA te preguntan antes de un paso así: lee esa pregunta, y no elijas nunca que `send_booking` esté siempre permitido. Un programa de IA solo puede enviar lo que ha preparado un programa de IA, una vez, y solo si vuelve a nombrar exactamente ese motivo, ese día y esa hora. También puede dejarla sin enviar, si cambias de idea. Nunca puede enviar ni dejar una solicitud que hayas preparado tú. Mientras haya en pantalla una solicitud de cita o una
   petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book`, hayas pulsado Intro en el terminal. En ese caso, el límite de 15 minutos sigue contando, salvo mientras la herramienta espera tu "yes" o "no" en el terminal. La herramienta no detecta otras
   páginas en las que sigues a mano, como las preguntas de La Meva Salut sobre un motivo: no le pidas nada a la IA hasta que hayas terminado allí. Después de UNKNOWN, solo tú puedes permitir una nueva solicitud de cita, en el terminal: `salud book`.
 - Un programa de IA tiene como máximo unos tres minutos para cada respuesta. Con unas 20 próximas citas o más, o con menos si La Meva Salut va lenta, la lista no llega a terminar y

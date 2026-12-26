@@ -3,7 +3,7 @@ import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { ask } from "./ask.ts";
 import type { Options } from "./config.ts";
-import { type Command, isBook, isCommand, isList, isSlots, type LoginMessage, type Reply, type Sent, type Status } from "./daemon.ts";
+import { cleanWords, type Command, isBook, isCommand, isList, isSlots, isWords, type LoginMessage, type Reply, type Sent, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion, readQuestion } from "./files.ts";
 import type { Agenda, Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
@@ -20,8 +20,8 @@ START AND FINISH
   salud status
       Says whether you are logged in, and for how many more minutes.
   salud window
-      Shows that Chrome window. The tool keeps it at the corner of the screen while you don't need it.
-      Your next command puts it back there.
+      Shows that Chrome window. The tool keeps it hidden while you don't need it.
+      Your next command hides it again.
   salud logout
       Logs you out, closes that Chrome window and deletes its data.
 
@@ -64,8 +64,7 @@ BOOK A VISIT
       You see the centre, the day and the hour before you say yes, and the professional if the site gives the name.
       Nothing is booked before you type yes. The tool cannot cancel a visit afterwards.
       Some centres still use La Meva Salut's older booking site. The tool then opens it in a second tab.
-      For most visits there you must first write in that window why you want the visit. The tool never
-      writes it for you.
+      For most visits there it asks you why you want the visit, and your centre gets exactly what you type.
       If the tool could not tell whether an earlier visit was booked, this first shows your next visits
       and asks you about it.
 
@@ -173,7 +172,7 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     if (lmsLogout === false) say("La Meva Salut's own logout could not be confirmed.");
     say("Chrome is closed and its temporary data is deleted.");
   } else if (name === "window") {
-    say("The Chrome window is in front now. Your next command moves it out of the way again.");
+    say("The Chrome window is in front now. Your next command hides it again.");
   } else if (name === "notifications --window") {
     say(`${heading(data as Person)}\n\nThe page with the notifications is open in the Chrome window.`);
   } else if (isList(name)) {
@@ -295,15 +294,14 @@ async function book(name: Command, options: Options): Promise<number> {
   if (result.outcome !== "ready") return ERRORS.slot_gone[0];
   const { older } = result;
   const agenda = older ? "the booking site's list of your visits" : "your agenda";
-  say(`
-NOTHING IS BOOKED YET.${older?.write ? `
-- FIRST write why you want the visit: in the Chrome window, in the empty box of the booking page that is open now. The tool never writes that for you. Change nothing else there. THEN come back here and type yes.` : ""}
-- If you type yes, the tool presses ${older ? "«Sol·licitar» («Solicitar» in Spanish)" : "«Enviar sol·licitud» («Enviar solicitud» in Spanish)"} and books exactly this visit. It cannot cancel it afterwards.
+  const terms = (words = "") => `
+${words && `Your centre will get this reason: ${words}\n\n`}NOTHING IS BOOKED YET.
+- If you type yes, the tool ${words ? "writes that in the site's box, " : ""}presses ${older ? "«Sol·licitar» («Solicitar» in Spanish)" : "«Enviar sol·licitud» («Enviar solicitud» in Spanish)"} and books exactly this visit. It cannot cancel it afterwards.
 - If you type no, or press Ctrl-C, nothing is booked, and the tool leaves that page.
-- You can also press that button yourself in the Chrome window${older?.write ? "" : named(", which salud window shows from another terminal")}. Then press Enter here, and the tool looks at ${agenda}.
+- You can also press that button yourself in the Chrome window${named(", which salud window shows from another terminal")}.${words && " Look first whether your whole reason is there: the tool writes it only after your yes."} Then press Enter here, and the tool looks at ${agenda}.
 - Do not close this terminal window before you answer: then the tool cannot check whether the visit is booked.
 The session stays open while you read, but not longer than 60 minutes after login.
-`);
+`;
   const { date, time } = result.proposal!;
   const left = new AbortController();
   // Without this, Ctrl-C while the agenda is read would leave "nothing is booked yet" as the last word.
@@ -316,8 +314,17 @@ The session stays open while you read, but not longer than 60 minutes after logi
     const no = (error: unknown) => { if (codeOf(error) !== "cancelled") throw error; return "no"; };
     let answer: string;
     let sent: Sent;
+    say(older?.write ? `\nNOTHING IS BOOKED YET.\nYour centre's booking site asks why you want this visit. ${EMERGENCY}` : terms());
     do {
-      do answer = (await prompt("Type the whole word yes to book it, or no to stop: ", lost).catch(no)).trim().toLowerCase(); while (!["yes", "no", "n", ""].includes(answer));
+      let words = "";
+      while (older?.write && !words) {
+        words = cleanWords(await prompt("\nType the reason in your own words, on one line, or press Enter to stop: ", lost).catch(no));
+        if (/^(no?)?$/i.test(words)) { words = ""; break; }
+        if (/^yes$/i.test(words) || !isWords(words)) { say(words.length > 250 ? `That is too long: ${words.length} characters. The tool takes up to 250.` : "First the reason. The yes comes after it."); words = ""; }
+      }
+      if (words) say(terms(words));
+      if (older?.write && !words) answer = "no";
+      else do answer = (await prompt("Type the whole word yes to book it, or no to stop: ", lost).catch(no)).trim().toLowerCase(); while (!["yes", "no", "n", ""].includes(answer));
       // Enter and "no" are the same: the page itself knows whether somebody pressed the button.
       if (answer !== "yes") {
         tell("\nMaking sure that the last button was not pressed. Please wait a few seconds.");
@@ -326,12 +333,12 @@ The session stays open while you read, but not longer than 60 minutes after logi
           return ERRORS.cancelled[0];
         }
       }
-      tell(`${answer !== "yes" ? "Reading" : older?.write ? "Booking it, if that box is filled in, and then reading" : "Booking it, and then reading"} ${agenda}. This can take a minute or more. Please leave the Chrome window alone.`);
-      sent = (await ask(answer === "yes" ? `book send ${name.slice(5)}` : "book check", options)) as Sent;
-      if (sent.page === "waits") tell(`\n${PAGES.waits}\nWrite it there. Then type yes again, or no.\n`);
+      tell(`${answer === "yes" ? "Booking it, and then reading" : "Reading"} ${agenda}. This can take a minute or more. Please leave the Chrome window alone.`);
+      sent = (await ask(answer === "yes" ? `book send ${name.slice(5)}${words && ` ${words}`}` : "book check", options)) as Sent;
+      if (sent.page === "waits") tell(`\n${PAGES.waits}\n${named("You can try shorter words here. If you wrote in that box yourself, look at it with salud window, in another terminal, and send it there. Enter here stops, and leaves that page.")}`);
     } while (sent.page === "waits");
     const { visit, page } = sent;
-    if (!visit && (page || older)) tell(`\n${page ? PAGES[page] : named("The Chrome window now shows the booking site's own list of your visits. Look there: salud appointments can leave such a visit out.")}`);
+    if (!visit && (page || older)) tell(`\n${page ? PAGES[page] : named("If the Chrome window shows the booking site's own list of your visits, look there: salud appointments can leave such a visit out.")}`);
     if (!visit) throw new SaludError("booking_unknown");
     say(`\nBOOKED: ${older ? "the booking site now lists" : "your agenda in La Meva Salut now shows"} a visit on ${date} at ${time} that was not there before.\n   ${visit.map(line).join("\n   ")}${older ? named("\nsalud appointments may not show it. To change or cancel it, call your centre or use its booking site.") : ""}`);
     return 0;
@@ -370,7 +377,7 @@ const AI_NOTICE = `
 AI ACCESS, FOR THIS SESSION ONLY
 Any AI program on this Mac that you have connected to "salud mcp" can then read what you can read here:
 prescriptions, appointments, the list of reports, the text of a report and notifications.
-It can also look for free slots, which sends La Meva Salut the reason for the visit, and book a visit.
+It can also look for free slots, which sends La Meva Salut the reason for the visit, and book a visit, with a reason in words that it types for you.
 - Everything it reads goes to the company that runs that AI, under that company's terms. This tool cannot take it back.
 - The tool leaves out your name, but the texts themselves can hold it: a report can show your name and
   identity numbers, and a notification or a comment can name you too.
@@ -389,8 +396,7 @@ Ready. Now you can type:
    salud book            books a visit, step by step
    salud window          shows the Chrome window
    salud help            everything else
-The Chrome window is now at the corner of your screen, with only its edge in sight. Don't close it: the tool works there.
-It comes back by itself when La Meva Salut needs you.
+Chrome is hidden now, but still open: don't quit it, the tool works there. It comes back by itself when La Meva Salut needs you.
 When you finish: salud logout`;
 
 async function login(options: Options, ai: boolean): Promise<number> {
@@ -413,7 +419,7 @@ async function login(options: Options, ai: boolean): Promise<number> {
 3. When you can see the home page, come back here.
 
 After you press Enter, this tool can control that window. Chrome shows no sign of it.
-It then moves the window to the corner of your screen, out of your way. Keep only one tab open there.
+It then hides that Chrome, and leaves your own Chrome alone. Keep only one tab open there.
 `);
     for (;;) {
       const typed = await question("Press Enter when you are logged in (Ctrl-C to cancel): ");

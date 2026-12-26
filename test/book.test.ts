@@ -106,7 +106,7 @@ describe("booking", { concurrency: 3 }, () => {
       await w.run("slots");
       await w.run("appointments"); // Seen before the booking, which says nothing about it.
       const b = await handedOver(w);
-      for (const line of ["book settled", "ai book settled", "ai book hold", "ai book drop", `ai book ${SLOT.join(" ")}`]) {
+      for (const line of ["book settled", "ai book settled", "ai book hold", `ai book ${SLOT.join(" ")}`]) {
         const answer = await raw(w, line);
         assert.equal(answer, line === "book settled" ? '{"ok":false,"error":"busy"}' : "", line);
       }
@@ -498,9 +498,11 @@ describe("booking", { concurrency: 3 }, () => {
     w.portal.scenario.userSends = "in another tab";
     await until(() => w.portal.scenario.booked.length > 0);
     await sleep(700);
+    await raw(w, SEND); // Not even after a yes.
     await c.type("no");
     unknown(await c.done);
     assert.ok(existsSync(mark(w)));
+    assert.equal(pressed(w), 0);
   }, { sendDelay: 2_500 }));
 
   test("a request that LMS is still sending stays on screen", () => sending(async (w) => {

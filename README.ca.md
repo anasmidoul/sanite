@@ -76,7 +76,7 @@ Si pots obrir l'historial de més d'una persona, primer tria la persona a la fin
 | Ordre | Què fa |
 |---|---|
 | `salud login` | Obre una finestra nova de Chrome, on inicies la sessió tu. Totes les altres ordres necessiten això primer |
-| `salud window` | Mostra la finestra de Chrome, que si no es queda a la cantonada de la pantalla. L'ordre següent l'hi torna a posar |
+| `salud window` | Mostra la finestra de Chrome, que si no està amagada. L'ordre següent la torna a amagar |
 | `salud status` | Diu si tens la sessió oberta i quants minuts en queden. No mostra dades de salut |
 | `salud logout` | Prem el botó «Tancar sessió» de La Meva Salut i n'accepta la pregunta, tanca Chrome i n'esborra les dades |
 | `salud meds` | Els medicaments que tens prescrits ara: nom, principi actiu, dosi, via d'administració, durada, vigència, comentaris, professional que els ha prescrit, última dispensació, disponibilitat |
@@ -100,7 +100,7 @@ Si pots obrir l'historial de més d'una persona, primer tria la persona a la fin
 Posa `--json` al final d'una ordre que mostra una llista, o de `salud slots 4`, per obtenir un format que altres programes poden llegir. `salud slots` només fa les preguntes
 en un terminal: amb `--json`, o dins d'un script, mostra la llista de motius i acaba.
 
-Després d'entrar, l'eina mou la finestra de Chrome a la cantonada de la pantalla, i només se'n veu la vora: macOS no deixa que vagi més enllà, i si s'amagués del tot les pàgines deixarien de funcionar. Torna quan La Meva Salut et necessita, o amb `salud window`. No la tanquis.
+Després d'entrar, l'eina amaga aquell Chrome, no el teu. Mentre llegeix una pàgina, diu a Chrome que continuï com si la pàgina es veiés: si no, Chrome gairebé l'aturaria. Quan s'obre el web de reserva més antic, la vora de la finestra pot aparèixer un moment en un racó de la pantalla. Chrome torna quan La Meva Salut et necessita, o amb `salud window`. La seva icona es queda al Dock: no surtis d'aquell Chrome.
 
 Mentre s'executa una ordre, no toquis la finestra de Chrome. La sessió es tanca sola quan passen 15 minuts sense cap
 ordre, o 60 minuts en total, o pocs segons després que tanquis la finestra. Llavors has de tornar a iniciar la sessió. L'eina no inicia mai la sessió per tu ni allarga cap sessió.
@@ -173,7 +173,7 @@ Si escrius `no`, prems Ctrl-C, o prems Enter sense haver premut aquell botó, l'
 
 - **Això reserva la visita de debò, i l'eina no la pot anul·lar.** Prem aquest botó com a màxim una vegada, i no ho torna a fer mai tota sola. Just abans, comprova que hi ha obert l'historial de la mateixa
   persona i que la pàgina encara mostra exactament el que ha escrit. Si no, no el prem. Si ja l'has premut tu, l'eina ho veu i no el torna a prémer.
-- El codi que prem coses rebutja qualsevol altre control que pugui enviar, reservar, anul·lar, marcar com a llegit o pujar fitxers. Una prova li ho demana de totes les maneres que pot. No escriu cap comentari ni respon cap pregunta. Si La Meva Salut en fa una, l'eina s'atura.
+- El codi que prem coses rebutja qualsevol altre control que pugui enviar, reservar, anul·lar, marcar com a llegit o pujar fitxers. Una prova li ho demana de totes les maneres que pot. Només escriu el motiu amb les teves paraules al [web de reserva més antic](#el-web-de-reserva-més-antic), i no respon cap pregunta. Si La Meva Salut en fa una, l'eina s'atura.
 - Després torna a llegir la teva agenda. Diu **BOOKED** (reservada) només si ara hi ha una visita aquell dia i a aquella hora, i abans no hi era.
 - Si no, diu **UNKNOWN** (no se sap; codi de sortida 34), mai «no reservada». La Meva Salut pot conservar una còpia més antiga de l'agenda durant uns cinc minuts, i per això una reserva nova
   pot no sortir de seguida. Torna-ho a mirar més tard, o truca al teu centre. L'eina no ho torna a provar mai tota sola.
@@ -204,14 +204,14 @@ descobreix tota sola quin dels dos fa servir el teu centre. El que hi canvia:
 - Si l'eina no troba la llista de visites d'aquell web, ho diu quan mostra els motius i les hores lliures. Llavors no hi reserva res, perquè no podria comprovar el resultat (codi de sortida 40).
 - Mostra les hores lliures d'un dia i els altres dies lliures d'aquell mes, de dilluns a divendres, fins a dos mesos després del mes del primer dia lliure.
 - **Triga més.** En aquell web res no indica quan han arribat les hores d'un dia. Per això l'eina només se'n refia quan fa 18 segons que la pàgina no canvia, i torna a esperar amb cada altre dia o mes.
-- **Per a la majoria de les visites, primer has d'escriure per què vols la visita.** Fes-ho a la finestra de Chrome abans d'escriure `yes`. L'eina no ho escriu mai per tu, i només mira si el requadre és buit. Si ho és, diu NOT BOOKED YET (encara no reservada) i t'ho torna a preguntar.
+- **Per a la majoria de les visites, aquell web pregunta per què la vols.** L'eina t'ho pregunta igual, al terminal. Escriu-ho amb les teves paraules, en una línia de fins a 250 caràcters. Te les torna a mostrar abans del teu «yes», i només després les escriu al requadre del web i prem el botó. No hi afegeix ni hi canvia mai cap paraula. Si al requadre ja hi ha altres paraules, o no n'hi caben tantes, l'eina no prem res, diu NOT BOOKED YET (encara no reservada) i t'ho torna a preguntar.
 - Aquell web només diu el nom del professional després de reservar, i per això l'eina no te'l pot mostrar abans del teu «yes».
 - L'últim botó d'allà és «Sol·licitar» («Solicitar»). L'eina el prem com a màxim una vegada, després del teu «yes», i només si la pàgina encara mostra exactament aquella visita i el nom de la mateixa persona.
   Si escrius `no`, diu NOT BOOKED sempre que aquella pàgina encara sigui oberta i ningú no hi hagi premut aquell botó, també si hi has triat una altra hora o mentrestant has fet servir la pestanya de La Meva Salut. Si tens La Meva Salut oberta en una tercera pestanya, el resultat és UNKNOWN.
 - Després, l'eina mira la llista de visites d'aquell web, i no la teva agenda, on aquesta visita pot faltar. Diu BOOKED només si ara la visita és en aquella llista. Si no, el resultat és UNKNOWN, i la llista es queda oberta perquè la miris.
   El següent `salud book` també mostra aquella llista, fins i tot després de tornar a iniciar la sessió. Si llavors l'eina no la pot llegir, ho diu.
 - Aquell web només accepta una visita de cada mena amb el mateix professional. Si ja en tens una, no mostra cap hora, i l'eina mostra la frase del web que ho diu (`has_visit`).
-- Un programa d'IA no el pot fer servir: només rep `not_available_here`.
+- Un programa d'IA també el pot fer servir, si ho has permès en iniciar la sessió.
 - Si La Meva Salut obre un web que l'eina no coneix, l'eina s'atura i et deixa aquella pestanya a tu (codi de sortida 39).
 
 Aquesta part es va escriure a partir del manual públic d'aquell web, i només s'ha provat en una còpia inventada. Al web real, de moment ha mostrat els motius i les hores lliures. Encara no s'ha provat de reservar-hi. Si una pàgina d'allà és diferent, l'eina s'atura (codi de sortida 8) i deixa la pestanya oberta, perquè puguis continuar tu.
@@ -267,7 +267,7 @@ reconeix. `WARNING: ... PARTIAL` (avís: parcial) vol dir que la llista té més
 
 `salud slots` té el `kind` `bookingReasons` i `items` amb `number`, `section`, `title` i `kind` (`null` si l'eina no el coneix). Amb un número, el `kind` és
 `freeSlots`, amb `reason`, `proposal` i `day`. En lloc de `status`, tots dos tenen `outcome` i `meaning`, un text breu que ho explica. `outcome` és `reasons`, `slots`, `none_online`, `professional_unavailable`,
-`callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` o `unknown_reason`, i al web de reserva més antic també `has_visit` o `not_available_here`. Tots acaben amb el codi de sortida 0. Dins de `day`, `shown` és `hours`, `none`,
+`callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` o `unknown_reason`, i al web de reserva més antic també `has_visit`. Tots acaben amb el codi de sortida 0. Dins de `day`, `shown` és `hours`, `none`,
 `closed` (el dia no es pot triar) o `outside` (l'eina no ho ha mirat). Al web de reserva més antic també hi ha `freeDays`, els dies lliures de l'últim mes que ha mirat. Si l'ordre falla, no surt res a la sortida estàndard. Per això, comprova el codi de sortida.
 
 ## Ús amb un assistent d'IA
@@ -284,9 +284,9 @@ Amb `salud login --ai`, confirma la persona, llegeix l'avís i escriu yes. `salu
 
 - **El que llegeix la IA surt del teu Mac.** Va a l'empresa que gestiona la IA, amb les condicions d'aquella empresa. El programa d'IA
   també pot conservar la conversa al teu disc. `salud` no en pot recuperar res.
-- La IA pot demanar l'estat de la sessió, qualsevol llista que `salud` et pugui mostrar a tu, el text d'un informe i les hores lliures. Al [web de reserva més antic](#el-web-de-reserva-més-antic) no pot veure cap hora ni reservar.
-- **Pot reservar de debò una visita d'atenció primària per tu**, en dos passos: posa l'hora a la pantalla, i després prem l'últim botó. Se li diu que ho faci només si li demanes aquella visita, però l'eina no ho pot comprovar.
-  Normalment, els programes d'IA et pregunten abans d'un pas així: llegeix aquella pregunta, i no triïs mai que `send_booking` estigui sempre permès. Un programa d'IA només pot enviar el que ha preparat un programa d'IA, una vegada, i només si torna a dir exactament aquell motiu, aquell dia i aquella hora. No pot enviar mai una reserva que hagis preparat tu. Mentre hi ha a la pantalla una reserva, o una
+- La IA pot demanar l'estat de la sessió, qualsevol llista que `salud` et pugui mostrar a tu, el text d'un informe i les hores lliures.
+- **Pot reservar de debò una visita d'atenció primària per tu**, en dos passos: tria l'hora, i després prem l'últim botó. Al [web de reserva més antic](#el-web-de-reserva-més-antic) també hi posa el motiu, que ha de ser amb les teves paraules. Se li diu que ho faci només si li demanes aquella visita, però l'eina no ho pot comprovar.
+  Normalment, els programes d'IA et pregunten abans d'un pas així: llegeix aquella pregunta, i no triïs mai que `send_booking` estigui sempre permès. Un programa d'IA només pot enviar el que ha preparat un programa d'IA, una vegada, i només si torna a dir exactament aquell motiu, aquell dia i aquella hora. També la pot deixar sense enviar, si canvies d'idea. No pot enviar ni deixar mai una reserva que hagis preparat tu. Mentre hi ha a la pantalla una reserva, o una
   sol·licitud que escrius tu, l'eina rebutja qualsevol altra cosa que demani la IA, fins que s'hagi enviat o hagis marxat d'aquella pàgina amb «Sortir» («Salir») i, si has fet servir `salud book`, hagis premut Enter al terminal. Mentrestant, el límit de 15 minuts continua comptant, menys quan l'eina espera el teu «yes» o «no» al terminal. L'eina no s'adona d'altres
   pàgines on continues tu a mà, com ara les preguntes de La Meva Salut sobre un motiu: no demanis res a la IA fins que hi hagis acabat. Després d'UNKNOWN, només tu pots permetre una reserva nova, al terminal: `salud book`.
 - Un programa d'IA té com a màxim uns tres minuts per a cada resposta. Amb unes 20 properes visites o més (amb menys, si La Meva Salut va lenta), la llista no s'acaba i

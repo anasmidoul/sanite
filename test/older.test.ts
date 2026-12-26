@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { describe, test } from "node:test";
 import { type Scenario, SECRET } from "./portal.ts";
 import { failed, Login, raw, session, sleep, until, World } from "./harness.ts";
 
 const older = { older: true } as const;
 const ENTER = "Type the whole word yes to book it, or no to stop:";
+const WHY = "on one line, or press Enter to stop:";
+/** With signs that a page could take for something else. */
+const WORDS = "Tos des de fa 3 dies, <b>i febre</b> \"alta\" & mal de cap 🤒";
 const DOCTOR = "Visita presencial amb el/la metge/ssa de família";
 const SOCIAL = "Cita amb el/la treballador/a social";
 const mark = (w: World) => `${w.base}/booking`;
@@ -31,9 +34,10 @@ async function world(steps: (w: World) => Promise<void>, scenario: Partial<Scena
     await steps(w);
   } finally { await w.close(); }
 }
-/** Goes as far as the slot being on screen, with the question. */
+/** Goes as far as the slot being on screen, with the last question. For the visits that need it, the reason comes before. */
 async function asked(w: World, ...slot: string[]): Promise<Login> {
   const b = new Login(w, w.spawn("book", ...(slot.length ? slot : ["6", "2033-01-07", "12:00"])));
+  if (!slot.length || slot[0] === "6") { await b.sees(WHY); await b.type(WORDS); }
   await b.sees(ENTER);
   return b;
 }
@@ -70,15 +74,14 @@ describe("the older booking site", { concurrency: 3 }, () => {
 
         w.portal.clicks.length = 0;
         const b = await asked(w, "6", "2033-02-02", "16:45");
-        assert.match(b.text, new RegExp(`Reason 6: ${title}\\n[^]*Ready to book\\n {3}Date +2033-02-02 \\(Wednesday\\)\\n {3}Time +16:45\\n {3}Professional +this site gives the name only after booking\\n {3}Centre +${SECRET.centre}\\n[^]*NOTHING IS BOOKED YET\\.\\n- FIRST write why you want the visit: in the Chrome window, in the empty box of the booking page[^]*presses «Sol·licitar»`));
+        assert.match(b.text, new RegExp(`Reason 6: ${title}\\n[^]*Ready to book\\n {3}Date +2033-02-02 \\(Wednesday\\)\\n {3}Time +16:45\\n {3}Professional +this site gives the name only after booking\\n {3}Centre +${SECRET.centre}\\n[^]*NOTHING IS BOOKED YET\\.\\nYour centre's booking site asks why you want this visit\\.[^]*\\nYour centre will get this reason: Tos des[^\\n]*\\n\\nNOTHING IS BOOKED YET\\.\\n- If you type yes, the tool writes that in the site's box, presses «Sol·licitar»`));
         const ready = [access, "site visits", ...way, "site hour 16:45"];
-        assert.deepEqual(w.portal.clicks, ready);
-        await does(w, "writes");
+        assert.deepEqual([w.portal.clicks, w.portal.words], [ready, []]);
         await b.type("yes");
         const r = await b.done;
         assert.equal(r.code, 0, r.err);
         assert.match(r.out, new RegExp(`\\nBOOKED: the booking site now lists a visit on 2033-02-02 at 16:45 that was not there before\\.\\n {3}${title}\\n {3}Cita presencial\\n {3}${es ? "Miércoles, 02 de febrero de 2033 a las" : "Dimecres, 02 de febrer de 2033 a les"} 16:45 h\\n[^]*${SECRET.professional}[^]*${SECRET.centre}\\n[^]*333\\n[^\\n]* appointments may not show it\\.[^\\n]*\\n$`));
-        assert.deepEqual(w.portal.clicks, [...ready, "SITE SEND", access, "site visits"]);
+        assert.deepEqual([w.portal.clicks, w.portal.words], [[...ready, "SITE SEND", access, "site visits"], [WORDS]]);
         assert.deepEqual(w.portal.scenario.siteVisits, [["2033-02-02", "16:45", title]]);
         assert.equal(existsSync(mark(w)), false);
         assert.equal(await siteOpen(w), false);
@@ -115,7 +118,7 @@ describe("the older booking site", { concurrency: 3 }, () => {
     clean(w);
   }, older));
 
-  for (const tricks of [[["no app", 26], ["app error", 10], ["no tab", 10], ["stuck", 10]], [["other host", 39], ["queue", 7], ["signed off", 10]]] as const) test(`what goes wrong on the way to that site is a failure: ${tricks[0]![0]}`, () => session(async (go, w) => {
+  for (const tricks of [[["no app", 26], ["app error", 10], ["no tab", 10], ["stuck", 10]], [["signed off", 10], ["other host", 39], ["queue", 7]]] as const) test(`what goes wrong on the way to that site is a failure: ${tricks[0]![0]}`, () => session(async (go, w) => {
     for (const [siteTrick, code] of tricks) {
       failed(await go({ siteTrick }, "slots"), code);
       clean(w);
@@ -210,18 +213,17 @@ describe("the older booking site", { concurrency: 3 }, () => {
     clean(w);
   }, older));
 
-  test("the window stays out of the way, except when the patient must write or asks for it", () => world(async (w) => {
+  test("the window stays out of the way, unless the patient asks for it", () => world(async (w) => {
     const away = async () => { await sleep(400); return w.portal.left > 500; };
     const b = await asked(w, "4", "2033-01-07", "12:00"); // Nothing to write.
     assert.equal(await away(), true);
     const shown = await w.run("window");
-    assert.deepEqual([shown.code, shown.out], [0, "The Chrome window is in front now. Your next command moves it out of the way again.\n"], shown.err);
+    assert.deepEqual([shown.code, shown.out], [0, "The Chrome window is in front now. Your next command hides it again.\n"], shown.err);
     assert.equal(await away(), false);
     await b.type("no");
     assert.equal((await b.done).code, 15);
     const writes = await asked(w);
-    assert.equal(await away(), false);
-    await does(w, "writes");
+    assert.equal(await away(), true);
     await writes.type("yes");
     assert.equal((await writes.done).code, 0);
     assert.equal(await away(), true); // The last page of that site it was on.
@@ -301,30 +303,48 @@ describe("the older booking site", { concurrency: 3 }, () => {
     const b = new Login(w, w.spawn("book", "4", "2033-01-04", "09:30"));
     w.portal.scenario.siteTrick = "";
     await b.sees(ENTER);
-    assert.doesNotMatch(b.text, /FIRST write/); // Nothing to write for this one.
+    assert.doesNotMatch(b.text, /why you want/); // Nothing to write for this one.
     await b.type("no");
     assert.equal((await b.done).code, 15);
     clean(w);
   }, older));
 
-  test("without the patient's own words nothing is sent, and the question comes again", () => world(async (w) => {
-    const b = await asked(w);
-    await b.type("yes");
-    await b.sees("NOT BOOKED YET.");
+  test("without the patient's own words nothing is sent, and what is wrong with them is said", () => world(async (w) => {
+    const b = new Login(w, w.spawn("book", "6", "2033-01-07", "12:00"));
+    await b.sees(WHY);
+    for (const [typed, says] of [["yes", "First the reason."], ["x".repeat(251), "That is too long: 251 characters."]] as const) { await b.type(typed); await b.sees(says); await b.sees(WHY); }
+    // The box of the site takes less than that.
+    await b.type(WORDS);
     await b.sees(ENTER);
-    assert.deepEqual(w.portal.scenario.siteVisits, []);
-    await does(w, "writes");
+    await b.type("yes");
+    await b.sees(WHY);
+    assert.match(b.text, /NOT BOOKED YET\. The tool pressed nothing/);
+    assert.deepEqual([w.portal.scenario.siteVisits, w.portal.words], [[], []]);
+    await b.type("  Mal \t de   cap ");
+    await b.sees("Your centre will get this reason: Mal de cap\n");
+    await b.sees(ENTER);
     await b.type("yes");
     const r = await b.done;
     assert.equal(r.code, 0, r.err);
     assert.match(r.out, /\nBOOKED: /);
+    assert.deepEqual(w.portal.words, ["Mal de cap"]);
     clean(w, 1);
-  }));
+    // What the patient wrote in that window stays, and is not sent under other words. Without any, it ends like a no.
+    w.portal.scenario.siteVisits = [];
+    const other = await asked(w);
+    await does(w, "writes");
+    await other.type("yes");
+    await other.sees(WHY);
+    assert.match(other.text, /NOT BOOKED YET\. The tool pressed nothing/);
+    await other.type("");
+    assert.equal((await other.done).code, 15);
+    assert.deepEqual([w.portal.words.length, existsSync(mark(w))], [1, false]);
+    clean(w, 1);
+  }, { siteTrick: "short box" }));
 
   test("a no books nothing, and Enter finds a visit that the person sent by hand", () => world(async (w) => {
     // At the hour of a visit that was cancelled, which the site still lists: "Cita anulada".
     const no = await asked(w, "6", "2033-01-04", "09:30");
-    await does(w, "writes");
     await no.type("no");
     const r = await no.done;
     assert.equal(r.code, 15);
@@ -374,16 +394,19 @@ describe("the older booking site", { concurrency: 3 }, () => {
     }
     // The same visit can have been sent from a second tab of LMS.
     Object.assign(w.portal.scenario, { siteUser: "", siteTrick: "own tab" });
-    const no = await asked(w, "4", "2033-01-07", "12:00");
-    await no.type("no");
-    unknown(await no.done);
-    clean(w);
+    for (const answer of ["no", "yes"]) {
+      rmSync(mark(w), { force: true });
+      const b = await asked(w, "4", "2033-01-07", "12:00");
+      await b.type(answer);
+      unknown(await b.done);
+      clean(w);
+    }
   }));
 
   test("after the last button, only the site's own list makes it a booking", async () => {
     for (const [change, says, open] of [
       [{ siteTrick: "asks" }, /The last button was pressed, but the booking site still shows that page, or a question/, true], [{ siteTrick: "stays" }, /The last button was pressed, but the booking site still shows that page, or a question/, true],
-      [{ siteTrick: "send error" }, /opened its error page after the booking was sent/, true], [{ lost: true }, /The Chrome window now shows the booking site's own list of your visits/, true],
+      [{ siteTrick: "send error" }, /opened its error page after the booking was sent/, true], [{ lost: true }, /If the Chrome window shows the booking site's own list of your visits/, true],
     ] as const) await world(async (w) => {
       const b = await asked(w, "4", "2033-01-07", "12:00");
       await b.type("yes");
@@ -502,7 +525,7 @@ describe("the older booking site", { concurrency: 3 }, () => {
     }, { siteTrick: "confirm" });
   });
 
-  test("after an unknown booking a new session still looks at that site, and an AI never does", async () => {
+  test("after an unknown booking a new session still looks at that site, and an AI cannot settle it", async () => {
     const w = await World.create({ ...older, lost: true });
     const settling = async (words: RegExp, answer: string, code: number) => {
       const b = new Login(w, w.spawn("book"));
@@ -519,7 +542,7 @@ describe("the older booking site", { concurrency: 3 }, () => {
       unknown(await b.done);
       w.portal.scenario.siteVisits = [["2033-01-07", "12:00", SOCIAL]];
       w.portal.clicks.length = 0;
-      assert.deepEqual([JSON.parse(await raw(w, "ai book check")).error, w.portal.clicks], ["booking_open", []]);
+      assert.equal(await raw(w, "ai book settled"), "");
 
       await w.run("logout");
       w.portal.scenario.loggedIn = false;
@@ -540,18 +563,113 @@ describe("the older booking site", { concurrency: 3 }, () => {
     assert.match((await w.run("slots", "6")).out, /Free hours on 2033-01-04/);
   }, { older: false, bookingTrick: "old page" }, { chromeArgs: ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"] }));
 
-  test("an AI is told that only the patient can use that site, and nothing opens it", async () => {
+  test("the session gives an AI the same there, under its own names, and takes no words that it did not check", async () => {
     const w = await World.create(older);
+    const ai = async (line: string) => JSON.parse((await raw(w, `ai ${line}`)) || "null");
     try {
       await w.login("yes");
-      const { ok, data } = JSON.parse(await raw(w, "ai slots"));
-      assert.deepEqual([ok, data.outcome, w.portal.clicks], [true, "not_available_here", ["request"]]);
-      assert.equal((await w.run("slots")).code, 0);
-      w.portal.clicks.length = 0;
-      assert.equal(JSON.parse(await raw(w, "ai slots")).data.outcome, "not_available_here");
-      assert.deepEqual(w.portal.clicks, ["request"]);
+      const { data: { outcome, reasons, list, person } } = await ai("slots");
+      assert.deepEqual([outcome, reasons.length, reasons[5].title, person], ["reasons", 7, DOCTOR, undefined]);
+      const slot = `6-${list} 2033-01-07 12:00`;
+      assert.equal((await w.run("slots", "6")).code, 22); // The person has not seen that list.
+      assert.equal((await ai(`book 6-${"0".repeat(16)} 2033-01-07 12:00`)).error, "list_changed");
+      assert.deepEqual((await ai(`book ${slot}`)).data.older, { days: [], write: true });
+      for (const words of ["x".repeat(251), " x", "x  y", "x\ty", "x\u202ey"]) assert.equal(await ai(`book send ${slot} ${words}`), null, words);
+      assert.equal(await raw(w, `ai slots ${"x".repeat(60)}`), "");
+      assert.equal((await ai(`book send ${slot}`)).data.page, "waits");
+      assert.deepEqual([(await ai("book drop")).data, (await ai("book drop")).data, existsSync(mark(w)), w.portal.words], [{ dropped: true }, { dropped: false }, false, []]);
+      clean(w);
     } finally { await w.close(); }
   });
+
+  test("an AI sends, writes over and takes away nothing of the patient's own there", async () => {
+    const w = await World.create(older);
+    const ai = async (line: string) => JSON.parse((await raw(w, `ai ${line}`)) || "null");
+    try {
+      await w.login("yes");
+      const { data: { list } } = await ai("slots");
+      const slot = `6-${list} 2033-01-07 12:00`;
+      const prepare = async () => { await does(w, ""); assert.equal((await ai(`book ${slot}`)).data.outcome, "ready"); };
+      // The patient writes in the box: not sent without a word from them, nor under other words, and that page stays.
+      await prepare();
+      await does(w, "starts to write");
+      for (const words of ["", " Tos"]) assert.equal((await ai(`book send ${slot}${words}`)).data.page, "waits", words);
+      assert.equal((await ai("appointments")).error, "booking_waiting");
+      assert.deepEqual([w.portal.words, await siteOpen(w)], [[], true]);
+      assert.deepEqual((await ai("book drop")).data, { dropped: false });
+      assert.deepEqual([JSON.parse(await raw(w, "book drop")).data, existsSync(mark(w))], [true, false]); // They can.
+      // They choose another day, whose hours are not there yet.
+      Object.assign(w.portal.scenario, { siteLook: 3 });
+      await prepare();
+      await does(w, "other day");
+      for (const line of ["slots", "book check"]) assert.equal((await ai(line)).error, "booking_waiting", line);
+      assert.ok(await siteOpen(w));
+      assert.equal(JSON.parse(await raw(w, "book drop")).data, true);
+      Object.assign(w.portal.scenario, { siteLook: 1 });
+      // They choose another hour: neither sent nor dropped.
+      await prepare();
+      await does(w, "other hour");
+      assert.equal((await ai(`book send ${slot} Tos`)).data.page, "other");
+      assert.deepEqual([(await ai("book drop")).data, existsSync(mark(w)), await siteOpen(w), w.portal.words], [{ dropped: false }, true, true, []]);
+      clean(w);
+    } finally { await w.close(); }
+  });
+
+  test("a visit sent by hand is never told as not booked, also if that site then shows its form again", async () => {
+    const w = await World.create({ ...older, siteTrick: "form again" });
+    const ai = async (line: string) => JSON.parse((await raw(w, `ai ${line}`)) || "null");
+    try {
+      await w.login("yes");
+      const { data: { list } } = await ai("slots");
+      const slot = `6-${list} 2033-01-07 12:00`;
+      assert.equal((await ai(`book ${slot}`)).data.outcome, "ready");
+      await does(w, "sends");
+      await until(() => w.portal.scenario.siteVisits.length === 1);
+      await sleep(2_500);
+      for (const words of [" Tos", ""]) assert.equal((await ai(`book send ${slot}${words}`)).data.page, "other", words);
+      assert.equal((await ai("appointments")).error, "booking_waiting"); // They write there again.
+      assert.deepEqual([(await ai("book drop")).data, existsSync(mark(w))], [{ dropped: false }, true]);
+      clean(w);
+      // By hand in the very moment in which the tool writes, and the site has gone on before the tool looks again.
+      await raw(w, "slots");
+      Object.assign(w.portal.scenario, { siteTrick: "sent meanwhile", siteUser: "", siteVisits: [], sendDelay: 50 });
+      assert.equal((await ai(`book ${slot}`)).error, "booking_open"); // Only the patient settles the one before.
+      const settling = new Login(w, w.spawn("book"));
+      await settling.sees("type the word settled");
+      await settling.type("settled");
+      assert.equal((await settling.done).code, 0);
+      assert.equal((await ai(`book ${slot}`)).data.outcome, "ready");
+      const sent = await ai(`book send ${slot} Tos`);
+      assert.ok(sent.data.visit, JSON.stringify(sent));
+      assert.deepEqual([w.portal.words.length, existsSync(mark(w))], [2, false]);
+      clean(w);
+    } finally { await w.close(); }
+  });
+
+  test("a visit that could not be prepared does not keep an AI from reading", async () => {
+    const w = await World.create({ ...older, siteTrick: "deaf hour" });
+    try {
+      await w.login("yes");
+      const { data: { list } } = JSON.parse(await raw(w, "ai slots"));
+      assert.equal(JSON.parse(await raw(w, `ai book 6-${list} 2033-01-07 12:00`)).error, "page_changed");
+      assert.equal(JSON.parse(await raw(w, "ai appointments")).ok, true);
+      clean(w);
+    } finally { await w.close(); }
+  });
+
+  test("a site that cuts the reason gets none of it, and then a shorter one", () => world(async (w) => {
+    const b = await asked(w);
+    await b.type("yes");
+    await b.sees(WHY);
+    assert.match(b.text, /NOT BOOKED YET\. The tool pressed nothing/);
+    assert.deepEqual(w.portal.words, []);
+    await b.type("Mal de cap");
+    await b.sees(ENTER);
+    await b.type("yes");
+    assert.equal((await b.done).code, 0);
+    assert.deepEqual(w.portal.words, ["Mal de cap"]);
+    clean(w, 1);
+  }, { siteTrick: "cuts" }));
 
   test("the structure of its pages can be reported without data, but not that of a visit's page", () => world(async (w) => {
     await w.run("slots");

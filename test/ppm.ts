@@ -10,9 +10,9 @@ export interface Site {
   siteTrick: "" | "no app" | "app error" | "late app" | "no tab" | "stuck" | "other host" | "queue" | "signed off" | "blank" | "slow" | "popup" | "check" | "translated" | "fewer"
     | "other words" | "see or cancel" | "no visits button" | "late words" | "late first" | "in between" | "wrong alike" | "hidden" | "late list" | "slow list" | "unread days" | "offers" | "no name already"
     | "error page" | "questions" | "wrong reason" | "already" | "other name" | "no name" | "unknown field" | "two buttons" | "late already" | "deaf day" | "deaf hour" | "no list"
-    | "asks" | "stays" | "send error" | "confirm" | "own tab" | "only own tab" | "slow hours" | "later hours" | "sibling" | "early" | "other form" | "same title" | "notice" | "other list" | "busy first" | "odd hours" | "very late" | "auto month" | "no mark" | "only marked" | "twice";
+    | "asks" | "stays" | "send error" | "confirm" | "own tab" | "only own tab" | "slow hours" | "later hours" | "sibling" | "early" | "other form" | "same title" | "notice" | "other list" | "busy first" | "odd hours" | "very late" | "auto month" | "no mark" | "only marked" | "twice" | "short box" | "cuts" | "form again" | "sent meanwhile";
   /** What the invented person does by hand on the page with the calendar. */
-  siteUser: "" | "writes" | "sends" | "other hour" | "leaves" | "closes";
+  siteUser: "" | "writes" | "starts to write" | "sends" | "other hour" | "other day" | "leaves" | "closes";
 }
 export const SITE: Site = { siteLook: 1, siteFree: { "2033-01-04": ["09:30", "10:10"], "2033-01-07": ["12:00"], "2033-01-08": ["10:00"], "2033-02-02": ["11:20", "16:45"] }, siteVisits: [], siteTrick: "", siteUser: "" };
 
@@ -134,7 +134,10 @@ function site(this: void) {
     const last = (look === 1 ? el("button", { type: "button", class: "buttonSolicitar" }, label) : look === 2 ? el("input", { type: "submit", class: "buttonSolicitar", value: label }) : el("a", { role: "button", tabindex: "0", class: "buttonSolicitar" }, label)) as HTMLButtonElement;
     const complete = () => Boolean(day && hour && (!writes || box.value.trim()));
     const update = () => { if (look === 3) last.classList.toggle("disabled", !complete()); else last.disabled = !complete(); };
-    box.addEventListener("input", update);
+    box.addEventListener(({ 1: "input", 2: "keyup", 3: "change" } as const)[look as 1 | 2 | 3], update); // Nobody knows which of them the real site waits for.
+    if (trick === "short box") box.maxLength = 10;
+    if (trick === "sent meanwhile") box.addEventListener("input", () => { byUser = true; last.click(); byUser = false; });
+    if (trick === "cuts") box.addEventListener("input", () => { box.value = box.value.slice(0, 10); });
 
     const MONTHS = t("gener febrer març abril maig juny juliol agost setembre octubre novembre desembre", "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre").split(" ");
     const move = (by: number) => (e: Event) => { e.preventDefault(); const d = new Date(`${month}-01`); d.setUTCMonth(d.getUTCMonth() + by); month = d.toISOString().slice(0, 7); void track(`site month ${month}`); draw(look === 3); if (look === 3) void wait(s.weekDelay * 20).then(() => draw()); if (trick === "auto month") void choose(days.find((d) => d.startsWith(month))!, 4_000); };
@@ -194,8 +197,9 @@ function site(this: void) {
       loader(true);
       await wait(s.sendDelay);
       if (trick === "send error") return void (location.href = "/PPM/ErrorHandler/General");
-      await fetch(`/site-book?day=${day}&time=${hour}&title=${encodeURIComponent(title)}`);
+      await fetch(`/site-book?day=${day}&time=${hour}&title=${encodeURIComponent(title)}&words=${encodeURIComponent(box.value)}`);
       loader(false);
+      if (trick === "form again") return location.reload();
       if (look === 3) confirmed(); else location.href = at("Confirmacio");
     }
     const whole = el("form", { id: "mainForm" }, ...(writes ? [el("div", {}, el("span", {}, t("Pas 1: Quin és el motiu de la teva visita?", "Paso 1: ¿Cuál es el motivo de tu visita?")), box)] : []), el("div", { class: "boxCalendar" }, el("span", {}, t("Pas 2: Selecciona la data.", "Paso 2: Selecciona la fecha.")), calendar,
@@ -215,11 +219,14 @@ function site(this: void) {
     if (trick === "early") { const waiting = setInterval(() => { if (!hour) return; clearInterval(waiting); byUser = true; last.click(); byUser = false; }, 20); }
     let did = "";
     setInterval(async () => {
-      const { siteUser: does } = await (await fetch("/scenario")).json();
+      const { siteUser } = await (await fetch("/scenario")).json();
+      const does = siteUser === "sends" && s.siteVisits.length ? "starts to write" : siteUser; // Once. Then the form is there again.
       if (does === did) return;
       did = does;
       if (does === "leaves") location.href = at("");
       if (does === "closes") window.close();
+      if (does === "starts to write") { box.value = S.comment!; update(); }
+      if (does === "other day") void choose("2033-01-04", 20_000);
       if (does === "other hour") { [day, hours] = ["2033-01-04", free["2033-01-04"]!]; hour = "10:10"; draw(); drawHours(); }
       if (does !== "writes" && does !== "sends") return;
       box.value = S.comment!;

@@ -73,7 +73,7 @@ If you can open several people's records, choose the person in the Chrome window
 | Command | What it does |
 |---|---|
 | `salud login` | Opens a new Chrome window, where you log in yourself. Everything else needs this first |
-| `salud window` | Shows the Chrome window, which otherwise stays at the corner of your screen. Your next command puts it back there |
+| `salud window` | Shows the Chrome window, which is hidden otherwise. Your next command hides it again |
 | `salud status` | Says whether you are logged in, and for how many more minutes. Shows no health data |
 | `salud logout` | Presses La Meva Salut's own "Tancar sessió" and accepts its question, closes Chrome and deletes its data |
 | `salud meds` | The medicines you have prescribed now: name, active ingredient, dose, route, duration, validity, comments, who prescribed them, last dispensing, availability |
@@ -97,7 +97,7 @@ If you can open several people's records, choose the person in the Chrome window
 Put `--json` at the end of a command that prints a list, or of `salud slots 4`, for a form that other programs can read. `salud slots` asks its questions only
 at a terminal: with `--json`, or in a script, it prints the list of reasons and ends.
 
-After login the tool moves the Chrome window to the corner of your screen, with only its edge in sight: macOS does not let it go further, and hidden completely its pages would stop working. It comes back when La Meva Salut needs you, or with `salud window`. Don't close it.
+After login the tool hides that Chrome, not your own one. While it reads a page, it tells Chrome to go on as if the page were in sight: otherwise Chrome would nearly stop it. When the older booking site opens, an edge of the window can flash up in the corner of the screen. Chrome comes back when La Meva Salut needs you, or with `salud window`. Its icon stays in the Dock: don't quit it.
 
 While a command runs, leave the Chrome window alone. The session closes by itself after 15 minutes without a
 command, or 60 minutes in total, or a few seconds after you close the window. Then you log in again. The tool never logs in for you or keeps a session alive.
@@ -170,7 +170,7 @@ If you type `no`, press Ctrl-C, or press Enter without having pressed that butto
 
 - **This really books the visit, and the tool cannot cancel it.** It presses that button once at most, and never again by itself. Right before, it checks that the same person's record
   is open and that the page still shows exactly what it printed. If not, it does not press. If you already pressed it yourself, the tool sees that and does not press it again.
-- The code that presses things refuses every other control that could send, book, cancel, mark as read or upload. A test asks it to in every way it can. It writes no comment and answers no question. If La Meva Salut asks one, the tool stops.
+- The code that presses things refuses every other control that could send, book, cancel, mark as read or upload. A test asks it to in every way it can. It writes nothing but the reason in your own words on the [older booking site](#the-older-booking-site), and answers no question. If La Meva Salut asks one, the tool stops.
 - Then it reads your agenda again. It says **BOOKED** only if a visit with that day and hour is there now and was not there before.
 - Otherwise it says **UNKNOWN** (exit code 34), never "not booked". La Meva Salut can keep an older copy of the agenda for about five minutes, so a new booking may
   not show at once. Look again later, or call your centre. The tool never tries again by itself.
@@ -201,14 +201,14 @@ finds out by itself which one your centre uses. What is different there:
 - If the tool does not find that site's list of your visits, it says so with the reasons and with the free hours. Then it books nothing there, because it could not check the result (exit code 40).
 - It shows the free hours of one day and the other free days of that month, from Monday to Friday, up to two months after the month of the first free day.
 - **It takes longer.** Nothing on that site shows when the hours of a day have arrived. So the tool believes them only once the page has stayed the same for 18 seconds, and it waits again after each other day or month.
-- **For most visits you must first write why you want it.** Write that in the Chrome window before you type `yes`. The tool never writes it for you, and looks only whether the box is empty. If it is, the tool says NOT BOOKED YET and asks you again.
+- **For most visits that site asks why you want it.** The tool asks you the same, in the terminal. Type it in your own words, on one line of up to 250 characters. It shows them once more before your yes, and only after that yes it writes them in the site's box and presses the button. It never adds or changes a word. If the box already holds other words, or takes fewer, the tool presses nothing, says NOT BOOKED YET and asks you again.
 - That site gives the professional's name only after booking, so the tool cannot show it before you say yes.
 - The last button there is "Sol·licitar" ("Solicitar"). The tool presses it once at most, after your yes, and only if the page still shows exactly that visit and the same person's name.
   If you type `no`, it says NOT BOOKED as long as that page is still open and nobody has pressed that button in it, also if you have chosen another hour there or used La Meva Salut's own tab meanwhile. With La Meva Salut open in a third tab, the result is UNKNOWN.
 - Then the tool looks at that site's own list of your visits, not at your agenda, which can leave such a visit out. It says BOOKED only if the visit is in that list now. Otherwise the result is UNKNOWN, and the list stays open for you.
   The next `salud book` shows that list too, also after a new login. If the tool cannot read it then, it says so.
 - That site takes one visit of each kind with the same professional. If you already have one, it shows no hours, and the tool prints the site's own sentence about it (`has_visit`).
-- An AI program cannot use it: it only gets `not_available_here`.
+- An AI program can use it too, if you allowed it at the login.
 - If La Meva Salut opens a site that the tool does not know, the tool stops and leaves that tab to you (exit code 39).
 
 This part was written from that site's public manual, and tested only on an invented copy. On the real one it has so far shown the reasons and the free hours. Booking there has not been tried yet. If a page there looks different, the tool stops (exit code 8) and leaves the tab open, so that you can go on yourself.
@@ -264,7 +264,7 @@ that item's `notFound`.
 
 `salud slots` has `kind` `bookingReasons` and `items` with `number`, `section`, `title` and `kind` (`null` if the tool does not know it). With a number, `kind` is
 `freeSlots`, with `reason`, `proposal` and `day`. Both have `outcome` and `meaning`, a short text that explains it, in place of `status`. `outcome` is `reasons`, `slots`, `none_online`, `professional_unavailable`,
-`callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` or `unknown_reason`, and on the older booking site also `has_visit` or `not_available_here`. All of them end with exit code 0. In `day`, `shown` is `hours`, `none`,
+`callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` or `unknown_reason`, and on the older booking site also `has_visit`. All of them end with exit code 0. In `day`, `shown` is `hours`, `none`,
 `closed` (the day cannot be chosen) or `outside` (the tool did not look). On the older booking site there is also `freeDays`, the free days of the last month it looked at. If the command fails, nothing is printed on the standard output, so check the exit code.
 
 ## Use with an AI assistant
@@ -281,9 +281,9 @@ At `salud login --ai`, confirm the person, read the notice and type yes. `salud 
 
 - **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms. The AI program
   may also keep the conversation on your disk. `salud` cannot take anything back.
-- The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots. On the [older booking site](#the-older-booking-site) it can neither see slots nor book.
-- **It can really book a primary care visit for you**, in two steps: it puts the slot on screen, and then it presses the last button. It is told to do that only if you ask for that visit, but the tool cannot check it.
-  AI programs normally ask you before such a step: read that question, and never choose to always allow `send_booking`. An AI program can only send what an AI program prepared, once, and only if it names exactly that reason, day and hour again. It can never send a booking that you prepared. While a booking or a
+- The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots.
+- **It can really book a primary care visit for you**, in two steps: it chooses the slot, and then it presses the last button. On the [older booking site](#the-older-booking-site) it also gives the reason, which must be in your own words. It is told to do that only if you ask for that visit, but the tool cannot check it.
+  AI programs normally ask you before such a step: read that question, and never choose to always allow `send_booking`. An AI program can only send what an AI program prepared, once, and only if it names exactly that reason, day and hour again. It can also leave that one unsent, if you change your mind. It can never send or drop a booking that you prepared. While a booking or a
   request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. The 15-minute limit still counts then, except while the tool waits for your yes or no in the terminal. It does not notice other
   pages on which you go on by hand, such as La Meva Salut's questions about a reason: ask the AI nothing until you are done there. After UNKNOWN, only you can allow a new booking, in the terminal: `salud book`.
 - An AI program gets at most about three minutes for one answer. With about 20 or more upcoming visits, fewer if La Meva Salut is slow, the list does not finish and

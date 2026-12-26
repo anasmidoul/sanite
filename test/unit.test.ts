@@ -231,7 +231,7 @@ test("the window goes to the corner and always comes back to where the person ha
   let now = { ...home, windowState: "normal" };
   let refuse = false;
   const chrome = {
-    abort() {}, letKeyboard() {}, async keepKeyboard() {},
+    abort() {}, stopHiding() {}, async hide() {},
     async send(method: string, { bounds }: { bounds?: Partial<typeof now> } = {}) {
       if (method === "Target.getTargets") return { targetInfos: [{ targetId: "T", type: "page", url: "https://lamevasalut.gencat.cat/v2/home" }] };
       if (method === "Browser.getWindowForTarget") return { windowId: 1, bounds: { ...now } };
