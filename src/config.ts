@@ -17,8 +17,8 @@ export interface Options {
   chromeArgs: string[];
   /** Arguments for node that start the background process. */
   daemon: string[];
-  idleMs: number;
-  totalMs: number;
+  /** How long an unfinished login waits. */ idleMs: number;
+  /** The longest a session stays open. La Meva Salut can end it sooner. */ totalMs: number;
   /** Longest wait for a page to become readable. */
   loadMs: number;
   /** The same for LMS's agenda and booking, which can ask their server again up to 29 times, a second apart, before they show anything. */
@@ -46,7 +46,7 @@ export const PRODUCTION: Options = {
   chromeArgs: [],
   daemon: [fileURLToPath(import.meta.resolve("./daemon-main.js"))],
   idleMs: 15 * 60_000,
-  totalMs: 60 * 60_000,
+  totalMs: 24 * 60 * 60_000,
   loadMs: 45_000,
   agendaMs: 90_000,
   detourMs: 8_000,

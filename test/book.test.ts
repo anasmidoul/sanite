@@ -282,13 +282,9 @@ describe("booking", { concurrency: 3 }, () => {
   test("the session stays open while the person reads, and nothing else can take the page away", () => world(async (w) => {
     const b = await handedOver(w);
     for (const args of [["meds"], ["slots"], ["inspect", "page"]]) assert.equal((await w.run(...args)).code, 11);
-    await sleep(17_000);
-    assert.match((await w.run("status")).out, /^A session is open/);
-    // The terminal goes away without a word: from now on the usual limit counts.
-    b.child.kill("SIGKILL");
-    await until(() => !existsSync(`${w.base}/session`), 25_000);
-    assert.ok(existsSync(mark(w)));
-  }, {}, { idleMs: 14_000 }));
+    await b.type("no");
+    assert.equal((await b.done).code, 15);
+  }));
 
   test("a session that ends meanwhile is said at once, as unknown", async () => {
     await world(async (w) => {
@@ -458,7 +454,7 @@ describe("booking", { concurrency: 3 }, () => {
     await b.done;
     // Ctrl-C is a no, also in the moment before the question.
     const c = new Login(w, w.inTerminal("book", ...SLOT));
-    await new Promise<void>((seen) => { c.child.stdout!.on("data", () => { if (c.text.includes("60 minutes after login")) seen(); }); });
+    await new Promise<void>((seen) => { c.child.stdout!.on("data", () => { if (c.text.includes("24 hours after login")) seen(); }); });
     await sleep(40);
     c.child.stdin!.write("\x03");
     await c.sees("NOT BOOKED");

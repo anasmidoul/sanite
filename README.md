@@ -99,8 +99,8 @@ at a terminal: with `--json`, or in a script, it prints the list of reasons and 
 
 After login the tool hides that Chrome, not your own one. While it reads a page, it tells Chrome to go on as if the page were in sight: otherwise Chrome would nearly stop it. When the older booking site opens, an edge of the window can flash up in the corner of the screen. Chrome comes back when La Meva Salut needs you, or with `salud window`. Its icon stays in the Dock: don't quit it.
 
-While a command runs, leave the Chrome window alone. The session closes by itself after 15 minutes without a
-command, or 60 minutes in total, or a few seconds after you close the window. Then you log in again. The tool never logs in for you or keeps a session alive.
+While a command runs, leave the Chrome window alone. The session stays open until `salud logout`, for up to
+24 hours. It ends sooner if La Meva Salut ends it or you close the window. Then you log in again. The tool never logs in for you, and asks La Meva Salut for nothing just to stay logged in. Until then, whoever can use your Mac account can read your record with it: lock your Mac when you leave it.
 
 Medical text is printed exactly as La Meva Salut shows it, in Catalan or Spanish. The tool does not translate or
 interpret it. It only removes characters that could control your terminal. Chrome's own translation is switched off in that window. If you
@@ -183,7 +183,7 @@ If you type `no`, press Ctrl-C, or press Enter without having pressed that butto
 - After you press the button, leave the page open until La Meva Salut has answered. The tool waits for that too, and after a minute and a half it stops and leaves that page alone. It notes in the page that the button was pressed, whoever did it.
   In a booking page that you opened yourself it cannot note that, and how the real page looks while it sends is not known: if it showed no change for more than six seconds, the tool could leave too early.
 - A later `salud` command that opens a page takes away a slot that you have not sent, or a request that you are writing in that window.
-- While it waits for your yes or no, the 15-minute limit does not count, and other commands are refused, except `salud status`, `salud window` and `salud logout`. The 60-minute limit still counts. If the session ends meanwhile, the
+- While it waits for your yes or no, other commands are refused, except `salud status`, `salud window` and `salud logout`. If the session ends meanwhile, the
   result is UNKNOWN.
 - If there is already a visit on that day at that hour, or the slot is gone, it starts nothing (33, 31).
 
@@ -265,33 +265,32 @@ that item's `notFound`.
 `salud slots` has `kind` `bookingReasons` and `items` with `number`, `section`, `title` and `kind` (`null` if the tool does not know it). With a number, `kind` is
 `freeSlots`, with `reason`, `proposal` and `day`. Both have `outcome` and `meaning`, a short text that explains it, in place of `status`. `outcome` is `reasons`, `slots`, `none_online`, `professional_unavailable`,
 `callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` or `unknown_reason`, and on the older booking site also `has_visit`. All of them end with exit code 0. In `day`, `shown` is `hours`, `none`,
-`closed` (the day cannot be chosen) or `outside` (the tool did not look). On the older booking site there is also `freeDays`, the free days of the last month it looked at. If the command fails, nothing is printed on the standard output, so check the exit code.
+`closed` (the day cannot be chosen, so it is told as full) or `outside` (the tool did not look). On the older booking site there is also `freeDays`, the free days of the last month it looked at. If the command fails, nothing is printed on the standard output, so check the exit code.
 
 ## Use with an AI assistant
 
 `salud mcp` lets an AI program on your Mac read your record through the [Model Context Protocol](https://modelcontextprotocol.io).
-It is **off** until you allow it, and only for one session at a time:
+You need no terminal for it. Ask your AI program for something: it opens a Chrome window, **you log in there by hand**, the window hides by itself, and the AI goes on. Ask it to log out when you have finished.
+
+With that login you let every AI program that you connected to `salud mcp` read the record that is open then, and book visits for you, until the session ends. A session that you opened yourself with `salud login` stays **closed** to them. To open one in the terminal for both, and to confirm the person yourself:
 
 ```sh
 salud login --ai
-salud logout
 ```
-
-At `salud login --ai`, confirm the person, read the notice and type yes. `salud logout` also ends the AI's access.
 
 - **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms. The AI program
   may also keep the conversation on your disk. `salud` cannot take anything back.
 - The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots.
 - **It can really book a primary care visit for you**, in two steps: it chooses the slot, and then it presses the last button. On the [older booking site](#the-older-booking-site) it also gives the reason, which must be in your own words. It is told to do that only if you ask for that visit, but the tool cannot check it.
   AI programs normally ask you before such a step: read that question, and never choose to always allow `send_booking`. An AI program can only send what an AI program prepared, once, and only if it names exactly that reason, day and hour again. It can also leave that one unsent, if you change your mind. It can never send or drop a booking that you prepared. While a booking or a
-  request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. The 15-minute limit still counts then, except while the tool waits for your yes or no in the terminal. It does not notice other
+  request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. It does not notice other
   pages on which you go on by hand, such as La Meva Salut's questions about a reason: ask the AI nothing until you are done there. After UNKNOWN, only you can allow a new booking, in the terminal: `salud book`.
 - An AI program gets at most about three minutes for one answer. With about 20 or more upcoming visits, fewer if La Meva Salut is slow, the list does not finish and
   the AI gets an error. `salud appointments` in the terminal has no such limit.
 - Looking for a free slot sends La Meva Salut the reason for the visit. The AI is told to do that only for a reason you chose, but the tool cannot check it.
-- It cannot log in, choose the person, turn its access on, show a report in the window, log out, write a message, or change or cancel a visit. If La Meva
+- It cannot log in for you, see your password or your code, choose the person, get into a session that you opened for yourself, show a report in the window, write a message, or change or cancel a visit. If La Meva
   Salut asks for you while the AI reads, the Chrome window comes to the front.
-- The session process checks this, not the AI program: without your yes it tells an AI only whether a session is open, since when, and how many minutes are left.
+- The session process checks this, not the AI program: in a session that is not open to it, it tells an AI only whether a session is open, since when, and how many minutes are left.
 - The lists leave out your name and the name of the person you represent. **The text of a report can hold your name and
   identity numbers**, and notes, comments and notifications can too.
 - Every answer carries today's date, the warnings, the period and whether anything is missing. An AI can still leave them
@@ -393,7 +392,7 @@ Without `npm link`, write these two lines instead: `command = "/full/path/to/nod
 
 - Chrome starts with a new, empty, temporary profile. Your everyday Chrome is not touched.
 - Until you press Enter in the terminal, the tool sends **nothing** to that Chrome window, so it cannot see your
-  login. A test checks that not one byte is sent.
+  login. A test checks that not one byte is sent. If your AI program opened the window, nobody presses Enter: then the tool asks Chrome once a second which kind of page is open, and touches none until La Meva Salut's login is behind you.
 - It never reads cookies, storage, tokens or browsing history. It never calls the site's private interface. After you
   press Enter it asks Chrome for the addresses of the open tabs, and keeps only what kind of page each one is, such as "login page".
 - To read a report, a small piece of the tool's code runs in the page itself while the report arrives ([`catchFile`](src/agent.ts)):

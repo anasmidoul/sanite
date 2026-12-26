@@ -84,7 +84,7 @@ export const heading = (person: Person, readAt?: string) =>
 export const inWindow = ({ person, readAt, report: r }: OpenedReport) => [
   heading(person, readAt), "", ...report(r), "",
   "This report is open in a new tab of the Chrome window. Close that tab when you finish. The tool saves no file.",
-  "It also closes when the session does: after 15 minutes without a command.",
+  "It also closes when the session does: at salud logout, or after 24 hours.",
 ].join("\n");
 
 /** Breaks a line that starts at the margin and has no columns to keep, so that the terminal does not break it at its own first column. */
@@ -158,14 +158,14 @@ const NO_LIST = "The tool did not find that site's list of your visits. So it ca
 export const REPORT = "Nothing in them is about you: only yes or no, and words of a fixed list.";
 const DAY = {
   hours: "",
-  none: `La Meva Salut shows no hours for this day. ${SAID_OR_FAILED}`,
-  closed: `La Meva Salut does not let this day be chosen. This does NOT mean that it is full. ${SAID_OR_FAILED}`,
+  none: "Full. La Meva Salut says that there are no hours on this day.",
+  closed: "Full. La Meva Salut offers no hours on this day.",
   outside: "The tool did not look at this day. It looks from the first day that La Meva Salut proposes up to four weeks after that week. For other days, use the Chrome window.",
 };
 
 const OLDER_DAY: Partial<typeof DAY> = {
   none: "The booking site marks this day as free, but showed no hours for it. Somebody may just have taken the last one, or the site is slow. Try again, or try another day.",
-  closed: "The booking site does not let this day be chosen. This does NOT mean that it is full.",
+  closed: "Full. The booking site offers no hours on this day.",
   outside: `The tool did not get to this day. It goes at most two months past the month of the first free day, and the site's calendar can end before that. For other days, ${BY_LMS}.`,
 };
 const dayText = (shown: keyof typeof DAY, older: Booking["older"]) => (older && OLDER_DAY[shown]) || DAY[shown];

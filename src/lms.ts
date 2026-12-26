@@ -59,7 +59,7 @@ interface Proposal {
   place: string | null; notFound: string[];
 }
 
-/** "none": LMS says there are no hours. "closed": it does not let the day be chosen. It shows both also when its own request fails. "outside": the tool did not look. */
+/** "none": LMS says there are no hours. "closed": it does not let the day be chosen. It can show both also when its own request fails. Both are told as full all the same: the nearest free days stand beside it. "outside": the tool did not look. */
 interface FreeDay { date: string; shown: "hours" | "none" | "closed" | "outside"; hours: string[] }
 
 export type Outcome =
@@ -136,6 +136,7 @@ const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.repla
 export class Lms {
   #chrome: Chrome;
   #options: Options;
+  #wentToLogin = false;
   /** The tab in use, LMS's own tab, and the one of the older booking site while there is one. */
   #tab: string | undefined;
   #home: string | undefined;
@@ -171,7 +172,15 @@ export class Lms {
     this.#chrome.abort();
   }
 
-  /** First contact with the browser, only after the user pressed Enter. */
+  /** Whether the person has been at a login page, and come back to LMS's own pages. Some of those are public. Asks only which tabs are open, and touches none. */
+  async signedIn(): Promise<boolean> {
+    const tabs = await this.#tabs();
+    if (!tabs.length) throw new SaludError("session_closed");
+    this.#wentToLogin ||= tabs.some((t) => t.place === "login" || t.place === "other");
+    return this.#wentToLogin && tabs.some((t) => t.place === "lms");
+  }
+
+  /** First contact with a page, only after the user pressed Enter or, for an AI, once LMS's own pages are there. */
   async findTab(): Promise<void> {
     let tabs = await this.#tabs();
     for (let i = 0; i < 20 && tabs.some((t) => t.place === "moving"); i++) { await sleep(100); tabs = await this.#tabs(); }
@@ -1069,6 +1078,14 @@ export class Lms {
       await this.showWindow();
       return { ...result, site: "unread" };
     }
+  }
+
+  /** Whether the older booking site still sends a visit, or asks something about it. */
+  async sending(): Promise<boolean> {
+    if (!this.#site) return false;
+    await this.#use(this.#site);
+    const s = await this.#once<OlderState>({ op: "older", person: "" }).catch(() => undefined);
+    return Boolean(s?.pressed && (s.busy || s.popup || s.month !== null));
   }
 
   /** Whether a slot or a request is on screen that nobody has sent. Only the person may take it away. While LMS may be sending one, this waits. */

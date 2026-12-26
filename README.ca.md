@@ -102,8 +102,8 @@ en un terminal: amb `--json`, o dins d'un script, mostra la llista de motius i a
 
 Després d'entrar, l'eina amaga aquell Chrome, no el teu. Mentre llegeix una pàgina, diu a Chrome que continuï com si la pàgina es veiés: si no, Chrome gairebé l'aturaria. Quan s'obre el web de reserva més antic, la vora de la finestra pot aparèixer un moment en un racó de la pantalla. Chrome torna quan La Meva Salut et necessita, o amb `salud window`. La seva icona es queda al Dock: no surtis d'aquell Chrome.
 
-Mentre s'executa una ordre, no toquis la finestra de Chrome. La sessió es tanca sola quan passen 15 minuts sense cap
-ordre, o 60 minuts en total, o pocs segons després que tanquis la finestra. Llavors has de tornar a iniciar la sessió. L'eina no inicia mai la sessió per tu ni allarga cap sessió.
+Mentre s'executa una ordre, no toquis la finestra de Chrome. La sessió queda oberta fins a `salud logout`, com a màxim
+24 hores. S'acaba abans si La Meva Salut la tanca o si tanques la finestra. Llavors has de tornar a iniciar la sessió. L'eina no inicia mai la sessió per tu, ni demana res a La Meva Salut només per mantenir-la oberta. Mentrestant, qui pugui fer servir el teu usuari del Mac pot llegir el teu historial: bloqueja el Mac quan el deixis.
 
 El text mèdic surt exactament com el mostra La Meva Salut, en català o castellà. L'eina no el tradueix ni
 l'interpreta. Només en treu els caràcters que podrien controlar el teu terminal. La traducció pròpia de Chrome està desactivada en aquella finestra. Si
@@ -186,7 +186,7 @@ Si escrius `no`, prems Ctrl-C, o prems Enter sense haver premut aquell botó, l'
 - Quan hagis premut el botó, deixa la pàgina oberta fins que La Meva Salut hagi respost. L'eina també ho espera, i passat un minut i mig s'atura i no toca aquella pàgina. Anota a la pàgina que el botó s'ha premut, tant si ho has fet tu com si ho ha fet ella.
   En una pàgina de cites que hagis obert tu no ho pot anotar, i no se sap quin aspecte té la pàgina real mentre envia: si no mostrés cap canvi durant més de sis segons, l'eina podria marxar-ne massa aviat.
 - Una ordre posterior de `salud` que obri una pàgina treu de la pantalla una hora que no hagis enviat, o una sol·licitud que estiguis escrivint en aquella finestra.
-- Mentre l'eina espera el teu «yes» o «no», el límit de 15 minuts no compta, i les altres ordres es rebutgen, menys `salud status`, `salud window` i `salud logout`. El límit de 60 minuts sí que compta. Si mentrestant s'acaba la sessió, el
+- Mentre l'eina espera el teu «yes» o «no», les altres ordres es rebutgen, menys `salud status`, `salud window` i `salud logout`. Si mentrestant s'acaba la sessió, el
   resultat és UNKNOWN.
 - Si ja hi ha una visita aquell dia a aquella hora, o si l'hora ja no hi és, no comença res (33, 31).
 
@@ -268,33 +268,32 @@ reconeix. `WARNING: ... PARTIAL` (avís: parcial) vol dir que la llista té més
 `salud slots` té el `kind` `bookingReasons` i `items` amb `number`, `section`, `title` i `kind` (`null` si l'eina no el coneix). Amb un número, el `kind` és
 `freeSlots`, amb `reason`, `proposal` i `day`. En lloc de `status`, tots dos tenen `outcome` i `meaning`, un text breu que ho explica. `outcome` és `reasons`, `slots`, `none_online`, `professional_unavailable`,
 `callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` o `unknown_reason`, i al web de reserva més antic també `has_visit`. Tots acaben amb el codi de sortida 0. Dins de `day`, `shown` és `hours`, `none`,
-`closed` (el dia no es pot triar) o `outside` (l'eina no ho ha mirat). Al web de reserva més antic també hi ha `freeDays`, els dies lliures de l'últim mes que ha mirat. Si l'ordre falla, no surt res a la sortida estàndard. Per això, comprova el codi de sortida.
+`closed` (el dia no es pot triar, i per això es diu que és ple) o `outside` (l'eina no ho ha mirat). Al web de reserva més antic també hi ha `freeDays`, els dies lliures de l'últim mes que ha mirat. Si l'ordre falla, no surt res a la sortida estàndard. Per això, comprova el codi de sortida.
 
 ## Ús amb un assistent d'IA
 
 `salud mcp` permet que un programa d'IA del teu Mac llegeixi el teu historial mitjançant el [Model Context Protocol](https://modelcontextprotocol.io).
-Està **desactivat** fins que tu ho permets, i només per a una sessió cada vegada:
+No et cal el terminal. Demana alguna cosa al teu programa d'IA: obre una finestra de Chrome, **hi inicies la sessió tu, a mà**, la finestra s'amaga sola i la IA continua. Quan hagis acabat, digues-li que tanqui la sessió.
+
+Amb aquest inici de sessió permets que qualsevol programa d'IA que hagis connectat a `salud mcp` llegeixi l'historial que hi ha obert llavors, i que et reservi visites, fins que s'acabi la sessió. Una sessió que has obert tu amb `salud login` els queda **tancada**. Per obrir-ne una des del terminal per a tots dos, i confirmar tu la persona:
 
 ```sh
 salud login --ai
-salud logout
 ```
-
-Amb `salud login --ai`, confirma la persona, llegeix l'avís i escriu yes. `salud logout` també acaba l'accés de la IA.
 
 - **El que llegeix la IA surt del teu Mac.** Va a l'empresa que gestiona la IA, amb les condicions d'aquella empresa. El programa d'IA
   també pot conservar la conversa al teu disc. `salud` no en pot recuperar res.
 - La IA pot demanar l'estat de la sessió, qualsevol llista que `salud` et pugui mostrar a tu, el text d'un informe i les hores lliures.
 - **Pot reservar de debò una visita d'atenció primària per tu**, en dos passos: tria l'hora, i després prem l'últim botó. Al [web de reserva més antic](#el-web-de-reserva-més-antic) també hi posa el motiu, que ha de ser amb les teves paraules. Se li diu que ho faci només si li demanes aquella visita, però l'eina no ho pot comprovar.
   Normalment, els programes d'IA et pregunten abans d'un pas així: llegeix aquella pregunta, i no triïs mai que `send_booking` estigui sempre permès. Un programa d'IA només pot enviar el que ha preparat un programa d'IA, una vegada, i només si torna a dir exactament aquell motiu, aquell dia i aquella hora. També la pot deixar sense enviar, si canvies d'idea. No pot enviar ni deixar mai una reserva que hagis preparat tu. Mentre hi ha a la pantalla una reserva, o una
-  sol·licitud que escrius tu, l'eina rebutja qualsevol altra cosa que demani la IA, fins que s'hagi enviat o hagis marxat d'aquella pàgina amb «Sortir» («Salir») i, si has fet servir `salud book`, hagis premut Enter al terminal. Mentrestant, el límit de 15 minuts continua comptant, menys quan l'eina espera el teu «yes» o «no» al terminal. L'eina no s'adona d'altres
+  sol·licitud que escrius tu, l'eina rebutja qualsevol altra cosa que demani la IA, fins que s'hagi enviat o hagis marxat d'aquella pàgina amb «Sortir» («Salir») i, si has fet servir `salud book`, hagis premut Enter al terminal. L'eina no s'adona d'altres
   pàgines on continues tu a mà, com ara les preguntes de La Meva Salut sobre un motiu: no demanis res a la IA fins que hi hagis acabat. Després d'UNKNOWN, només tu pots permetre una reserva nova, al terminal: `salud book`.
 - Un programa d'IA té com a màxim uns tres minuts per a cada resposta. Amb unes 20 properes visites o més (amb menys, si La Meva Salut va lenta), la llista no s'acaba i
   la IA rep un error. `salud appointments` al terminal no té aquest límit.
 - Buscar una hora lliure envia a La Meva Salut el motiu de la visita. A la IA se li diu que ho faci només per a un motiu que hagis triat tu, però l'eina no ho pot comprovar.
-- No pot iniciar la sessió, triar la persona, activar el seu propi accés, mostrar un informe a la finestra, tancar la sessió, escriure un missatge, ni canviar o anul·lar una visita. Si La Meva
+- No pot iniciar la sessió per tu, veure la teva contrasenya ni el teu codi, triar la persona, entrar en una sessió que has obert per a tu, mostrar un informe a la finestra, escriure un missatge, ni canviar o anul·lar una visita. Si La Meva
   Salut et necessita mentre la IA llegeix, la finestra de Chrome passa al davant.
-- Això ho comprova el procés de la sessió, no el programa d'IA: sense el teu «yes», només diu a una IA si hi ha una sessió oberta, des de quan i quant de temps li queda.
+- Això ho comprova el procés de la sessió, no el programa d'IA: en una sessió que no té oberta, només diu a una IA si hi ha una sessió oberta, des de quan i quant de temps li queda.
 - Les llistes no inclouen el teu nom ni el nom de la persona que representes. **El text d'un informe pot contenir el teu nom i
   números d'identificació**, i les observacions, els comentaris i les notificacions també.
 - Cada resposta porta la data d'avui, els avisos, el període i si hi falta alguna cosa. Tot i així, una IA pot no dir-t'ho
@@ -396,7 +395,7 @@ Sense `npm link`, escriu aquestes dues línies en lloc seu: `command = "/full/pa
 
 - Chrome comença amb un perfil nou, buit i temporal. El Chrome que fas servir cada dia no es toca.
 - Fins que no prems Enter al terminal, l'eina no envia **res** a aquella finestra de Chrome. Per això no pot veure com
-  inicies la sessió. Una prova comprova que no s'envia ni un sol byte.
+  inicies la sessió. Una prova comprova que no s'envia ni un sol byte. Si la finestra l'ha obert el teu programa d'IA, ningú no prem Enter: llavors l'eina demana a Chrome, un cop per segon, quina mena de pàgina hi ha oberta, i no en toca cap fins que has passat l'inici de sessió de La Meva Salut.
 - No llegeix mai galetes, emmagatzematge, testimonis d'accés (tokens) ni l'historial de navegació. No crida mai la interfície privada del web. Quan has
   premut Enter, demana a Chrome les adreces de les pestanyes obertes, i només en guarda de quina mena de pàgina es tracta, com ara «login page» (pàgina d'inici de sessió).
 - Per llegir un informe, un petit fragment del codi de l'eina s'executa dins de la mateixa pàgina mentre arriba l'informe ([`catchFile`](src/agent.ts)):

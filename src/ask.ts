@@ -1,8 +1,9 @@
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import { addAbortSignal } from "node:stream";
 import type { Options } from "./config.ts";
-import type { AiCommand, BookStep, Command, Reply } from "./daemon.ts";
+import type { AiCommand, BookStep, Command, LoginMessage, Reply } from "./daemon.ts";
 import { SaludError } from "./errors.ts";
 import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts";
 
@@ -39,3 +40,21 @@ const talk = (name: Command | AiCommand | BookStep, options: Options, signal?: A
       .on("error", () => {})
       .on("close", () => resolve(connected ? text : null));
   });
+
+/** Starts the background process, which opens Chrome. It ends with its channel, until the login is settled. */
+export function startDaemon(options: Options): ChildProcess {
+  // Only what Chrome needs: NODE_OPTIONS can open a debugging port, and SSLKEYLOGFILE makes Chrome write its keys to a file.
+  const env = Object.fromEntries(["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG"].map((name) => [name, process.env[name]]));
+  return spawn(process.execPath, options.daemon, { env, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], cwd: "/" }).setMaxListeners(0);
+}
+
+/** Sends one message to the starting background process, if any, and waits for its answer. */
+export function exchange(daemon: ChildProcess, message?: LoginMessage): Promise<unknown> {
+  const answer = new Promise<unknown>((resolve, reject) => {
+    daemon.once("message", (reply: Reply) => (reply.ok ? resolve(reply.data) : reject(new SaludError(reply.error))));
+    daemon.once("error", () => reject(new SaludError("internal")));
+    daemon.once("disconnect", () => reject(new SaludError("session_closed")));
+  });
+  if (message) daemon.send(message);
+  return answer;
+}

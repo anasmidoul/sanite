@@ -106,7 +106,7 @@ describe("the older booking site", { concurrency: 3 }, () => {
     };
     await says({ siteTrick: "already" }, ["6"], "has_visit", /already have a visit of this kind[^]*The booking site says: Ja tens una cita presencial programada amb el servei d'infermeria per al dimecres 22 de setembre de 2032 a les 13:00 h/);
     for (const siteFree of [{}, { "2033-01-08": ["10:00"] }] as Scenario["siteFree"][]) await says({ siteFree }, ["6"], "none_online", /shows no day from Monday to Friday that can be chosen[^]*not certain/);
-    await says({}, ["6", "2033-01-05"], "slots", /\nHours on 2033-01-05 \(Wednesday\)\n {3}The booking site does not let this day be chosen\. This does NOT mean that it is full\.\n\nOther free days in January 2033\n {3}Tue 2033-01-04 {2}Fri 2033-01-07\n/);
+    await says({}, ["6", "2033-01-05"], "slots", /\nHours on 2033-01-05 \(Wednesday\)\n {3}Full\. The booking site offers no hours on this day\.\n\nOther free days in January 2033\n {3}Tue 2033-01-04 {2}Fri 2033-01-07\n/);
     await says({}, ["6", "2033-04-05"], "slots", /\nHours on 2033-04-05 \(Tuesday\)\n {3}The tool did not get to this day\.[^\n]*«Accedir»[^\n]*\n\nOther free days in February 2033\n {3}Wed 2033-02-02\n/);
     // LMS's button, or that site's first page, comes late. Or there is one reason less.
     await says({ siteTrick: "late app" }, ["6"], "slots", /Free hours on 2033-01-04/);
@@ -643,6 +643,20 @@ describe("the older booking site", { concurrency: 3 }, () => {
       assert.ok(sent.data.visit, JSON.stringify(sent));
       assert.deepEqual([w.portal.words.length, existsSync(mark(w))], [2, false]);
       clean(w);
+    } finally { await w.close(); }
+  });
+
+  test("an AI cannot log out while that site asks something about the visit", async () => {
+    const w = await World.create({ ...older, siteTrick: "asks" });
+    try {
+      await w.login("yes");
+      const { data: { list } } = JSON.parse(await raw(w, "ai slots"));
+      const slot = `4-${list} 2033-01-07 12:00`;
+      await raw(w, `ai book ${slot}`);
+      assert.equal(JSON.parse(await raw(w, `ai book send ${slot}`)).data.page, "asks");
+      assert.equal(JSON.parse(await raw(w, "ai logout")).error, "still_sending");
+      assert.ok(await siteOpen(w));
+      clean(w, 1);
     } finally { await w.close(); }
   });
 

@@ -1,9 +1,9 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { ask } from "./ask.ts";
+import { ask, exchange, startDaemon } from "./ask.ts";
 import type { Options } from "./config.ts";
-import { cleanWords, type Command, isBook, isCommand, isList, isSlots, isWords, type LoginMessage, type Reply, type Sent, type Status } from "./daemon.ts";
+import { cleanWords, type Command, isBook, isCommand, isList, isSlots, isWords, type Sent, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion, readQuestion } from "./files.ts";
 import type { Agenda, Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
@@ -166,7 +166,7 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
   }
   if (name === "status") {
     const { state, minutesLeft, ai } = data as Status;
-    say(state === "open" ? `A session is open. It closes by itself in ${minutesLeft} min or less if you don't use it.${ai ? " An AI program may read it, and book a visit, through salud mcp." : ""}` : state === "not confirmed" ? named("A window is open, but no person was confirmed. Only salud inspect and salud logout work.") : named("A window is open, waiting for you to finish salud login."));
+    say(state === "open" ? `A session is open. It stays open for ${Math.ceil(minutesLeft / 60)} h at most. La Meva Salut can end it sooner.${ai ? " An AI program may read it, and book a visit, through salud mcp." : ""}` : state === "not confirmed" ? named("A window is open, but no person was confirmed. Only salud inspect and salud logout work.") : named("A window is open, waiting for you to finish salud login."));
   } else if (name === "logout") {
     const { lmsLogout } = data as { lmsLogout: boolean | null };
     if (lmsLogout === false) say("La Meva Salut's own logout could not be confirmed.");
@@ -300,7 +300,7 @@ ${words && `Your centre will get this reason: ${words}\n\n`}NOTHING IS BOOKED YE
 - If you type no, or press Ctrl-C, nothing is booked, and the tool leaves that page.
 - You can also press that button yourself in the Chrome window${named(", which salud window shows from another terminal")}.${words && " Look first whether your whole reason is there: the tool writes it only after your yes."} Then press Enter here, and the tool looks at ${agenda}.
 - Do not close this terminal window before you answer: then the tool cannot check whether the visit is booked.
-The session stays open while you read, but not longer than 60 minutes after login.
+The session stays open while you read, but not longer than 24 hours after login.
 `;
   const { date, time } = result.proposal!;
   const left = new AbortController();
@@ -383,7 +383,7 @@ It can also look for free slots, which sends La Meva Salut the reason for the vi
   identity numbers, and a notification or a comment can name you too.
 - THE AI CAN REALLY BOOK A VISIT FOR YOU. It is told to do that only if you ask for that visit, but this tool cannot check it.
   It cannot cancel or change one.
-- The AI cannot log in, choose the person, or turn this access on. salud logout ends it.
+- The AI cannot log in for you, choose the person, or turn this access on. salud logout ends it.
 `;
 
 const READY = `
@@ -400,10 +400,7 @@ Chrome is hidden now, but still open: don't quit it, the tool works there. It co
 When you finish: salud logout`;
 
 async function login(options: Options, ai: boolean): Promise<number> {
-  // Only what Chrome needs: NODE_OPTIONS can open a debugging port, and SSLKEYLOGFILE makes Chrome write its keys to a file.
-  const env = Object.fromEntries(["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG"].map((name) => [name, process.env[name]]));
-  const daemon = spawn(process.execPath, options.daemon, { env, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], cwd: "/" });
-  daemon.setMaxListeners(0);
+  const daemon = startDaemon(options);
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   // Ctrl-C or the end of input: leaving drops the channel, and the background process then closes everything.
   const stopped = new Promise<never>((_, reject) => { terminal.once("close", () => reject(new SaludError("cancelled"))); });
@@ -458,14 +455,3 @@ It then hides that Chrome, and leaves your own Chrome alone. Keep only one tab o
 }
 
 const lost = (daemon: ChildProcess) => new Promise<never>((_, reject) => { daemon.once("disconnect", () => reject(new SaludError("session_closed"))); });
-
-/** Sends one message to the starting background process, if any, and waits for its answer. */
-function exchange(daemon: ChildProcess, message?: LoginMessage): Promise<unknown> {
-  const answer = new Promise<unknown>((resolve, reject) => {
-    daemon.once("message", (reply: Reply) => (reply.ok ? resolve(reply.data) : reject(new SaludError(reply.error))));
-    daemon.once("error", () => reject(new SaludError("internal")));
-    daemon.once("disconnect", () => reject(new SaludError("session_closed")));
-  });
-  if (message) daemon.send(message);
-  return answer;
-}
