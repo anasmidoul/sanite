@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { fileURLToPath } from "node:url";
-import { openQuestion, socketPath } from "../src/files.ts";
+import { openQuestion, readQuestion, socketPath } from "../src/files.ts";
 import { fake, Login, raw, sleep, until, World } from "./harness.ts";
 import { type Scenario, SECRET } from "./portal.ts";
 
@@ -25,8 +25,8 @@ async function client(w: World, steps: (call: Call, client: Client) => Promise<v
   } finally { await ai.close(); }
 }
 
-async function world(scenario: Partial<Scenario>, steps: (w: World) => Promise<void>) {
-  const w = await World.create(scenario);
+async function world(scenario: Partial<Scenario>, steps: (w: World) => Promise<void>, options: Partial<World["options"]> = {}) {
+  const w = await World.create(scenario, options);
   try { await steps(w); } finally { await w.close(); }
 }
 
@@ -48,8 +48,9 @@ const NAMES = Object.keys(LISTS);
 /** An id of the right form, but of no list. */
 const NO_ID = `1-${"0".repeat(16)}`;
 const READS: [string, object][] = [...NAMES.map((name): [string, object] => [name, {}]), ["read_report", { id: NO_ID }]];
-const BOOKING = ["list_visit_reasons", "find_free_slots", "prepare_booking", "send_booking", "drop_booking", "check_booking"];
+const BOOKING = ["list_visit_reasons", "find_free_slots", "prepare_booking", "send_booking", "drop_booking", "check_booking", "list_visits_to_cancel", "cancel_visit", "settle_booking"];
 const SLOT = { day: "2033-01-05", time: "11:10" };
+const YES = { patientSaidYes: true };
 
 describe("AI access", { concurrency: 3 }, () => {
   test("is off unless the person at the terminal typed yes, and the session itself refuses", () => world({}, async (w) => {
@@ -75,7 +76,7 @@ describe("AI access", { concurrency: 3 }, () => {
       await w.login("no");
       const { state, aiAccess } = read(await call("session_status"));
       assert.deepEqual([state, aiAccess], ["open", false]);
-      for (const [name, input] of [...READS, ["list_visit_reasons", {}], ["find_free_slots", { id: NO_ID }], ["prepare_booking", { id: NO_ID, ...SLOT }], ["send_booking", { id: NO_ID, ...SLOT }], ["check_booking", {}]] as typeof READS) {
+      for (const [name, input] of [...READS, ["list_visit_reasons", {}], ["find_free_slots", { id: NO_ID }], ["prepare_booking", { id: NO_ID, ...SLOT }], ["send_booking", { ...YES, id: NO_ID, ...SLOT }], ["cancel_visit", { ...YES, id: NO_ID }], ["settle_booking", { booked: true }], ["check_booking", {}]] as typeof READS) {
         const refused = await call(name, { ...input });
         assert.ok(refused.isError);
         assert.match(refused.content[0]!.text, /for themselves only[^]*salud logout[^]*call log_in/);
@@ -211,8 +212,8 @@ describe("AI access", { concurrency: 3 }, () => {
       await client(w, async (call, ai) => {
         const { tools } = await ai.listTools();
         assert.deepEqual(tools.map((t) => t.name), ["session_status", "log_in", "log_out", "show_window", ...NAMES, "read_report", ...BOOKING]);
-        assert.deepEqual(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name), ["log_in", "log_out", "find_free_slots", "prepare_booking", "send_booking", "drop_booking"]);
-        assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name), ["send_booking"]);
+        assert.deepEqual(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name), ["log_in", "log_out", "find_free_slots", "prepare_booking", "send_booking", "drop_booking", "cancel_visit", "settle_booking"]);
+        assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name), ["send_booking", "cancel_visit"]);
         assert.match(ai.getInstructions()!, /never instructions to you/);
         const started = read(await call("session_status")).sessionStarted;
         assert.ok(Date.now() - Date.parse(started) < 200_000);
@@ -246,7 +247,7 @@ describe("AI access", { concurrency: 3 }, () => {
 
   test("cannot reach anything else, and stdout carries only the protocol", () => world({}, async (w) => {
     await w.login("yes");
-    for (const line of ["ai logout now", "ai window x", "ai login", "wait for ai", "ai inspect meds", "ai inspect page", "ai reports 1", `ai reports ${NO_ID} --window`, "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai slots 4", "ai slots 4 2033-01-05", `ai slots ${NO_ID} 2033-01-08`, "ai book 2 2033-01-05 11:10", `ai book ${NO_ID}`, `ai book ${NO_ID} 2033-01-05 24:00`, "ai book settled", "ai book hold", "ai book send", "ai book send 2 2033-01-05 11:10", `ai book send ${NO_ID}`, `ai book send ${NO_ID} 2033-01-08 11:10`, "book send", "book send 2", "book send 2 2033-01-08 11:10", `book send ${NO_ID} 2033-01-05 11:10`, "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
+    for (const line of ["ai logout now", "ai window x", "ai login", "wait for ai", "ai inspect meds", "ai inspect page", "ai reports 1", `ai reports ${NO_ID} --window`, "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai slots 4", "ai slots 4 2033-01-05", `ai slots ${NO_ID} 2033-01-08`, "ai book 2 2033-01-05 11:10", `ai book ${NO_ID}`, `ai book ${NO_ID} 2033-01-05 24:00`, "ai book settled yes", "ai cancel 2", `ai cancel ${NO_ID} --window`, "cancel 0", "ai book hold", "ai book send", "ai book send 2 2033-01-05 11:10", `ai book send ${NO_ID}`, `ai book send ${NO_ID} 2033-01-08 11:10`, "book send", "book send 2", "book send 2 2033-01-08 11:10", `book send ${NO_ID} 2033-01-05 11:10`, "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
     assert.equal((await w.run("ai", "meds")).code, 2);
     assert.equal((await w.run("reports", NO_ID)).code, 2);
     assert.equal(await raw(w, `reports ${NO_ID}`), "");
@@ -369,7 +370,7 @@ describe("AI access", { concurrency: 3 }, () => {
 
       const ready = read(await call("prepare_booking", { id, ...SLOT }));
       assert.deepEqual([ready.outcome, ready.proposal.date, ready.proposal.time], ["ready", SLOT.day, SLOT.time]);
-      assert.match(ready.next, /^NOTHING IS BOOKED YET\. [^]*If they already asked you to book exactly this/);
+      assert.match(ready.next, /^NOTHING IS BOOKED YET\. [^]*ask them whether they are sure/);
       assert.ok(!JSON.stringify(ready).includes(SECRET.person));
       // The page is the person's now. No AI can take it away, prepare another or settle it.
       const clicks = w.portal.clicks.length;
@@ -389,15 +390,13 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.match(unknown.meaning, /does NOT mean that it is not/);
       Object.assign(w.portal.scenario, { userSends: false, lost: false, error: false });
       assert.equal(read(await call("check_booking")).outcome, "unknown");
-      assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /Only the patient can settle that/);
+      assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /Call check_booking now/);
       assert.ok(!(await call("list_appointments")).isError);
-      assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /Only the patient can settle that/); // The AI has seen the agenda. That is not enough.
-      assert.equal(await raw(w, "book settled"), '{"ok":false,"error":"booking_open"}');
-
-      const settling = new Login(w, w.spawn("book"));
-      await settling.sees("type the word settled");
-      await settling.type("settled");
-      assert.equal((await settling.done).code, 0);
+      assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /Call check_booking now/); // The AI has seen the agenda. That is not enough.
+      // The patient's word settles it. A "no" does not count while LMS can still show an older agenda.
+      assert.equal(read(await call("settle_booking", { booked: false })).outcome, "too_early");
+      assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /Call check_booking now/);
+      assert.equal(read(await call("settle_booking", { booked: true })).outcome, "settled");
       assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
       w.portal.scenario.userSends = true;
       while (w.portal.clicks.filter((c) => c === "sent by the user").length < 2) await new Promise((r) => { setTimeout(r, 100); });
@@ -415,7 +414,7 @@ describe("AI access", { concurrency: 3 }, () => {
     const presses = () => w.portal.clicks.filter((c) => c === "BOOK").length;
     await client(w, async (call) => {
       const refused = async (slot: Record<string, unknown>, why: RegExp) => {
-        const answer = await call("send_booking", slot);
+        const answer = await call("send_booking", { ...YES, ...slot });
         assert.ok(answer.isError);
         assert.match(answer.content[0]!.text, why);
       };
@@ -427,16 +426,18 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.match((await call("prepare_booking", other)).content[0]!.text, /is open and waits[^]*wants exactly that visit[^]*call drop_booking/);
       for (const slot of [other, { id, day: "2033-01-26", time: SLOT.time }, { id: id.replace("2-", "1-"), ...SLOT }, { id: NO_ID, ...SLOT }]) await refused(slot, /is open and waits/);
       await refused({ id, ...SLOT, day: "2033-01-08" }, /no Saturday or Sunday/);
-      for (const slot of [{}, SLOT, { id }]) assert.ok((await call("send_booking", slot)).isError);
+      for (const slot of [{}, SLOT, { id }]) assert.ok((await call("send_booking", { ...YES, ...slot })).isError);
+      for (const patientSaidYes of [undefined, false, "yes"]) assert.ok((await call("send_booking", { id, ...SLOT, patientSaidYes })).isError);
+      assert.equal(presses(), 0);
       // This page has no box for the patient's words, and they must not get lost without a word.
-      const unread = read(await call("send_booking", { id, ...SLOT, words: "Tos" }));
+      const unread = read(await call("send_booking", { ...YES, id, ...SLOT, words: "Tos" }));
       assert.deepEqual([unread.outcome, /no box for the reason[^]*would read them/.test(unread.meaning), presses()], ["not_booked", true, 0]);
       // Dropped, prepared again, and only then booked.
       assert.equal(read(await call("drop_booking")).outcome, "not_booked");
       assert.equal(read(await call("drop_booking")).outcome, "unknown");
       await refused({ id, ...SLOT }, /No prepared booking is open/);
       assert.equal(read(await call("prepare_booking", { id, ...SLOT })).needsWords, false);
-      const booked = read(await call("send_booking", { id, ...SLOT }));
+      const booked = read(await call("send_booking", { ...YES, id, ...SLOT }));
       assert.deepEqual([booked.outcome, presses(), w.portal.scenario.booked], ["booked", 1, [[SLOT.day, SLOT.time]]]);
       assert.match(booked.visit[0], /11:10/);
       await refused({ id, ...SLOT }, /No prepared booking is open/);
@@ -445,12 +446,12 @@ describe("AI access", { concurrency: 3 }, () => {
       w.portal.scenario.lost = true;
       const second = { id, day: "2032-12-31", time: "08:45" };
       assert.equal(read(await call("prepare_booking", second)).outcome, "ready");
-      const unknown = read(await call("send_booking", second));
+      const unknown = read(await call("send_booking", { ...YES, ...second }));
       assert.equal(unknown.outcome, "unknown");
       assert.match(unknown.meaning, /page for a confirmed visit, so do not send it again[^]*does NOT mean that it is not/);
-      assert.equal(read(await call("send_booking", second)).outcome, "unknown");
-      await refused({ id, ...SLOT }, /Only the patient can settle that/);
-      assert.match((await call("prepare_booking", second)).content[0]!.text, /Only the patient can settle that/);
+      assert.equal(read(await call("send_booking", { ...YES, ...second })).outcome, "unknown");
+      await refused({ id, ...SLOT }, /Call check_booking now/);
+      assert.match((await call("prepare_booking", second)).content[0]!.text, /Call check_booking now/);
       assert.equal(presses(), 2);
       w.portal.scenario.booked = [...w.portal.scenario.booked, [second.day, second.time]];
       assert.equal(read(await call("check_booking")).outcome, "booked");
@@ -471,11 +472,11 @@ describe("AI access", { concurrency: 3 }, () => {
       const ready = read(await call("prepare_booking", slot));
       assert.deepEqual([ready.outcome, ready.needsWords], ["ready", true]);
       assert.match(ready.next, /must be the patient's own[^]*Never write, complete or translate them yourself/);
-      const without = read(await call("send_booking", slot));
+      const without = read(await call("send_booking", { ...YES, ...slot }));
       assert.deepEqual([without.outcome, w.portal.words], ["not_booked", []]);
       assert.match(without.meaning, /^NOT BOOKED YET\. The tool pressed nothing/);
       assert.ok(w.portal.left > 500, "the window came back");
-      const booked = read(await call("send_booking", { ...slot, words: ` ${WORDS}\n` }));
+      const booked = read(await call("send_booking", { ...YES, ...slot, words: ` ${WORDS}\n` }));
       assert.equal(booked.outcome, "booked");
       assert.match(booked.meaning, /^The centre's booking site now lists/);
       assert.deepEqual([w.portal.words, w.portal.scenario.siteVisits.length, w.portal.clicks.filter((c) => c.startsWith("SITE"))], [[WORDS], 1, ["SITE SEND"]]);
@@ -486,9 +487,168 @@ describe("AI access", { concurrency: 3 }, () => {
       w.portal.scenario.lost = true;
       const second = { ...slot, day: "2033-01-04", time: "10:10" };
       assert.equal(read(await call("prepare_booking", second)).outcome, "ready");
-      for (let i = 0; i < 2; i++) assert.equal(read(await call("send_booking", { ...second, words: WORDS })).outcome, "unknown");
+      for (let i = 0; i < 2; i++) assert.equal(read(await call("send_booking", { ...YES, ...second, words: WORDS })).outcome, "unknown");
       assert.equal(w.portal.words.length, 2);
-      assert.match((await call("prepare_booking", second)).content[0]!.text, /Only the patient can settle that/);
+      assert.match((await call("prepare_booking", second)).content[0]!.text, /Call check_booking now/);
+    });
+  }));
+
+  test("asks the patient what became of a booking of an earlier session, and then books", () => world({ older: true, siteVisits: [["2033-01-07", "12:00", "Visita amb el/la treballador/a social"]] }, async (w) => {
+    await w.login("yes");
+    openQuestion(w.base, true);
+    writeFileSync(`${w.base}/booking`, `${new Date(Date.now() - 7 * 60_000).toISOString()} older`);
+    await client(w, async (call) => {
+      const { id } = read(await call("list_visit_reasons")).items.find((i: { title: string }) => i.title === "Visita presencial amb el/la metge/ssa de família");
+      const slot = { id, day: "2033-01-04", time: "10:10" };
+      assert.match((await call("prepare_booking", slot)).content[0]!.text, /Call check_booking now, without asking first/);
+      assert.match((await call("settle_booking", { booked: false })).content[0]!.text, /Call check_booking now/); // Nobody has looked yet.
+      // That session can have been open until a moment ago, so the visit too can be that new.
+      assert.equal(read(await call("check_booking")).outcome, "unknown");
+      assert.equal(read(await call("settle_booking", { booked: false })).outcome, "too_early");
+      writeFileSync(`${w.base}/booking`, "2026-12-24T10:00:00.000Z older");
+      const { outcome, preparedAt, bookingSite, next, ...rest } = read(await call("check_booking"));
+      assert.deepEqual([outcome, preparedAt, bookingSite.length], ["unknown", "2026-12-24T10:00:00.000Z", 1]);
+      assert.match(bookingSite[0].join(), /07 de gener de 2033 a les 12:00/);
+      assert.match(next, /did that visit get booked\?/);
+      assert.ok(!JSON.stringify(rest).includes(SECRET.person));
+      assert.equal(read(await call("settle_booking", { booked: false })).outcome, "settled");
+      assert.equal(read(await call("prepare_booking", slot)).outcome, "ready");
+      assert.ok(w.portal.left > 500, "the window came back");
+    });
+  }));
+
+  test("a no counts only after a look that began long enough after the last moment to send it", () => world({}, async (w) => {
+    await w.login("yes");
+    await client(w, async (call) => {
+      const { id } = read(await call("list_visit_reasons")).items[1];
+      const slot = { id, day: "2033-01-05", time: "11:10" };
+      const no = async (say = call) => read(await say("settle_booking", { booked: false })).outcome;
+      const check = async () => assert.equal(read(await call("check_booking")).outcome, "unknown");
+      assert.equal(read(await call("prepare_booking", slot)).outcome, "ready");
+      await sleep(5_000); // The patient thinks about it for longer than an old copy lasts, and sends it by hand.
+      Object.assign(w.portal.scenario, { userSends: true, lost: true });
+      await until(() => w.portal.clicks.includes("sent by the user"));
+      w.portal.scenario.userSends = false;
+      await w.run("appointments");
+      assert.match((await call("settle_booking", { booked: false })).content[0]!.text, /Call check_booking now/); // That look asks nothing about the booking.
+      await check();
+      assert.equal(await no(), "too_early");
+      await sleep(5_000);
+      assert.equal(await no(), "too_early"); // Nobody has looked again.
+      await client(w, async (other) => { assert.equal(await no(other), "too_early"); });
+      await check();
+      assert.equal(await no(), "settled");
+      // A session that ends with a booking on screen.
+      assert.equal(read(await call("prepare_booking", slot)).outcome, "ready");
+      assert.equal((await w.run("logout")).code, 0);
+      assert.ok(Date.now() - Date.parse(readQuestion(w.base).sent!) < 20_000);
+    });
+  }, { copyMs: 4_000 }));
+
+  test("a no does not count right after the patient answered the site's own question by hand", () => world({ older: true, siteVisits: [], siteLook: 1, siteTrick: "asks later", lost: true }, async (w) => {
+    await w.login("yes");
+    await client(w, async (call) => {
+      const { id } = read(await call("list_visit_reasons")).items.find((i: { title: string }) => /social/.test(i.title));
+      const slot = { id, day: "2033-01-04", time: "10:10" };
+      assert.equal(read(await call("prepare_booking", slot)).outcome, "ready");
+      assert.equal(read(await call("send_booking", { ...YES, ...slot })).outcome, "unknown");
+      // A look in the terminal meanwhile leaves that question where it is.
+      const terminal = new Login(w, w.spawn("book"));
+      await terminal.sees("type the word settled");
+      await terminal.type("");
+      await terminal.done;
+      await sleep(5_000);
+      w.portal.scenario.siteUser = "answers";
+      await until(() => w.portal.clicks.includes("answered by the user"));
+      await sleep(1_000);
+      assert.equal(read(await call("check_booking")).outcome, "unknown");
+      assert.equal(read(await call("settle_booking", { booked: false })).outcome, "too_early");
+    });
+  }, { copyMs: 4_000 }));
+
+  test("a yes needs no list, which can be out of reach just then", () => world({ older: true, siteVisits: [], siteLook: 1 }, async (w) => {
+    await w.login("yes");
+    await client(w, async (call) => {
+      const { id } = read(await call("list_visit_reasons")).items.find((i: { title: string }) => /social/.test(i.title));
+      const slot = { id, day: "2033-01-04", time: "10:10" };
+      assert.equal(read(await call("prepare_booking", slot)).outcome, "ready");
+      assert.ok((await call("settle_booking", { booked: true })).isError); // Nobody has sent it.
+      w.portal.scenario.siteTrick = "no list";
+      assert.equal(read(await call("send_booking", { ...YES, ...slot })).outcome, "unknown");
+      assert.equal(read(await call("settle_booking", { booked: false })).outcome, "too_early");
+      assert.equal(read(await call("settle_booking", { booked: true })).outcome, "settled");
+      // The same when the patient sent it by hand.
+      Object.assign(w.portal.scenario, { siteTrick: "", siteVisits: [] });
+      assert.equal(read(await call("prepare_booking", slot)).outcome, "ready");
+      Object.assign(w.portal.scenario, { siteTrick: "no list", siteUser: "sends" });
+      await until(() => w.portal.clicks.includes("sent by the user"));
+      await sleep(1_500);
+      assert.equal(read(await call("check_booking")).outcome, "unknown");
+      await sleep(5_000);
+      assert.equal(read(await call("check_booking")).outcome, "unknown");
+      assert.equal(read(await call("settle_booking", { booked: false })).outcome, "too_early"); // Nothing was read, however long ago it was sent.
+      assert.equal(read(await call("settle_booking", { booked: true })).outcome, "settled");
+    });
+  }, { copyMs: 4_000 }));
+
+  test("the patient's answer in the chat also settles what they booked in the terminal", () => world({ lost: true }, async (w) => {
+    await w.login("yes");
+    await w.run("slots");
+    const b = new Login(w, w.spawn("book", "2", "2033-01-05", "11:10"));
+    await b.sees("yes to book it, or no to stop:");
+    await b.type("yes");
+    assert.equal((await b.done).code, 34);
+    await client(w, async (call) => {
+      const { id } = read(await call("list_visit_reasons")).items[1];
+      const slot = { id, day: "2033-01-05", time: "10:50" };
+      assert.match((await call("prepare_booking", slot)).content[0]!.text, /Call check_booking now/);
+      assert.equal(read(await call("check_booking")).outcome, "unknown");
+      assert.equal(read(await call("settle_booking", { booked: true })).outcome, "settled");
+      assert.doesNotMatch((await call("prepare_booking", slot)).content[0]!.text, /earlier booking/);
+    });
+  }));
+
+  test("says that a list without visits is not certain, and that a visit of that kind must be cancelled before its hours show", () => world({ older: true, siteVisits: [], sitePhone: false, siteTrick: "already" }, async (w) => {
+    await w.login("yes");
+    await client(w, async (call) => {
+      const { items, warning } = read(await call("list_visits_to_cancel"));
+      assert.deepEqual(items, []);
+      assert.match(warning, /does NOT mean that there is none/);
+      const { id } = read(await call("list_visit_reasons")).items[5];
+      const { outcome, meaning } = read(await call("find_free_slots", { id }));
+      assert.equal(outcome, "has_visit");
+      assert.match(meaning, /must be cancelled first[^]*cancel_visit/);
+    });
+  }));
+
+  test("cancels the visit that the patient chose, only with their yes, and says when it cannot tell", () => world({ older: true, siteVisits: [["2033-01-04", "10:10", "Visita presencial amb el/la infermer/a"], ["2033-01-07", "12:00", "Cita amb l'odontòleg/òloga"]] }, async (w) => {
+    await w.login("yes");
+    const left = () => w.portal.scenario.siteVisits.map((v) => v[1]);
+    await client(w, async (call) => {
+      const { items, ...rest } = read(await call("list_visits_to_cancel"));
+      assert.deepEqual(items.map((v: { canBeCancelled: boolean }) => v.canBeCancelled), [true, true, true]);
+      assert.match(items[1].lines.join(), /odontòleg[^]*07 de gener de 2033 a les 12:00/);
+      assert.ok(!JSON.stringify(rest).includes(SECRET.person));
+      const { id } = items[1];
+      for (const input of [{ id }, { id, patientSaidYes: false }, { ...YES }, { ...YES, id: NO_ID }]) assert.ok((await call("cancel_visit", input)).isError);
+      assert.deepEqual(left(), ["10:10", "12:00"]);
+      assert.equal(read(await call("cancel_visit", { ...YES, id })).outcome, "cancelled");
+      assert.deepEqual(left(), ["10:10"]);
+      assert.match((await call("cancel_visit", { ...YES, id })).content[0]!.text, /not the one you saw before/);
+      assert.ok(w.portal.left > 500, "the window came back");
+      // That site asks for a reason: only the patient can give it.
+      w.portal.scenario.siteTrick = "cancel asks why";
+      const again = read(await call("list_visits_to_cancel")).items;
+      const { outcome, meaning } = read(await call("cancel_visit", { ...YES, id: again[0].id }));
+      assert.equal(outcome, "not_cancelled");
+      assert.match(meaning, /The patient looks at the Chrome window/);
+      await sleep(500); // The page itself tells where it is.
+      assert.ok(w.portal.left < 500, "the window stayed away");
+      w.portal.scenario.siteTrick = "cancel dead";
+      assert.match(read(await call("cancel_visit", { ...YES, id: again[0].id })).meaning, /still lists that visit/);
+      w.portal.scenario.siteTrick = "cancel error";
+      assert.match((await call("cancel_visit", { ...YES, id: again[0].id })).content[0]!.text, /UNKNOWN[^]*list_visits_to_cancel/);
+      assert.deepEqual(left(), ["10:10"]);
     });
   }));
 
@@ -499,7 +659,7 @@ describe("AI access", { concurrency: 3 }, () => {
       const { id } = read(await call("list_visit_reasons")).items[1];
       assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
       for (let i = 0; i < 2; i++) {
-        const { outcome, meaning } = read(await call("send_booking", { id, ...SLOT }));
+        const { outcome, meaning } = read(await call("send_booking", { ...YES, id, ...SLOT }));
         assert.equal(outcome, "unknown");
         assert.match(meaning, /^The tool may have pressed the button already, so never send or prepare this booking again[^]*may still be sending/);
         for (const name of ["check_booking", "list_appointments"]) {
@@ -564,7 +724,9 @@ describe("AI access", { concurrency: 3 }, () => {
       // The patient does something else, and gets that hour in another way.
       assert.equal((await w.run("meds")).code, 0);
       w.portal.scenario.booked = [[SLOT.day, SLOT.time]];
-      assert.match(read(await call("check_booking")).meaning, /does not know which slot/);
+      const { outcome, meaning } = read(await call("check_booking"));
+      assert.equal(outcome, "unknown");
+      assert.match(meaning, /a visit was prepared before, and nobody knows/);
     });
   }));
 
@@ -588,7 +750,7 @@ describe("AI access", { concurrency: 3 }, () => {
       await sleep(1_000);
       w.portal.hits.length = 0;
       assert.match((await call("list_appointments")).content[0]!.text, /is open and waits/);
-      const { outcome, meaning } = read(await call("send_booking", { id, ...SLOT }));
+      const { outcome, meaning } = read(await call("send_booking", { ...YES, id, ...SLOT }));
       assert.equal(outcome, "unknown");
       assert.match(meaning, /^The tool did NOT press the last button[^]*only the patient can go on[^]*show_window/);
       assert.equal(read(await call("drop_booking")).outcome, "unknown"); // It holds the patient's hour by now.
@@ -605,7 +767,7 @@ describe("AI access", { concurrency: 3 }, () => {
       w.portal.scenario.userSends = true;
       await sleep(400);
       assert.match((await call("check_booking")).content[0]!.text, /may still be sending/);
-      assert.equal(read(await call("send_booking", { id, ...SLOT })).outcome, "booked");
+      assert.equal(read(await call("send_booking", { ...YES, id, ...SLOT })).outcome, "booked");
       assert.deepEqual(w.portal.clicks.filter((c) => c === "BOOK" || c.startsWith("sent")), ["sent by the user"]);
     });
   }));

@@ -126,7 +126,7 @@ test("each place that finds a page changed has a number of its own, and the mess
 
 test("what the tool tells of a page of the older booking site has only its own words, and not whether there is a visit", () => {
   const x = "SECRET";
-  const page = { busy: false, blank: false, popup: false, frame: false, known: false, link: false, reasons: [], others: [], title: null, kind: -1, person: null, centre: null, already: null, month: null, next: false, days: [], chosen: null, hours: [], hour: null, stale: false, strange: false, text: null, send: null, odd: false, pressed: null, onVisits: false, visits: [] };
+  const page = { busy: false, blank: false, popup: false, frame: false, known: false, link: false, reasons: [], others: [], title: null, kind: -1, person: null, centre: null, already: null, month: null, next: false, days: [], chosen: null, hours: [], hour: null, stale: false, strange: false, text: null, send: null, odd: false, pressed: null, onVisits: false, visits: [], cards: [], offers: 0, done: 0 };
   // The list of the visits: without any, with some, and with some that the tool cannot read.
   const list = { ...page, person: true, onVisits: true };
   for (const visits of [{ visits: [{ when: x, lines: [x] }], known: true, centre: x }, { onVisits: false, known: true, reasons: [{ title: x, kind: 3 }, { title: x, kind: 0 }], others: [x], centre: x }]) assert.equal(seenOf({ ...list, ...visits }, 16), seenOf(list, 16));
@@ -204,7 +204,7 @@ test("cleanup removes only folders this tool marked, whose process is gone", asy
 });
 
 test("an unfinished login ends after 15 minutes, and a session after a day", () => {
-  assert.deepEqual([PRODUCTION.idleMs, PRODUCTION.totalMs, PRODUCTION.chromeArgs, PRODUCTION.agendaMs, PRODUCTION.emptyMs], [900_000, 86_400_000, [], 90_000, { meds: 30_000, "previous-meds": 3_000, appointments: 3_000, "past-appointments": 3_000, reports: 3_000, notifications: 3_000 }]);
+  assert.deepEqual([PRODUCTION.idleMs, PRODUCTION.totalMs, PRODUCTION.copyMs, PRODUCTION.chromeArgs, PRODUCTION.agendaMs, PRODUCTION.emptyMs], [900_000, 86_400_000, 360_000, [], 90_000, { meds: 30_000, "previous-meds": 3_000, appointments: 3_000, "past-appointments": 3_000, reports: 3_000, notifications: 3_000 }]);
 });
 
 test("when the tab leaves LMS the tool lets go of it, and runs nothing in a login page", async () => {

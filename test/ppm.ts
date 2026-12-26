@@ -5,22 +5,23 @@
 export interface Site {
   /** How rows, hours, buttons and the person's name look. */ siteLook: 1 | 2 | 3;
   /** Free hours by day. One is a Saturday. */ siteFree: Record<string, string[]>;
-  /** Its own list of visits, as [day, hour, reason]. LMS's agenda does not have them. */ siteVisits: [string, string, string][];
+  /** Its own list of visits, as [day, hour, reason]. LMS's agenda does not have them. */ siteVisits: [string, string, string][]; /** One more, by phone, without an hour. */ sitePhone: boolean;
   /** What goes wrong: before the site opens, on its first page, behind a reason, on the page with the calendar, and after the last button. */
   siteTrick: "" | "no app" | "app error" | "late app" | "no tab" | "stuck" | "other host" | "queue" | "signed off" | "blank" | "slow" | "popup" | "check" | "translated" | "fewer"
     | "other words" | "see or cancel" | "no visits button" | "late words" | "late first" | "in between" | "wrong alike" | "hidden" | "late list" | "slow list" | "unread days" | "offers" | "no name already"
     | "error page" | "questions" | "wrong reason" | "already" | "other name" | "no name" | "unknown field" | "two buttons" | "late already" | "deaf day" | "deaf hour" | "no list"
-    | "asks" | "stays" | "send error" | "confirm" | "own tab" | "only own tab" | "slow hours" | "later hours" | "sibling" | "early" | "other form" | "same title" | "notice" | "other list" | "busy first" | "odd hours" | "very late" | "auto month" | "no mark" | "only marked" | "twice" | "short box" | "cuts" | "form again" | "sent meanwhile";
+    | "asks" | "stays" | "send error" | "confirm" | "own tab" | "only own tab" | "slow hours" | "later hours" | "sibling" | "early" | "other form" | "same title" | "notice" | "other list" | "busy first" | "odd hours" | "very late" | "auto month" | "no mark" | "only marked" | "twice" | "short box" | "cuts" | "form again" | "sent meanwhile"
+    | "cancel dead" | "cancel refused" | "cancel asks why" | "cancel other hour" | "cancel confirm" | "cancel error" | "cancel hangs" | "cancel loses" | "cancel empty" | "cancel line" | "cancel all" | "cancel done" | "cancel undated" | "cancel says not" | "cancel link" | "cancel too late" | "list with name" | "list with hello" | "asks later";
   /** What the invented person does by hand on the page with the calendar. */
-  siteUser: "" | "writes" | "starts to write" | "sends" | "other hour" | "other day" | "leaves" | "closes";
+  siteUser: "" | "writes" | "starts to write" | "sends" | "other hour" | "other day" | "leaves" | "closes" | "answers";
 }
-export const SITE: Site = { siteLook: 1, siteFree: { "2033-01-04": ["09:30", "10:10"], "2033-01-07": ["12:00"], "2033-01-08": ["10:00"], "2033-02-02": ["11:20", "16:45"] }, siteVisits: [], siteTrick: "", siteUser: "" };
+export const SITE: Site = { siteLook: 1, siteFree: { "2033-01-04": ["09:30", "10:10"], "2033-01-07": ["12:00"], "2033-01-08": ["10:00"], "2033-02-02": ["11:20", "16:45"] }, siteVisits: [], sitePhone: true, siteTrick: "", siteUser: "" };
 
 /** One page of the site, whole, as its server sends it. */
 export const sitePage = (secret: object, scenario: object, lang: string) => `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>Cites</title>
 <body class="notranslate" translate="no"><header id="header"><nav class="header navbar"><div class="container"><button class="dropdown-toggle cultureSwitcher">Català</button><a href="/PPM/Access/Logoff">Desconnectar</a></div></nav></header>
 <div class="container"><main role="main" class="pb-3"></main></div>
-<div class="loader-container" id="demanar-cita-loader" style="display:none"><div class="loader">◌</div></div><div id="overlay-back"></div><div id="msgContainer" class="msg-error popup" style="display:none">x</div>
+<div class="loader-container" id="demanar-cita-loader" style="display:none"><div class="loader">◌</div></div><div class="loader-container" id="anulacion-cita-loader" style="display:none"><div class="loader">◌</div></div><div id="overlay-back"></div><div id="msgContainer" class="msg-error popup" style="display:none">x</div>
 <script>var SECRET=${JSON.stringify(secret)},s=${JSON.stringify(scenario)};(${site.toString()})()</script>`;
 
 /** Runs in the browser. */
@@ -110,7 +111,33 @@ function site(this: void) {
   const title = named(trick === "wrong reason" ? REASONS[3]! : trick === "wrong alike" ? REASONS[12]! : reason);
   const popup = (...kids: Node[]) => document.body.append(el("div", { class: "popup-confirm-xsm" }, ...kids));
   const head = (more: string) => el("div", {}, el("div", {}, el("span", {}, title)), el("div", {}, el("span", {}, more)));
-  const actions = () => el("div", {}, el("a", { href: "#", onclick: () => track("SITE DOWNLOAD") }, t("Descarregar comprovant", "Descargar comprobante")), el("button", { type: "button", onclick: () => track("SITE CANCEL") }, t("Anul·lar cita", "Anular cita")));
+  /** Cancelling: the manual shows the button and what comes after it, not what comes between. So one look asks nothing, and two ask in their own way. */
+  const cancel = async (day: string, time: string, card: () => HTMLElement) => {
+    await track("SITE CANCEL");
+    const does = async () => {
+      await track(`cancel ${day} ${time}`.trim());
+      if (trick === "cancel dead") return;
+      if (["cancel empty", "cancel line", "cancel says not", "cancel too late"].includes(trick)) return void (localStorage.pressed = "1");
+      if (trick === "cancel error") return void (location.href = "/PPM/ErrorHandler/General");
+      show("anulacion-cita-loader", true);
+      await wait(trick === "cancel hangs" ? 60_000 : s.sendDelay);
+      if (trick !== "cancel refused") await fetch(`/site-cancel?day=${day}&time=${time}`);
+      show("anulacion-cita-loader", false);
+      card().replaceChildren(el("div", { class: "propostaVisitaInfoKO" }, el("b", {}, t("Cita anul·lada", "Cita anulada")), el("div", {}, t(`La teva cita programada per al ${words(day).toLowerCase()} s'ha anul·lat.`, `Tu cita programada para el ${words(day).toLowerCase()} se ha anulado.`))));
+    };
+    if (trick === "cancel confirm") return void (confirm("Segur?") && (await does()));
+    if (trick === "cancel done") {
+      await fetch(`/site-cancel?day=${day}&time=${time}`);
+      return popup(el("p", {}, "La teva cita s'ha anul·lat correctament."), el("button", {}, "Acceptar"));
+    }
+    if (trick === "cancel link") return popup(el("p", {}, "Segur que vols anul·lar la cita?"), el("a", { href: "#" }, "S'anul·laran totes les cites de la sèrie"), el("button", {}, "Tornar"), el("button", { onclick: () => track("SITE ALL") }, "Acceptar"));
+    if (trick === "cancel all") return popup(el("p", {}, "Aquesta cita forma part d'una sèrie. Vols anul·lar totes les cites de la sèrie?"), el("button", {}, "Tornar"), el("button", { onclick: () => track("SITE ALL") }, "Acceptar"));
+    if (look === 2 && !trick.startsWith("cancel")) return does();
+    const layer = el("div", { class: "popup-confirm-xxsm" }, el("p", {}, t(`Segur que vols anul·lar la cita${trick === "cancel other hour" ? " de les 08:05 h" : ""}?`, `¿Seguro que quieres anular la cita${trick === "cancel other hour" ? " de las 08:05 h" : ""}?`)), ...(trick === "cancel asks why" ? [el("select", {}, el("option", {}, "Motiu"), el("option", {}, "Ja no la necessito"))] : []));
+    layer.append(el("button", { class: "buttonConfirmCancel-xxsm", onclick: () => { void track("SITE NO"); layer.remove(); } }, look === 3 ? t("Tornar", "Volver") : t("Cancel·lar", "Cancelar")), el("button", { class: "buttonConfirmAccept-xxsm", onclick: () => { layer.remove(); void does(); } }, look === 3 ? t("Anul·lar cita", "Anular cita") : t("Acceptar", "Aceptar")));
+    document.body.append(layer);
+  };
+  const actions = (day = "", time = "") => { const row: HTMLElement = el("div", {}, el("a", { href: "#", onclick: () => track("SITE DOWNLOAD") }, t("Descarregar comprovant", "Descargar comprobante")), el("button", { type: "button", onclick: () => cancel(day, time, () => row.parentElement!.parentElement!) }, t("Anul·lar cita", "Anular cita"))); return row; };
   /** The site takes one visit of each kind. */
   function already() {
     main.replaceChildren(head(""), el("div", { class: "box" }, el("p", {}, t("Ja tens una cita presencial programada amb el servei d'", "Ya tienes una cita presencial programada con el servicio de "), el("b", {}, t("infermeria", "enfermería")), t(" per al ", " para el "), el("b", {}, t("dimecres 22 de setembre de 2032 a les 13:00 h", "miércoles 22 de septiembre de 2032 a las 13:00 h")), t(" en relació al motiu: ", " en relación al motivo: "), el("b", {}, named(REASONS[3]!)), "."), actions()), data());
@@ -193,6 +220,13 @@ function site(this: void) {
       void track(byUser ? "sent by the user" : "SITE SEND");
       if (trick === "confirm" && !confirm("Segur?")) return;
       if (trick === "asks") return popup(el("p", {}, "Segur?"), el("button", { onclick: () => track("SITE YES") }, "Acceptar"));
+      if (trick === "asks later") {
+        popup(el("p", {}, "Segur?"), el("button", {}, "Acceptar"));
+        while ((await (await fetch("/scenario")).json()).siteUser !== "answers") await wait(100);
+        await fetch(`/site-book?day=${day}&time=${hour}&title=${encodeURIComponent(title)}&words=`);
+        await track("answered by the user");
+        return void (location.href = at("Confirmacio"));
+      }
       if (trick === "stays") return;
       loader(true);
       await wait(s.sendDelay);
@@ -238,14 +272,30 @@ function site(this: void) {
   /** Every visit of the patient, soonest first. One is by phone and has no hour, one was cancelled a moment ago. */
   function visits() {
     if (trick === "no list") return main.replaceChildren(el("span", {}, "x"));
-    const card = (title: string, badge: string, date: string) => el("div", { class: "box" }, el("div", { class: "boxBorderBottom" }, el("span", {}, title)), el("div", { class: "box" }, el("span", {}, badge), el(look === 2 ? "p" : "div", {}, ...date.split(look === 2 ? / (?=a l[ea]s )/ : "\n").flatMap((part) => [el("b", {}, part), " "])), el("div", {}, el("b", {}, t("Servei d'infermeria: ", "Servicio de enfermería: ")), S.professional!), el("div", {}, el("b", {}, t("Centre: ", "Centro: ")), S.centre!), el("div", {}, "Telf: +00 000 333"), actions()));
+    const card = (title: string, badge: string, date: string, ...at: string[]) => el("div", { class: "box" }, el("div", { class: "boxBorderBottom" }, el("span", {}, title)), el("div", { class: "box" }, el("span", {}, badge), el(look === 2 ? "p" : "div", {}, ...date.split(look === 2 ? / (?=a l[ea]s )/ : "\n").flatMap((part) => [el("b", {}, part), " "])), el("div", {}, el("b", {}, t("Servei d'infermeria: ", "Servicio de enfermería: ")), S.professional!), el("div", {}, el("b", {}, t("Centre: ", "Centro: ")), S.centre!), el("div", {}, "Telf: +00 000 333"), actions(...at)));
     const hour = (day: string, time: string) => `${words(day)}${trick === "unread days" ? "," : ` ${t("a les", "a las")}`} ${time} h`;
-    const booked = (s.siteVisits as [string, string, string][]).map(([day, time, title]) => card(title, t("Cita presencial", "Cita presencial"), hour(day, time)));
+    const booked = (s.siteVisits as [string, string, string][]).map(([day, time, title]) => card(title, t("Cita presencial", "Cita presencial"), hour(day, time), day, time));
     // Without visits it can offer some. Two reasons are also what makes a first page.
     if (trick === "offers") return main.replaceChildren(el("span", {}, t("Les teves cites", "Tus citas")), ...booked, row(REASONS[11]!), row(REASONS[12]!));
+    if (trick === "cancel empty" && localStorage.pressed) return main.replaceChildren(el("span", {}, "Les teves cites"), el("p", {}, "Ara mateix no podem mostrar les teves cites. Torna-ho a provar més tard."));
+    if (trick === "cancel line" && localStorage.pressed) booked[0]?.append(el("p", {}, "Petició d'anul·lació rebuda"));
+    if (trick === "cancel says not" && localStorage.pressed) booked[0]?.lastElementChild!.append(el("p", {}, "No s'ha anul·lat"));
+    if (trick === "cancel too late") {
+      booked[0]?.lastElementChild!.prepend(el("p", {}, "Aquesta cita pot ser anul·lada fins a 24 hores abans."));
+      if (localStorage.pressed) booked[0]?.querySelector("button")!.remove();
+    }
+    if (trick === "cancel undated") { // One without a button, and in the same block one without a day.
+      booked[0]?.querySelector("button")!.parentElement!.remove();
+      return main.replaceChildren(el("span", {}, "Les teves cites"), el("div", {}, ...booked.slice(0, 1), ...(s.sitePhone ? [card("Analítica de sang", "Pendent", "Data pendent: et trucarem", "2033-01-03")] : [])));
+    }
+    if (trick === "list with hello") {
+      const [given, family] = S.person!.split(" ");
+      return main.replaceChildren(el("div", {}, el("p", {}, `Hola de nou, ${given}!`), el("p", {}, "Cognom"), el("p", {}, family!), el("p", {}, `Sra. ${family}, aquestes són les teves cites`), el("span", {}, "Les teves cites"), ...booked.map((c) => { c.querySelector("button")!.parentElement!.remove(); return c; })));
+    }
+    if (trick === "list with name") return main.replaceChildren(el("div", {}, el("span", {}, "Les teves cites"), el("p", {}, `Pacient: ${S.person}`), data(), ...booked));
     if (trick === "notice") return main.replaceChildren(el("div", {}, el("span", {}, t("Les teves cites", "Tus citas")), ...booked, el("p", {}, "Si una cita ha estat anul·lada pel centre, t'avisarem.")));
     main.replaceChildren(el("span", {}, trick === "same title" ? t("Veure les teves cites", "Ver tus citas") : t("Les teves cites", "Tus citas")), ...booked, ...(trick === "other list" ? [el("p", {}, `Nom: ${S.child}`), el("p", {}, `CIP: ${S.cip}`)] : []),
-      card(named(REASONS[9]!), t("Cita telefònica", "Cita telefónica"), words("2033-01-03")),
+      ...(s.sitePhone ? [card(named(REASONS[9]!), t("Cita telefònica", "Cita telefónica"), words("2033-01-03"), "2033-01-03")] : []),
       el("div", { class: "box propostaVisitaInfoKO" }, el("b", {}, t("Cita anul·lada", "Cita anulada")), el("div", {}, hour("2033-01-04", "09:30")), el("div", {}, t("La teva cita s'ha anul·lat.", "Tu cita se ha anulado."))));
   }
 

@@ -106,11 +106,11 @@ describe("booking", { concurrency: 3 }, () => {
       await w.run("slots");
       await w.run("appointments"); // Seen before the booking, which says nothing about it.
       const b = await handedOver(w);
-      for (const line of ["book settled", "ai book settled", "ai book hold", `ai book ${SLOT.join(" ")}`]) {
+      for (const line of ["book settled", "ai book hold", `ai book ${SLOT.join(" ")}`]) {
         const answer = await raw(w, line);
         assert.equal(answer, line === "book settled" ? '{"ok":false,"error":"busy"}' : "", line);
       }
-      assert.equal(await raw(w, "ai book check"), '{"ok":false,"error":"ai_off"}');
+      for (const line of ["check", "settled", "agenda"]) assert.equal(await raw(w, `ai book ${line}`), '{"ok":false,"error":"ai_off"}');
       b.child.kill("SIGKILL");
       await b.done;
       await until(() => existsSync(mark(w)));

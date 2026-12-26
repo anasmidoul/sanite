@@ -3,10 +3,10 @@ import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { ask, exchange, startDaemon } from "./ask.ts";
 import type { Options } from "./config.ts";
-import { cleanWords, type Command, isBook, isCommand, isList, isSlots, isWords, type Sent, type Status } from "./daemon.ts";
-import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
+import { type Canceling, cleanWords, type Command, isBook, isCommand, isList, isSlots, isWords, type Sent, type Status } from "./daemon.ts";
+import { codeOf, CUT_OFF, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion, readQuestion } from "./files.ts";
-import type { Agenda, Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
+import type { Agenda, Booking, OpenedReport, Outline, Person, ReadResult, Visits } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
 import { booking, EMERGENCY, heading, human, inWindow, json, line, opened, outline, PAGES, REPORT, SITE } from "./render.ts";
 
@@ -62,7 +62,7 @@ BOOK A VISIT
   salud book
       Goes with you step by step: what the visit is for, then a free day and hour, then you say yes or no.
       You see the centre, the day and the hour before you say yes, and the professional if the site gives the name.
-      Nothing is booked before you type yes. The tool cannot cancel a visit afterwards.
+      Nothing is booked before you type yes.
       Some centres still use La Meva Salut's older booking site. The tool then opens it in a second tab.
       For most visits there it asks you why you want the visit, and your centre gets exactly what you type.
       If the tool could not tell whether an earlier visit was booked, this first shows your next visits
@@ -78,10 +78,15 @@ BOOK A VISIT
   salud book 4 2033-01-05 09:30
       Shows you the visit for reason 4 on that day at that hour, and books it if you type yes.
 
+CANCEL A VISIT
+
+  salud cancel
+      Shows the visits on your centre's booking site, asks which one, and cancels it if you type yes.
+
 WITH AN AI PROGRAM
 
   salud login --ai
-      Like salud login, but an AI program on this Mac may then read your record, and book a visit for you.
+      Like salud login, but an AI program on this Mac may then read your record, and book or cancel a visit for you.
   salud mcp
       For that AI program, which starts it by itself.
 
@@ -100,7 +105,7 @@ AI assistant, the company behind that assistant receives everything printed.`;
 
 /** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|slots|book|status|logout|window|inspect|mcp|help)\b)/g, `${typed} `);
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|slots|book|cancel|status|logout|window|inspect|mcp|help)\b)/g, `${typed} `);
 
 /** A day or an hour as people write it, in the form of the commands: 5/1/2033 and 9:30 are fine too. */
 const tidy = (word: string) => word
@@ -134,6 +139,7 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
       return say(named("Settled. To book another visit: salud book")), 0;
     }
     if (command === "book" || (command === "slots" && asks)) return await guide(options, command === "book");
+    if (command === "cancel") return await cancel(options);
     const asJson = args.at(-1) === "--json";
     const name = (asJson ? args.slice(0, -1) : args).join(" ");
     if (!isCommand(name) || (asJson && !isList(name) && !isSlots(name))) throw new SaludError("usage");
@@ -142,6 +148,7 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     // Once a slot is ready, "book" turns this into "booking_unknown".
     tell(codeOf(error) === "cancelled" && /^(slots|book)$/.test(args[0]!) ? `\n${stoppedText(options)}` : `salud: ${named(messageOf(error))}`);
     if (/^(blocked|page_changed|temporary|other_site|session_closed|session_expired)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !hasQuestion(options.base)) tell(NOTHING);
+    if (args[0] === "cancel" && /^(page_changed|list_changed)$/.test(codeOf(error))) tell("Nothing was cancelled.");
     if (codeOf(error) === "no_link" && /^(slots|book)$/.test(args[0]!)) tell("Your centre may not offer online booking in La Meva Salut.");
     const seen = error instanceof SaludError && error.seen;
     if (seen) tell(`If the tool keeps stopping there, report the lines below: they help to fix it. ${REPORT}\n${seen}`);
@@ -296,7 +303,7 @@ async function book(name: Command, options: Options): Promise<number> {
   const agenda = older ? "the booking site's list of your visits" : "your agenda";
   const terms = (words = "") => `
 ${words && `Your centre will get this reason: ${words}\n\n`}NOTHING IS BOOKED YET.
-- If you type yes, the tool ${words ? "writes that in the site's box, " : ""}presses ${older ? "«Sol·licitar» («Solicitar» in Spanish)" : "«Enviar sol·licitud» («Enviar solicitud» in Spanish)"} and books exactly this visit. It cannot cancel it afterwards.
+- If you type yes, the tool ${words ? "writes that in the site's box, " : ""}presses ${older ? "«Sol·licitar» («Solicitar» in Spanish)" : "«Enviar sol·licitud» («Enviar solicitud» in Spanish)"} and books exactly this visit. ${older ? "To cancel it afterwards: salud cancel" : "It cannot cancel it afterwards: you do that in your agenda."}
 - If you type no, or press Ctrl-C, nothing is booked, and the tool leaves that page.
 - You can also press that button yourself in the Chrome window${named(", which salud window shows from another terminal")}.${words && " Look first whether your whole reason is there: the tool writes it only after your yes."} Then press Enter here, and the tool looks at ${agenda}.
 - Do not close this terminal window before you answer: then the tool cannot check whether the visit is booked.
@@ -340,7 +347,7 @@ The session stays open while you read, but not longer than 24 hours after login.
     const { visit, page } = sent;
     if (!visit && (page || older)) tell(`\n${page ? PAGES[page] : named("If the Chrome window shows the booking site's own list of your visits, look there: salud appointments can leave such a visit out.")}`);
     if (!visit) throw new SaludError("booking_unknown");
-    say(`\nBOOKED: ${older ? "the booking site now lists" : "your agenda in La Meva Salut now shows"} a visit on ${date} at ${time} that was not there before.\n   ${visit.map(line).join("\n   ")}${older ? named("\nsalud appointments may not show it. To change or cancel it, call your centre or use its booking site.") : ""}`);
+    say(`\nBOOKED: ${older ? "the booking site now lists" : "your agenda in La Meva Salut now shows"} a visit on ${date} at ${time} that was not there before.\n   ${visit.map(line).join("\n   ")}${older ? named("\nsalud appointments may not show it. To cancel it: salud cancel") : ""}`);
     return 0;
   } catch (error) {
     // From here on nothing that fails may read like "not booked".
@@ -350,6 +357,27 @@ The session stays open while you read, but not longer than 24 hours after login.
     left.abort();
     process.removeListener("SIGINT", stopped);
   }
+}
+
+/** Shows the visits, asks which one, and cancels it after a yes. */
+async function cancel(options: Options): Promise<number> {
+  tell("Reading your centre's booking site. This can take a minute or more. Please leave the Chrome window alone.");
+  const { person, visits, list } = (await ask("cancel", options)) as Visits;
+  const shown = ({ lines }: Visits["visits"][number]) => lines.map(line).join("\n   ");
+  say(`Upcoming visits of ${line(person.name)} on the booking site\nVisits of other centres, such as a hospital, can be missing.\n${visits.map((v) => `\n${v.number}. ${shown(v)}${v.cancel ? "" : "\n   (the tool finds no button that certainly cancels this one: do it on the booking site, or call your centre)"}\n`).join("") || "\nThe tool found none there. That is not certain: the site can show the same when something fails.\n"}`);
+  if (!visits.some((v) => v.cancel)) return 0;
+  const number = Number((await prompt("Type the number of the visit to cancel, or press Enter to stop: ")).trim());
+  const visit = visits.find((v) => v.number === number);
+  if (!visit) throw new SaludError(number ? "no_cancel" : "cancelled");
+  if (!visit.cancel) throw new SaludError("no_cancel");
+  say(`\nTHIS VISIT WILL BE CANCELLED\n   ${shown(visit)}\nThis cannot be undone: the hour goes to somebody else.`);
+  if ((await prompt("Type the whole word yes to cancel it, or no to keep it: ")).trim().toLowerCase() !== "yes") return say("Nothing was cancelled."), 0;
+  tell("Cancelling. This can take a minute or more. Please leave the Chrome window alone.");
+  const { became } = (await ask(`cancel ${number}-${list}`, options).catch((error: unknown) => { throw CUT_OFF.includes(codeOf(error)) ? new SaludError("cancel_unknown") : error; })) as Canceling;
+  if (became === "gone") return say("\nCANCELLED. The booking site no longer lists that visit."), 0;
+  sayWindow(became === "listed" ? "\nNOT CANCELLED, as far as the booking site shows: it still lists that visit. Look at it in the Chrome window, or call your centre."
+    : "\nNOT CANCELLED YET. The booking site asks or says something that this tool does not answer. Look at the Chrome window and answer it there. Then see what is left with: salud cancel".replace("salud cancel", named("salud cancel")));
+  return ERRORS.cancel_unknown[0];
 }
 
 /** One question at the terminal. "meanwhile" can end it. Ctrl-C and the end of the input do too. */
@@ -382,7 +410,7 @@ It can also look for free slots, which sends La Meva Salut the reason for the vi
 - The tool leaves out your name, but the texts themselves can hold it: a report can show your name and
   identity numbers, and a notification or a comment can name you too.
 - THE AI CAN REALLY BOOK A VISIT FOR YOU. It is told to do that only if you ask for that visit, but this tool cannot check it.
-  It cannot cancel or change one.
+  It can also cancel one, and is told to ask you first.
 - The AI cannot log in for you, choose the person, or turn this access on. salud logout ends it.
 `;
 
@@ -394,6 +422,7 @@ Ready. Now you can type:
    salud notifications   the messages that La Meva Salut has sent you
    salud slots           looks for free hours, and books nothing
    salud book            books a visit, step by step
+   salud cancel          cancels a visit, after your yes
    salud window          shows the Chrome window
    salud help            everything else
 Chrome is hidden now, but still open: don't quit it, the tool works there. It comes back by itself when La Meva Salut needs you.

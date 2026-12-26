@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, type Stats, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, type Stats, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { SaludError } from "./errors.ts";
@@ -35,12 +35,14 @@ export function checkSocket(base: string): boolean {
 
 /**
  * An open question: the person may have sent a booking, and the agenda has not shown it yet. It lies beside the session, because it must
- * outlive it, and holds nothing but a time, and whether it was on the older booking site.
+ * outlive it, and holds nothing but the time when it was prepared, whether it was on the older booking site, and until when it can have been sent.
  */
 const questionPath = (base: string) => `${base}/booking`;
 export const hasQuestion = (base: string) => stat(questionPath(base)) !== undefined;
 export const openQuestion = (base: string, older = false) => writeFileSync(questionPath(base), `${new Date().toISOString()}${older ? " older" : ""}`, { mode: 0o600, flag: "wx" });
-export const readQuestion = (base: string) => { const [time, older] = readFileSync(questionPath(base), "utf8").split(" "); return { time: time!, older: older !== undefined }; };
+export const readQuestion = (base: string) => { const [time, ...more] = readFileSync(questionPath(base), "utf8").split(" "); return { time: time!, older: more.includes("older"), sent: more.filter((m) => m !== "older").at(-1) }; };
+/** It was sent now, or this is the last moment at which it can have been. The person's "no" counts only some minutes after that. */
+export const noteSent = (base: string) => { if (hasQuestion(base)) appendFileSync(questionPath(base), ` ${new Date().toISOString()}`); };
 export const closeQuestion = (base: string) => rmSync(questionPath(base), { force: true });
 
 /** When a process started, to tell it from a later one that reuses its number. */
