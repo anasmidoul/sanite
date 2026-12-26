@@ -137,6 +137,8 @@ export class Chrome {
     if (method === "Network.requestWillBeSent" && /^(EventSource|WebSocket|Ping)$/.test(params.type)) return; // Lines that a page keeps open.
     if (method === "Network.requestWillBeSent") this.running.set(params.requestId, Date.now());
     else if (method === "Network.loadingFinished" || method === "Network.loadingFailed") this.running.delete(params.requestId);
+    else if (method === "Browser.downloadWillBegin") this.running.set(params.guid, Date.now());
+    else if (method === "Browser.downloadProgress") { if (params.state !== "inProgress") this.running.delete(params.guid); }
     else if (method === "Page.javascriptDialogOpening") {
       this.dialog = { type: params.type, message: params.message };
       this.onDialog?.();

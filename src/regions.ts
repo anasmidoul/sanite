@@ -25,7 +25,7 @@ export const SECTIONS = {
 export type Section = keyof typeof SECTIONS;
 
 /** Where a part of a portal is: an address that only shows a page, the menu entries to press one after the other, each by any of its names, or first the address and then the entries. */
-export interface Way { url?: string; path?: string[][]; /** Closed rows that are opened at once, because what they hold is not there before. */ unfold?: string; /** What the patient should know about this part. */ note?: string }
+export interface Way { url?: string; path?: string[][]; /** Closed rows that are opened at once, because what they hold is not there before. */ unfold?: string; /** Its heading on the page. Without it the page still shows another part. */ title?: string[]; /** What the patient should know about this part. */ note?: string }
 
 /** The facts of one region's portal, from its public pages. The engine that uses them is the same for all. */
 export interface Region {
@@ -45,9 +45,14 @@ export interface Region {
   /** What only a login page has, where its address does not say it. */ loginForm?: string;
   /** The same by its words: the name of a button, or a sentence. */ loginWords?: string[];
   /** The buttons that log out, one after the other, where the usual words are not enough. */ logOut?: string[];
+  /** The page that has them, if not every page does. */ logOutAt?: string;
+  /** The words of a question that holds a real hour, and the button that gives it back before the logout. */ release?: [words: string, button: string];
   /** What this page makes a button without any sign of it. */ pressable?: string;
   /** What the patient must know when these words of the site are on the page. */ warn?: [words: string, warning: string][];
   /** Buttons that only open what they show, by their place in the page: a visit or a report of a list, whose name is its own text. */ opensAt?: string;
+  /** Only on these pages, as a pattern of their path. */ opensOn?: string;
+  /** What is chosen, where the page shows it with a colour alone. */ chosenAt?: string;
+  /** Names for buttons whose own words do not say what they are, by their place. */ named?: [at: string, name: string][];
   /** Only one question of a page may be answered before that part is opened again. */ oneQuestion?: boolean;
   /** What is known to be missing or special, for the patient. */ notes: string[];
 }
@@ -61,7 +66,7 @@ const NEVER = new RegExp([
   "\\bcambi(o|ar|a) (de |tu |su |mi )*(medic|facultativ|pediatr|enfermer|profesional|centro|contrasena|clave|pin\\b|domicilio|direccion|telefono|correo|email|datos)", "\\bcanvi(ar)? (de |el |la )*(metge|centre|contrasenya|dades)", "\\bcambi(ar|o) de (medico|centro)",
   "\\b(modificar|actualizar|actualitzar|editar) (los |tus |sus |mis |el |la |les |meues |meves |os |meus )*(datos|dades|telefon|correo|correu|email|contact|contrasena|domicili|direccion|adreca)", "\\b(contrasena|contrasenya|contrasinal|pasahitza|password)\\b",
   "\\b(autoriz(ar|acion|aciones|o)|consentimientos?|representantes?|delegar|delegacion)\\b", "\\bfirm(ar|a|o)\\b", "\\bautofirma\\b", "\\b(encuesta|enquesta|valora(r|cion)? (la|esta|el)|sugerencias?|reclamacion(es)?|quejas?|incidencias?)\\b",
-  "\\b(mantener|mantindre|continuar|prolongar|renovar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(dar(se|me)? de baja|baja laboral|incapacidad|parte de baja)\\b", "\\b(pagar|pago|abonar|tasas?)\\b", "\\b(cerrar|pechar|tancar|finalizar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(desconectar(se)?|saioa itxi|irten|salir|sair|sortir|logout|log out)\\b",
+  "\\b(mantener|mantindre|continuar|prolongar|renovar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(dar(se|me)? de baja|baja laboral|incapacidad|parte de baja)\\b", "\\b(pagar|pago|abonar|tasas?)\\b", "\\b(cerrar|pechar|tancar|finalizar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(descon+ectar(se)?|saioa itxi|irten|salir|sair|sortir|logout|log out)\\b",
 ].join("|"));
 const MONTHS = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre|gener|febrer|marc|abril|maig|juny|juliol|agost|setembre|desembre|xaneiro|febreiro|maio|xuno|xullo|outubro|novembro|decembro";
 const DAYS = "lunes|martes|miercoles|jueves|viernes|sabado|domingo|dilluns|dimarts|dimecres|dijous|divendres|dissabte|diumenge|luns|mercores|xoves|venres";

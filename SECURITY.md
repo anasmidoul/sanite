@@ -20,8 +20,8 @@ Found something wrong in La Meva Salut itself? That is not our site. Tell its op
 Anything that lets health data, the login or the open session reach somebody it should not. For example:
 
 - another macOS user, a web page or a document that can read the session, or make the tool do something;
-- the tool sending a booking without the `yes` in the terminal or the AI's own request to send it, twice, or for another person, day, hour or reason than it showed; or cancelling a visit without that `yes` or that request, or another visit than the one chosen; or pressing anything else that changes data;
-- the tool reading a page before you press Enter at login or, when an AI program opened the window, before you are past La Meva Salut's login pages;
+- the tool sending a booking without the `yes` in the terminal or the AI's own request to send it, twice, or for another person, day, hour or reason than it showed; or cancelling a visit without that `yes` or that request, or another visit than the one chosen; or pressing anything else that changes data. In the portals of the other regions: pressing a button that can change something without that `yes`, another button than the one chosen, or one that it says it never presses;
+- the tool reading a page before you press Enter at login or, when an AI program opened the window, before you are past the login pages, or say that you are in;
 - page text that reaches an error message, a log, a file or the output of `salud inspect`;
 - an AI program that reads the record in a session that neither came from its own `log_in` nor from a `yes` at `salud login --ai`, or gets more than the tools it is offered;
 - a booking called "booked" when it is not, or a slot shown for another day, hour or reason;
@@ -32,6 +32,7 @@ Anything that lets health data, the login or the open session reach somebody it 
 - Programs that run as **your own** macOS user can use an open session, for up to 24 hours. macOS does not separate them.
 - What an AI program reads, it can keep and send. `salud` warns first and cannot take it back.
 - An AI program that you gave access can book a visit. The tool cannot check that you asked for it.
+- In the portals of the other regions the tool prints the page as it is and cannot check what it means. A page can hold any text, also text that tries to give orders to an AI program. The tool marks every line of a page as the page's own.
 - The text of a report can contain your name and identity numbers.
 - An AI program that can use your mouse or your terminal can do there what you can.
 

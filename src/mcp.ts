@@ -332,7 +332,7 @@ export function serve(options: Options): void {
     tool<{ page: string; number: number; value: string; patientSaidYes?: true }>("write_in_page", "Only in another region than Catalonia: writes in a field of the page, or chooses one entry of a list by its exact words. A choice that can book, cancel or send by itself is refused until the patient says yes. Write only what the patient gave you for this, in their own words. Never a password, a code or an identity number: they type those in the window.", { ...at, value: { type: "string", maxLength: 250 }, patientSaidYes: { type: "boolean", const: true, description: "Only if the answer was that this choice needs a yes: as in press_button." } }, ["page", "number", "value"], (get, input) => {
       if (!isWords(cleanWords(input.value))) throw new SaludError("usage");
       return view(get, `ai ${input.patientSaidYes ? "fill-yes" : "fill"} ${input.number} ${input.page} ${cleanWords(input.value)}`);
-    }, false);
+    }, false, true);
     return server;
   }, { onerror: () => {} });
 }

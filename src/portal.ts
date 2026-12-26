@@ -25,7 +25,7 @@ export interface PageView {
 
 export type PortalCommand = { do: "open"; section: Section } | { do: "page" } | { do: "press"; number: number; stamp: string; yes: boolean } | { do: "fill"; number: number; stamp: string; value: string; yes: boolean };
 
-const LOG_OUT = /^(cerrar|pechar|tancar|finalizar|terminar)( la| mi| tu)? sess?ion?$|^(desconectar(se)?|desconexion|salir|sair|sortir|itxi saioa|saioa itxi|amaitu saioa|irten)$/;
+const LOG_OUT = /^(cerrar|pechar|tancar|finalizar|terminar)( la| mi| tu)? sess?ion?$|^(descon+ectar(se)?|descon+exi(on|o)|salir|sair|sortir|itxi saioa|saioa itxi|amaitu saioa|irten)$/;
 const LARGEST = 20 << 20;
 const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
@@ -144,7 +144,7 @@ export class Portal implements Driver {
     await this.#chrome.send("Emulation.setFocusEmulationEnabled", { enabled: true }, this.#session);
     await this.#chrome.send("Page.enable", {}, this.#session);
     await this.#chrome.send("Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }, this.#session);
-    await this.#chrome.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: this.#downloads });
+    await this.#chrome.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: this.#downloads, eventsEnabled: true });
   }
 
   async #place() {
@@ -162,8 +162,8 @@ export class Portal implements Driver {
     try {
       await this.#attach();
       this.#world ??= (await this.#chrome.send("Page.createIsolatedWorld", { frameId: this.#tab, worldName: "salud" }, this.#session)).executionContextId as number;
-      const { hosts, login, loginForm, loginWords, neverAt, opensAt, pressable } = this.#region;
-      const words: PageWords = { hosts, login, loginForm, loginWords, barred: neverAt, opens: opensAt, pressable };
+      const { hosts, login, loginForm, loginWords, neverAt, opensAt, opensOn, pressable, chosenAt, named } = this.#region;
+      const words: PageWords = { hosts, login, loginForm, loginWords, barred: neverAt, opens: opensAt, opensOn, pressable, chosen: chosenAt, named };
       const expression = `(${page.toString()})(${JSON.stringify(query)},${JSON.stringify(words)})`;
       const asked = new Promise<undefined>((resolve) => { this.#chrome.onDialog = () => resolve(undefined); });
       const run = this.#chrome.send("Runtime.evaluate", { expression, contextId: this.#world, returnByValue: true, awaitPromise: true, userGesture: query.op === "press" }, this.#session);
@@ -384,55 +384,79 @@ export class Portal implements Driver {
     for (const targetId of this.#opened.splice(0)) await this.#chrome.send("Target.closeTarget", { targetId }).catch(() => {});
     if (section === "appointments") this.#pressed.clear();
     this.#asked = false;
+    await this.#leavePaper();
     if (way.url) {
       const place = await this.#place();
       if (place === "closed") throw new SaludError("session_closed");
       if (place === "login" || place === "away") throw new SaludError("portal_login");
       await this.#navigate(way.url);
     }
+    let pdf: PageView["pdf"] = null;
     for (const names of way.path ?? []) {
-      const found = (await this.#entry(names)) ?? (await this.#entry(this.#region.menu ?? [], true)) ?? undefined;
+      const found = await this.#wayTo((look) => this.#entry(look, names));
       if (!found) return this.#view(section, { missing: true });
-      if (found.menu) {
-        await this.#press(found.stamp, found.number);
-        const behind = await this.#entry(names);
-        if (!behind) return this.#view(section, { missing: true });
-        await this.#press(behind.stamp, behind.number);
-      } else await this.#press(found.stamp, found.number);
+      pdf = await this.#press(found.stamp, found.number);
     }
     if (way.unfold) {
       await this.#settle();
       await this.#ask({ op: "unfold", what: way.unfold });
     }
-    return this.#view(section);
+    const view = await this.#view(section, { pdf });
+    // Some portals leave the list of another part on the page if this one does not load.
+    return { ...view, missing: Boolean(way.title && !view.pdf && !view.lines.some((l) => l.startsWith("# ") && way.title!.some((t) => plainWords(t) === plainWords(l)))) };
+  }
+
+  /** A document that opened in the tab of the portal itself is not the answer to the next question. */
+  async #leavePaper(): Promise<void> {
+    if (!["in", "inside"].includes(await this.#place())) return;
+    const look = await this.#ask<Look>({ op: "look" });
+    if (!look?.pdf || look.lines.length) return;
+    const { currentIndex, entries } = await this.#chrome.send("Page.getNavigationHistory", {}, this.#session);
+    if (currentIndex < 1) return;
+    await this.#chrome.send("Page.navigateToHistoryEntry", { entryId: entries[currentIndex - 1].id }, this.#session);
+    this.#world = undefined;
+    for (const end = Date.now() + this.#options.loadMs; Date.now() < end && (await this.#ask<Look>({ op: "look" }))?.pdf; await sleep(200)) this.#world = undefined;
+  }
+
+  /** Looks for something on the page and, if it is not in sight, behind each entry of the menu that could hold it. */
+  async #wayTo(find: (look: Look) => Control | undefined): Promise<{ stamp: string; number: number } | undefined> {
+    for (const menu of [undefined, ...(this.#region.menu ?? [])]) {
+      if (menu !== undefined) {
+        const look = await this.#settle();
+        const opener = this.#entry(look, [menu]);
+        if (!opener) continue;
+        await this.#press(look.stamp, opener.number);
+      }
+      const look = await this.#settle();
+      const found = find(look);
+      if (found) return { stamp: look.stamp, number: found.number };
+    }
+    return undefined;
   }
 
   /** A control with exactly one of these names, or whose name begins with it. "A > B": the one named B that has A beside it. */
-  async #entry(names: string[], menu = false, leaving = false): Promise<{ stamp: string; number: number; menu: boolean } | undefined> {
-    if (!names.length) return undefined;
-    const look = await this.#settle();
+  #entry(look: Look, names: string[], leaving = false): Control | undefined {
     const wanted = names.map((n) => n.split(" > ").map(plainWords) as [string, string?]);
     const usable = look.controls.filter((c) => !c.off && !["field", "file"].includes(c.kind) && !c.barred && !c.outside && (leaving || this.#risk(c) !== "never"));
     const is = (c: Control, fits: (name: string, w: string) => boolean) => wanted.some(([a, b]) => (b === undefined ? fits(plainWords(c.name), a) : fits(plainWords(c.name), b) && plainWords(c.under).includes(a)));
-    const found = usable.find((c) => is(c, (name, w) => name === w)) ?? usable.find((c) => is(c, (name, w) => name.startsWith(`${w} `) && (this.#risk(c) === "free" || /^[\d ]+$/.test(name.slice(w.length)))));
-    return found && { stamp: look.stamp, number: found.number, menu };
+    return usable.find((c) => is(c, (name, w) => name === w)) ?? usable.find((c) => is(c, (name, w) => name.startsWith(`${w} `) && (this.#risk(c) === "free" || /^[\d ]+$/.test(name.slice(w.length)))));
   }
 
   /** Presses the portal's own button for it. True: a page for who is not logged in came after it. */
   async logOut(): Promise<boolean> {
     if (this.#chrome.dialog) await this.#answer(false);
     await this.#use(this.#home);
+    const [words, back] = this.#region.release ?? [];
+    if (words && back) {
+      const look = await this.#settle();
+      const button = look.lines.some((l) => l.includes(words)) && this.#entry(look, [back]);
+      if (button) await this.#press(look.stamp, button.number);
+    }
+    if (this.#region.logOutAt && ["in", "inside"].includes(await this.#place())) await this.#navigate(this.#region.logOutAt);
     for (const name of this.#region.logOut ?? [""]) {
-      let look = await this.#settle();
-      let button = name ? await this.#entry([name], false, true) : look.controls.find((c) => !c.off && LOG_OUT.test(plainWords(c.name)));
-      if (!button) {
-        const menu = await this.#entry(this.#region.menu ?? []);
-        if (menu) await this.#ask({ op: "press", stamp: menu.stamp, number: menu.number });
-        look = await this.#settle();
-        button = name ? await this.#entry([name], false, true) : look.controls.find((c) => !c.off && LOG_OUT.test(plainWords(c.name)));
-      }
+      const button = await this.#wayTo((look) => (name ? this.#entry(look, [name], true) : look.controls.find((c) => !c.off && LOG_OUT.test(plainWords(c.name)))));
       if (!button) return false;
-      await this.#ask({ op: "press", stamp: look.stamp, number: button.number });
+      await this.#ask({ op: "press", ...button });
     }
     for (const end = Date.now() + 8_000; Date.now() < end; await sleep(200)) {
       if (this.#chrome.dialog) await this.#answer(true);

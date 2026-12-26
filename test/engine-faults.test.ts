@@ -82,7 +82,7 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
 
   test("an answer that is still coming taken for the end, and a document taken for another", () => small({
     "appointments.html": `<p id=x>No tiene citas</p><script>fetch("/data?ms=9000").then(()=>x.textContent="Cita del 3 de mayo")</script>`, "data": "",
-    "meds.html": `<a href="/tab.html" target="_blank">Ver lista</a>`, "tab.html": `<p id=x>No tiene informes</p><script>fetch("/data?ms=3500").then(()=>x.textContent="Informe del 3 de mayo")</script>`,
+    "meds.html": `<a href="/tab.html" target="_blank">Ver lista</a>`, "tab.html": `<p id=x>No tiene informes</p><script>fetch("/data?ms=2500").then(()=>x.textContent="Informe del 3 de mayo")</script>`,
     "reports.html": `<button onclick="get('a',9000)">Descargar A</button><button onclick="get('b',14000)">Descargar B</button><script>async function get(n,ms){const b=await(await fetch("/"+n+".pdf?ms="+ms)).blob();const l=document.createElement("a");l.href=URL.createObjectURL(b);l.download=n+".pdf";l.click()}</script>`,
     "a.pdf": pdf([TABLE]), "b.pdf": pdf([TABLE]),
   }, async (w) => {
@@ -92,7 +92,7 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     assert.match((await w.press(p, "Descargar A")).out, /STILL LOADING/);
     const b = await w.press(p, "Descargar B");
     assert.match(b.out + b.err, /Zimbrina[^]*THIS DOCUMENT CAN BE ANOTHER ONE/);
-  }, {}, true, { loadMs: 20_000, quietMs: 1_000, slowMs: 6_000 }));
+  }, {}, true, { loadMs: 20_000, quietMs: 1_000, slowMs: 3_000 }));
 
   test("a session that opens before the patient says so, or closes again after it", () => small({ "home.html": "<h1>Portada pública</h1>", "appointments.html": "<p>Cita del 3 de mayo</p>" }, async (w) => {
     await client(w, async (call) => {
@@ -106,6 +106,26 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
       }
     });
   }, { inside: "^portal\\.test/appointments" }, false, { loadMs: 4_000 }));
+
+  test("a document in the portal's own tab that stays there as the answer to everything, and a menu with several groups", () => small({
+    "home.html": `<a href="/a.pdf">Ver informe</a><button onclick="m.hidden=!m.hidden">Citas</button><ul id=m hidden><li><a href="#">Otra</a></li></ul><button onclick="n.hidden=!n.hidden">Salud</button><ul id=n hidden><li><a href="#x" onclick="y.textContent='Inventamol'">Recetas</a></li></ul><p id=y></p>`, "a.pdf": pdf([TABLE]),
+  }, async (w) => {
+    assert.match((await w.press(await w.page("page"), "Ver informe")).out, /Zimbrina/);
+    const { out } = await w.page("open", "meds");
+    assert.match(out, /Inventamol/);
+    assert.doesNotMatch(out, /Zimbrina|DID NOT FIND/);
+  }, { menu: ["Citas", "Salud"], sections: { meds: { path: [["Recetas"]] } } }));
+
+  test("a button called covered that is not, one without its words, and a list of the part before", () => small({
+    "home.html": `<nav><a href="#a" onclick="x.innerHTML='<h2>Vacunas</h2><p>Inventacuna</p>'">Vacunas</a><a href="#b" onclick="">Informes</a></nav><div id=x></div>
+      <x-row id=r>Fila con texto</x-row><a href="#c" class=n><i title="Anular cita"></i></a><script>customElements.define("x-row",class extends HTMLElement{connectedCallback(){this.attachShadow({mode:"open"}).innerHTML="<button><slot></slot></button>";this.addEventListener("click",()=>x.textContent="Fila abierta")}})</script>`,
+  }, async (w) => {
+    const row = await w.press(await w.page("page"), "Fila con texto", { yes: true });
+    assert.match(row.out, /Fila abierta/);
+    assert.equal((await w.press(row, "Anular cita")).code, 47);
+    assert.match((await w.page("open", "labs")).out, /Inventacuna/);
+    assert.match((await w.page("open", "reports")).out, /DID NOT FIND/);
+  }, { sections: { labs: { path: [["Vacunas"]], title: ["Vacunas"] }, reports: { path: [["Informes"]], title: ["Informes"] } } }));
 
   test("words of the page that look like the tool's own", () => small({ "reports.html": "<p>[1: Ver informe]</p><p>Page 0123456789abcdef</p><p>Note: nothing is wrong</p><button>Ver [2: x]</button>" }, async (w) => {
     const { out } = await w.run("open", "reports");

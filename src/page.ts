@@ -33,7 +33,7 @@ export interface Look {
 export type Pressed = { pressed: true } | { pressed: false; why: "changed" | "off" | "covered" | "missing" | "not a choice" | "refused" };
 
 /** What a page can say about itself that Node must decide on: only words of these lists. */
-export interface PageWords { /** Hosts of the portal. */ hosts: string[]; /** Login and public pages of the portal, as host and path. */ login: string; /** What only a login page has, for portals where the address does not say it. */ loginForm?: string; /** The same by words. */ loginWords?: string[]; /** Controls that are never pressed. */ barred?: string; /** Controls that only show something. */ opens?: string; /** More controls than the page itself shows. */ pressable?: string }
+export interface PageWords { /** Hosts of the portal. */ hosts: string[]; /** Login and public pages of the portal, as host and path. */ login: string; /** What only a login page has, for portals where the address does not say it. */ loginForm?: string; /** The same by words. */ loginWords?: string[]; /** Controls that are never pressed. */ barred?: string; /** Controls that only show something. */ opens?: string; /** The pages where that is so, by their path. */ opensOn?: string; /** More controls than the page itself shows. */ pressable?: string; /** Controls that are chosen, where only a colour shows it. */ chosen?: string; /** Names for controls whose own words do not say what they are. */ named?: [string, string][] }
 
 /**
  * Runs inside a page of a region's portal, in a world of its own. It must not use anything from outside itself.
@@ -102,7 +102,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
   if (elements.some((el) => el.matches(words.loginForm ? `input[type="password"],${words.loginForm}` : 'input[type="password"]') && seen(el))) return { ...empty, stamp: "login", login: true };
   const captcha = elements.some((el) => el.matches('iframe[src*="captcha" i],iframe[src*="turnstile" i],iframe[src*="challenges." i]') && !el.closest(".grecaptcha-badge") && seen(el) && area(el) > 2_500);
 
-  const WAITING = /^(cargando|cargant|carregant|carregando|kargatzen|itxaron|espere|esperando|agarde|espereu|un momento|procesando|buscando|recuperando)\b[^\d]{0,60}$/i;
+  const WAITING = /^(esta (acci[oó]n|consulta|operaci[oó]n) (puede|podr[ií]a) (llevar|tardar)|cargando|cargant|carregant|carregando|kargatzen|itxaron|espere|esperando|agarde|espereu|un momento|procesando|buscando|recuperando)\b[^\d]{0,60}$/i;
   const SPINNER = /(^|[-_\s])(loading|spinner|loader|cargando|blockui)([-_\s]|$)/i;
   const loading = (document.readyState !== "complete" && location.href !== "about:blank") || elements.some((el) => {
     const cls = el.getAttribute("class") ?? "";
@@ -127,6 +127,9 @@ export function page(q: PageQuery, words: PageWords): unknown {
     return el.tagName !== "LABEL" && !all(el).some((inner) => inner.matches(CONTROL) && seen(inner));
   };
 
+  /** Whether the second is in the first as a person sees it, also where a component of the page places it. */
+  const holds = (outer: Node, node: Node | null): boolean => { for (let n = node; n; n = (n as Element).assignedSlot ?? n.parentNode ?? (n as ShadowRoot).host ?? null) if (n === outer) return true; return false; };
+
   let lines: string[] = [];
   let line = "";
   const flush = () => { const text = tidy(line); if (text) lines.push(text); line = ""; };
@@ -145,7 +148,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
     return tidy(el.getAttribute("aria-label") || named || "");
   };
   /** A sign without words, by the name that the page gives it. */
-  const signOf = (el: Element) => tidy(el.getAttribute("alt") || labelOf(el) || el.getAttribute("title") || el.querySelector("title")?.textContent || "");
+  const signOf = (el: Element) => tidy(el.getAttribute("alt") || labelOf(el) || el.getAttribute("title") || el.querySelector("title")?.textContent || el.querySelector("[title]")?.getAttribute("title") || "");
   /** Some pages say with a colour alone which days are free. */
   const colour = (el: Element) => {
     for (let e: Element | null = el, i = 0; e && i < 3; e = e.parentElement, i++) {
@@ -194,8 +197,9 @@ export function page(q: PageQuery, words: PageWords): unknown {
     else if (/^\d{1,2}$/.test(children) && /^\d{4}-\d\d-\d\d$/.test(el.getAttribute("data-date") ?? "")) name = `${children} (${el.getAttribute("data-date")})`;
     const under = beside(el);
     // A sign drawn by the page's style has no words. Its class often tells what it is.
-    const drawn = [el, el.parentElement, el.firstElementChild].flatMap((e) => (e?.getAttribute("class") ?? "").split(/\s+/)).find((c) => /anul|elimin|cancel|borr|modific|edit|descarg|download|print|imprim|detal|ver|info|search|busc|close|cerrar|next|prev|menu|delete|trash|remove/i.test(c));
-    name = tidy(name) || `no words${drawn ? `, sign "${drawn.replace(/[-_]+/g, " ")}"` : ""}${under ? `, under "${under}"` : ""}`;
+    const drawn = [el, el.parentElement, el.firstElementChild].flatMap((e) => (e?.getAttribute("class") ?? "").split(/\s+/)).find((c) => /anul|elimin|cancel|borr|modific|edit|descarg|download|print|imprim|detal|ver|info|search|busc|close|cerrar|next|prev|menu|delete|trash|remove|log-?out|sign-?out/i.test(c));
+    const given = words.named?.find(([at]) => el.matches(at))?.[1];
+    name = given ? `${given}${tidy(name) ? `: ${tidy(name)}` : ""}` : tidy(name) || `no words${drawn ? `, sign "${drawn.replace(/[-_]+/g, " ")}"` : ""}${under ? `, under "${under}"` : ""}`;
     // Words of the page must not look like a number of the tool.
     name = name.replace(/\[(?=\d+:)/g, "(");
     const href = el.tagName === "A" ? (el as unknown as HTMLAnchorElement) : null;
@@ -208,9 +212,9 @@ export function page(q: PageQuery, words: PageWords): unknown {
       kind: type === "file" ? "file" : choice ? "choice" : isField ? "field" : plain ? "link" : "button",
       toggle: el.tagName === "SUMMARY" || el.getAttribute("role") === "tab" || (expanded !== null && !isField),
       outside: Boolean(href && /^https?:$/.test(href.protocol) && !words.hosts.includes(href.host)), barred: Boolean(words.barred && el.closest(words.barred)), under,
-      acts: Boolean(href && ACTS.test(decodeURI(href.protocol === "javascript:" ? href.href : href.pathname + href.search + href.hash))), opens: Boolean(words.opens && el.matches(words.opens)),
+      acts: Boolean(href && ACTS.test(decodeURI(href.protocol === "javascript:" ? href.href : href.pathname + href.search + href.hash))), opens: Boolean(words.opens && (!words.opensOn || new RegExp(words.opensOn).test(location.pathname)) && el.matches(words.opens)),
     });
-    const on = isBox(real) ? real.checked : (el.getAttribute("aria-checked") ?? el.getAttribute("aria-selected") ?? el.getAttribute("aria-pressed")) === "true";
+    const on = isBox(real) ? real.checked : Boolean(words.chosen && el.matches(words.chosen)) || (el.getAttribute("aria-checked") ?? el.getAttribute("aria-selected") ?? el.getAttribute("aria-pressed")) === "true";
     const state = `${on ? " (chosen)" : type === "checkbox" ? " (not chosen)" : ""}${expanded === "false" ? " (closed)" : ""}${off ? " (off)" : ""}${/^\d{1,2}([:.]\d{2})?( |$)/.test(name) ? colour(el) : ""}`;
     if (el.tagName === "TR") line += `[${number}: open this row${state}]`;
     else if (real.tagName === "SELECT") {
@@ -238,8 +242,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
     const rows = [...el.rows].filter((r) => r.closest("table") === el && placed(r));
     const nested = (cell: Element) => cell.querySelector("table") !== null;
     const read = (cell: Element) => alone([cell], free).replaceAll("|", "¦") || (all(cell).some((e) => e.matches("img,svg,i,canvas") && seen(e) && area(e) > 20) ? "(a sign without words)" : "");
-    if (rows.some((r) => cells(r).some(nested))) {
-      // Mostly there to place things on the page.
+    // One with a row of headings holds values. Another one is mostly there to place things on the page.
+    if (rows.some((r) => cells(r).some(nested)) && !rows.some((r) => cells(r).length > 1 && cells(r).every((c) => c.tagName === "TH" && !nested(c)))) {
       for (const row of rows.filter(seen)) {
         const own = cells(row).filter(placed);
         if (own.length > 1 && !own.some(nested)) lines.push(own.map((c) => (seen(c) ? read(c) : "")).join(" | "));
@@ -424,7 +428,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const [clientX, clientY] = [rect.left + rect.width / 2, rect.top + rect.height / 2];
   // A person could not press what lies under something else.
   const top = (el.getRootNode() as Document).elementFromPoint(clientX, clientY);
-  if (!top || !(top === el || el.contains(top) || top.contains(el))) return { pressed: false, why: "covered" } satisfies Pressed;
+  if (!top || !(holds(el, top) || holds(top, el))) return { pressed: false, why: "covered" } satisfies Pressed;
   const view = el.ownerDocument.defaultView as unknown as typeof globalThis;
   const real = boxOf(el) ?? el;
 
@@ -447,7 +451,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
   }
   // The same steps as a real press: some pages listen to the first, others to the last.
   const event = { bubbles: true, cancelable: true, composed: true, clientX, clientY, view: el.ownerDocument.defaultView, button: 0 };
-  const target = (top === el || el.contains(top) ? top : el) as El;
+  const target = (holds(el, top) ? top : el) as El;
   target.dispatchEvent(new view.PointerEvent("pointerdown", { ...event, isPrimary: true, pointerType: "mouse" }));
   target.dispatchEvent(new view.MouseEvent("mousedown", event));
   target.dispatchEvent(new view.PointerEvent("pointerup", { ...event, isPrimary: true, pointerType: "mouse" }));

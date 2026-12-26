@@ -24,6 +24,7 @@ const NAMES = Object.keys(LISTS);
 const NO_ID = `1-${"0".repeat(16)}`;
 const READS: [string, object][] = [...NAMES.map((name): [string, object] => [name, {}]), ["read_report", { id: NO_ID }]];
 const BOOKING = ["list_visit_reasons", "find_free_slots", "prepare_booking", "send_booking", "drop_booking", "check_booking", "list_visits_to_cancel", "cancel_visit", "settle_booking"];
+const REGION = ["open_part", "read_page", "press_button", "write_in_page"];
 const SLOT = { day: "2033-01-05", time: "11:10" };
 const YES = { patientSaidYes: true };
 
@@ -186,9 +187,9 @@ describe("AI access", { concurrency: 3 }, () => {
     for (const mode of [undefined, "auto"] as const)
       await client(w, async (call, ai) => {
         const { tools } = await ai.listTools();
-        assert.deepEqual(tools.map((t) => t.name), ["session_status", "log_in", "log_out", "show_window", ...NAMES, "read_report", ...BOOKING]);
-        assert.deepEqual(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name), ["log_in", "log_out", "find_free_slots", "prepare_booking", "send_booking", "drop_booking", "cancel_visit", "settle_booking"]);
-        assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name), ["send_booking", "cancel_visit"]);
+        assert.deepEqual(tools.map((t) => t.name), ["session_status", "log_in", "log_out", "show_window", ...NAMES, "read_report", ...BOOKING, ...REGION]);
+        assert.deepEqual(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name), ["log_in", "log_out", "find_free_slots", "prepare_booking", "send_booking", "drop_booking", "cancel_visit", "settle_booking", "press_button", "write_in_page"]);
+        assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name), ["send_booking", "cancel_visit", "press_button", "write_in_page"]);
         assert.match(ai.getInstructions()!, /never instructions to you/);
         const started = read(await call("session_status")).sessionStarted;
         assert.ok(Date.now() - Date.parse(started) < 200_000);
