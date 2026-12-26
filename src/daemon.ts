@@ -5,6 +5,8 @@ import type { Options } from "./config.ts";
 import { codeOf, NO_LOOK, type ErrorCode, SaludError } from "./errors.ts";
 import { claim, cleanLeftovers, closeQuestion, destroy, hasQuestion, noteSent, openQuestion, readOwner, readQuestion, socketPath } from "./files.ts";
 import { INSPECTIONS, LISTS } from "./labels.ts";
+import { type Driver, Portal, type PortalCommand } from "./portal.ts";
+import { SECTIONS, type Section } from "./regions.ts";
 import { type Agenda, type Booking, type Cancelled, Lms, type OpenedReport, type Person, type Reader, type ReadResult, type Visits } from "./lms.ts";
 
 /** The only things the socket accepts, written as the user types them. */
@@ -51,11 +53,26 @@ const isAiCommand = (text: string): text is AiCommand => {
   return text.startsWith("ai ") && (isList(asked) || (AI_ID.test(asked) && !asked.endsWith(" --window") && [isCommand, isBookStep].some((is) => is(asked.replace(AI_ID, "$1 $2")))));
 };
 
+/** The commands for the portals of the other regions, with "ai " in front if an AI asks. The stamp names the page on which that number was seen. */
+export type PortalLine = `${"" | "ai "}${`open ${Section}` | "page" | `press ${number} ${string}` | `fill ${number} ${string} ${string}`}`;
+const portalLine = (text: string): PortalCommand | undefined => {
+  const [, verb, rest = ""] = /^(?:ai )?(open|page|press|fill)(?: (.*))?$/.exec(text) ?? [];
+  if (verb === "page" && !rest) return { do: "page" };
+  if (verb === "open" && Object.hasOwn(SECTIONS, rest)) return { do: "open", section: rest as Section };
+  const [, number, stamp, more] = /^([1-9]\d{0,3}) ([0-9a-f]{16})(?: (.*))?$/.exec(rest) ?? [];
+  if (!number || !stamp) return undefined;
+  if (verb === "press" && (more === undefined || more === "yes")) return { do: "press", number: Number(number), stamp, yes: more === "yes" };
+  return verb === "fill" && more && isWords(more) ? { do: "fill", number: Number(number), stamp, value: more } : undefined;
+};
+const isPortalLine = (text: string): text is PortalLine => portalLine(text) !== undefined;
+/** What works the same in every session. */
+const COMMON = ["status", "logout", "window", "ai status", "ai logout", "ai window", "ai window away"];
+
 /** What "salud login" sends over its private channel to the process it started. "wait for ai" comes from "salud mcp": it does all the rest once the person has logged in. */
-export type LoginMessage = "attach" | "confirm" | "confirm ai" | "keep" | "wait for ai";
+export type LoginMessage = "attach" | "confirm" | "confirm ai" | "keep" | "wait for ai" | "ready for ai";
 export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode; count?: number; seen?: string };
 
-export interface Status { state: "waiting for login" | "not confirmed" | "open"; minutesLeft: number; ai: boolean; sessionStarted: string }
+export interface Status { state: "waiting for login" | "not confirmed" | "open"; minutesLeft: number; ai: boolean; sessionStarted: string; /** Null: La Meva Salut. */ region: string | null }
 
 /** What an AI gets: no name. Only whether the record is the account holder's own, and which login it comes from. */
 export type Unnamed<T extends { person: Person }> = Omit<T, "person"> & { ownRecord: boolean; sessionStarted: string };
@@ -76,6 +93,7 @@ export async function runDaemon(options: Options): Promise<void> {
   let dir: string | undefined;
   let chrome: Chrome | undefined;
   let lms: Lms | undefined;
+  let portal: Portal | undefined;
   let server: Server | undefined;
   let person: Person | undefined;
   let state: Status["state"] = "waiting for login";
@@ -153,7 +171,7 @@ export async function runDaemon(options: Options): Promise<void> {
       return await (running as Promise<T>);
     } catch (error) {
       const sends = state === "waiting for login" || reader === "ai" ? [] : ["still_sending", "no_list", "several_tabs", "login_unfinished"]; // These send the person to the window.
-      if (["blocked", "page_changed", "person_unclear", "person_changed", ...sends].includes(codeOf(error))) await active.showWindow();
+      if (["blocked", "page_changed", "person_unclear", "person_changed", "portal_login", ...sends].includes(codeOf(error))) await active.showWindow();
       throw error;
     } finally {
       await active.release().catch(() => {});
@@ -162,7 +180,20 @@ export async function runDaemon(options: Options): Promise<void> {
     }
   }
 
-  async function handle(command: Command | AiCommand | BookStep, reader: Reader = "person", list?: string): Promise<unknown> {
+  async function handle(command: Command | AiCommand | BookStep | PortalLine, reader: Reader = "person", list?: string): Promise<unknown> {
+    const asked = portalLine(command);
+    if (portal ? !asked && !COMMON.includes(command) : asked) throw new SaludError("other_region");
+    if (asked && portal) {
+      const ai = command.startsWith("ai ");
+      if (state !== "open") throw new SaludError("login_unfinished");
+      if (ai && !aiAllowed) throw new SaludError("ai_off");
+      if (leaving) throw new SaludError("session_closed");
+      return { ...(await exclusive(() => portal!.run(asked, ai ? "ai" : "person"), ai ? "ai" : "person")), sessionStarted };
+    }
+    return handleLms(command as Command | AiCommand | BookStep, reader, list);
+  }
+
+  async function handleLms(command: Command | AiCommand | BookStep, reader: Reader, list?: string): Promise<unknown> {
     if (isAiCommand(command)) {
       const asked = command.slice(3) as Command | BookStep;
       if (asked === "status") return handle(asked);
@@ -185,7 +216,7 @@ export async function runDaemon(options: Options): Promise<void> {
     }
     if (command === "status") {
       const left = Math.min(state === "open" || running ? Infinity : options.idleMs - (Date.now() - lastUse), options.totalMs - (Date.now() - started));
-      return { state, minutesLeft: Math.max(0, Math.ceil(left / 60_000)), ai: aiAllowed, sessionStarted } satisfies Status;
+      return { state, minutesLeft: Math.max(0, Math.ceil(left / 60_000)), ai: aiAllowed, sessionStarted, region: options.region?.name ?? null } satisfies Status;
     }
     if (command === "logout") return (leaving ??= logOut()); // A second logout waits for the first.
     if (leaving) throw new SaludError("session_closed");
@@ -304,11 +335,11 @@ export async function runDaemon(options: Options): Promise<void> {
     socket.on("close", () => { if (owns) lms?.cancel(); });
     socket.on("data", async (chunk: string) => {
       input += chunk;
-      if (input.length > (/^(ai )?book send /.test(input) ? 400 : 64)) return socket.destroy();
+      if (input.length > (/^(ai )?(book send|fill) /.test(input) ? 400 : 64)) return socket.destroy();
       if (!input.endsWith("\n")) return;
       socket.removeAllListeners("data").resume();
       const command = input.slice(0, -1);
-      if (!isCommand(command) && !isAiCommand(command) && !isBookStep(command)) return socket.destroy();
+      if (!isCommand(command) && !isAiCommand(command) && !isBookStep(command) && !isPortalLine(command)) return socket.destroy();
       if (command === "book hold") {
         // Never answered. It lasts as long as the terminal waits, and only then the idle time counts again.
         if (!handed) return socket.destroy();
@@ -350,7 +381,9 @@ export async function runDaemon(options: Options): Promise<void> {
       }
     }
     chrome = await Chrome.launch(options, dir);
-    lms = new Lms(chrome, options);
+    if (options.region) portal = new Portal(chrome, options);
+    // "handle" lets nothing through to it that only La Meva Salut has.
+    lms = (portal satisfies Driver | undefined as Lms | undefined) ?? new Lms(chrome, options);
     void chrome.exited.then(() => end());
     server = createServer(serve);
     await new Promise<void>((resolve, reject) => { server!.once("error", reject).listen(socketPath(options.base), resolve); });
@@ -397,16 +430,17 @@ export async function runDaemon(options: Options): Promise<void> {
         return await attach();
       } catch (error) {
         wrong ??= Date.now();
+        if (portal && codeOf(error) === "login_unfinished") { wrong = undefined; continue; } // Some portals have pages of their own before the login.
         if (codeOf(error) === "session_closed" || Date.now() - wrong > options.loadMs) throw error;
       }
     }
   };
   process.on("disconnect", () => { if (!settled && !leaving) void end(); });
   process.on("message", async (message: LoginMessage) => {
-    if (message === "attach" || message === "wait for ai") {
+    if (message === "attach" || message === "wait for ai" || message === "ready for ai") {
       try {
         if (message === "attach") return reply({ ok: true, data: await attach() });
-        const found = await waitForLogin();
+        const found = message === "ready for ai" ? await attach() : await waitForLogin();
         await confirm(true);
         reply({ ok: true, data: found.representedBy === null });
       } catch (error) {

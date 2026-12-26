@@ -5,6 +5,7 @@ import type { Options } from "./config.ts";
 import { codeOf, NO_LOOK, SaludError } from "./errors.ts";
 import { older, type OlderQuery, type OlderState, type OlderWords } from "./older.ts";
 import { CARE_LABELS, INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Inspection, type ItemScreen, LABELS, type LinkedPage, OLDER_WORDS, PLAIN_LABELS, type Screen } from "./labels.ts";
+import { Window } from "./window.ts";
 
 /** Whose record is open. "representedBy" is the account holder when it is somebody else's record, as LMS marks it. */
 export interface Person { name: string; representedBy: string | null }
@@ -175,14 +176,13 @@ export class Lms {
   #visits = new Map<string, string>();
   /** The slot that "booking" left on screen, as the page shows it. Only that can be sent, and only once. */
   #ready: string | undefined;
-  /** Where the window was before the tool moved it out of the way. Undefined: it is where the person has it. */
-  #shownAt: { left: number; top: number } | undefined;
-  #moving = Promise.resolve();
+  #window: Window;
   cancelled = false;
 
   constructor(chrome: Chrome, options: Options) {
     this.#chrome = chrome;
     this.#options = options;
+    this.#window = new Window(chrome);
   }
 
   /** Stops the running command. */
@@ -219,40 +219,10 @@ export class Lms {
     return (targetInfos as { targetId: string; type: string; url: string; openerId?: string }[]).filter((t) => t.type === "page").map((t) => ({ id: t.targetId, place: placeOf(t.url, this.#options), opener: t.openerId }));
   }
 
-  /**
-   * Hides Chrome. First the window goes to the corner of the screen, so that hardly anything flashes up when a page opens a tab: that brings Chrome back for a moment.
-   * macOS does not let a window leave the screen altogether. Without all this the tool works too, so nothing here is an error.
-   */
-  hideWindow(): Promise<void> {
-    return this.#move(async () => {
-      const { windowId, bounds } = await this.#chrome.send("Browser.getWindowForTarget", { targetId: this.#home });
-      const set = (to: object) => this.#chrome.send("Browser.setWindowBounds", { windowId, bounds: to });
-      if (bounds.windowState !== "normal") {
-        await set({ windowState: "normal" });
-        await sleep(1_500); // Leaving the full screen takes a moment, and until then it cannot be moved.
-      }
-      this.#shownAt ??= { left: bounds.left, top: bounds.top };
-      await set({ left: 9_000, top: 9_000 });
-      await this.#chrome.hide();
-    });
-  }
-
-  /** One move after the other, or the corner could be taken for the place where the person had it. If it fails, the window stays where it is. */
-  #move(job: () => Promise<unknown>): Promise<void> { return (this.#moving = this.#moving.then(job).then(() => {}, () => {})); }
+  hideWindow(): Promise<void> { return this.#window.hide(this.#home); }
 
   /** For the person: where it was before, and in front of everything. */
-  async showWindow(tab = this.#tab): Promise<void> {
-    await this.#move(async () => {
-      if (!this.#shownAt) return;
-      const { windowId, bounds } = await this.#chrome.send("Browser.getWindowForTarget", { targetId: this.#home });
-      const set = (to: object) => this.#chrome.send("Browser.setWindowBounds", { windowId, bounds: to });
-      if (bounds.windowState !== "normal") await set({ windowState: "normal" }); // Minimised by the person: until then it cannot be moved.
-      await set(this.#shownAt);
-      this.#shownAt = undefined;
-    });
-    this.#chrome.stopHiding();
-    if (tab) await this.#chrome.send("Target.activateTarget", { targetId: tab }).catch(() => {});
-  }
+  showWindow(tab = this.#tab): Promise<void> { return this.#window.show(this.#home, tab); }
 
   async #place(): Promise<Place> {
     try {
@@ -765,7 +735,7 @@ export class Lms {
     if (!page.opens) throw page.notices.length ? new SaludError("temporary", 51) : new SaludError("no_link");
     await this.#check(expected);
     const known = (await this.#tabs()).map((t) => t.id);
-    if (this.#shownAt) await this.#chrome.hide(true);
+    if (this.#window.hidden) await this.#chrome.hide(true);
     // Asked a single time: no answer is no "no".
     if (!(await this.#once<{ pressed: boolean }>({ op: "access" }))?.pressed) throw new SaludError("temporary", 52);
     for (const end = Date.now() + this.#options.loadMs; ; await sleep(250)) {

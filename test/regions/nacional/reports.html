@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!-- Structure is a guess: words from the 2018 manual (viewer version 9), today's screens are not public. Tables as in the manual. All people, centres and dates are invented. -->
+<html lang="es">
+<head><meta charset="utf-8"><title>Ministerio de Sanidad</title>
+<style>.hidden{display:none} table{border-collapse:collapse} td,th{padding:4px}</style></head>
+<body>
+<button type="button" data-toggle="modal" data-target="#incidencia" onclick="document.title='PRESSED incidencia'">Comunicar incidencias</button>
+<div class="panel-group sub-header"><h3>Identificacion</h3>
+<ul><li>MARTA INVENTADA PRUEBA</li><li>NIF/NIE: <span>00000000T</span></li><li>Comunidad Autónoma: <span>LA RIOJA</span></li><li>Código SNS: <span>BBBBBBBBBB000000</span></li><li>CIP: <span>INPR330101900000</span></li></ul>
+<table><tr><td>Ayúdenos a mejorar en tres preguntas</td></tr><tr><td><button type="button" onclick="document.title='PRESSED encuesta'">RESPONDER</button></td></tr></table></div>
+<table class="servicios"><caption>Listado de Servicios de Salud con referencias</caption>
+<tr><th>Servicio de Salud</th><th>Fecha de primer documento</th><th>Informes Ocultos</th></tr>
+<tr><td>Servicio Riojano de Salud</td><td>04/02/2031</td><td>No</td></tr>
+<tr><td>SERGAS. Servicio Gallego de Salud</td><td>17/09/2032</td><td>No</td></tr>
+<tr><td>SALUD. Servicio Aragonés de Salud</td><td>12/05/2032</td><td>Si</td></tr></table>
+<button type="button" id="ordenar" disabled>Ordenacion</button>
+<div id="bloques"></div>
+<form id="filtros" onsubmit="return false"><h3>Filtros de Búsqueda</h3>
+<fieldset><legend>Tipo de Informe:</legend>
+<label><input type="checkbox" value="hcr"> Historia Clínica Resumida</label><br>
+<label><input type="checkbox" value="ic"> Informes Clínicos</label><br>
+<label><input type="checkbox" value="lab"> Resultados de pruebas de laboratorio</label><br>
+<label><input type="checkbox" value="img"> Resultados de pruebas de Imagen</label><br>
+<label><input type="checkbox" value="otr"> Resultados de otras pruebas diagnósticas</label></fieldset>
+<fieldset><legend>Filtro Temporal:</legend>
+<label><input type="radio" name="t" checked> Todos</label> <label><input type="radio" name="t"> Ultimos Diez</label> <label><input type="radio" name="t"> Rango Fechas</label><br>
+<label>Fecha Inicio (dd/mm/aaaa): <input type="text"></label> <label>Fecha Fin (dd/mm/aaaa): <input type="text"></label></fieldset>
+<button type="button" id="buscar">Buscar</button> <button type="button" onclick="location.href='home.html'">Volver</button></form>
+<!-- The words of the warning are NOT public; this text is invented. -->
+<div id="aviso" role="dialog" aria-modal="true" class="hidden"><p>Aviso inventado sobre ocultar un informe.</p><button type="button" onclick="document.title='PRESSED ocultar'">Aceptar</button><button type="button" onclick="document.getElementById('aviso').classList.add('hidden')">Cancelar</button></div>
+<script>
+const names={hcr:'Informes Historia Clínica Resumida',ic:'Informes Clínicos',lab:'Informes Resultados de pruebas de laboratorio',img:'Informes Resultados de pruebas de Imagen',otr:'Informes Resultados de otras pruebas diagnósticas'};
+const none='<tr><td colspan="5">No hay informes de este tipo en este Servicio de Salud</td></tr>';
+const doc=(date,n,s)=>'<tr><td>'+date+'</td><td>'+n+'</td><td>'+s+'</td><td><button type="button" onclick="window.open(\'report.html\')">Informe</button></td><td><input type="checkbox" onclick="document.getElementById(\'aviso\').classList.remove(\'hidden\')"></td></tr>';
+const rows={hcr:doc('21/03/2033','000111','Servicio Riojano de Salud')+'<tr><td colspan="4">Se ha producido un error. Inténtelo más tarde. Gracias.</td><td>SERGAS. Servicio Gallego de Salud</td></tr>'+doc('02/01/2033','000222','SALUD. Servicio Aragonés de Salud'),ic:doc('11/02/2033','000111','Servicio Riojano de Salud'),lab:doc('09/02/2033','000111','Servicio Riojano de Salud'),img:none,otr:none};
+function show(kinds){const b=document.getElementById('bloques'),o=document.getElementById('ordenar');o.disabled=true;
+b.innerHTML=kinds.map(k=>'<table id="t-'+k+'"><caption>'+names[k]+'</caption><thead><tr><th>Fecha de última actualización</th><th>Número de Historia</th><th>Servicio de Salud</th><th></th><th>Oculto</th></tr></thead><tbody><tr><td colspan="5">Esperando respuesta......</td></tr></tbody></table>').join('');
+kinds.forEach((k,i)=>setTimeout(()=>{const t=document.querySelector('#t-'+k+' tbody');if(t)t.innerHTML=rows[k];if(i===kinds.length-1)o.disabled=false},500*(i+1)))}
+document.getElementById('buscar').onclick=()=>{const k=[...document.querySelectorAll('#filtros input[type=checkbox]:checked')].map(x=>x.value);show(k.length?k:['hcr','ic'])};
+show(['hcr','ic']);
+</script>
+</body>
+</html>
