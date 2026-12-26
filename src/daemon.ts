@@ -1,0 +1,186 @@
+import { chmodSync, existsSync } from "node:fs";
+import { createServer, type Server, type Socket } from "node:net";
+import { Chrome } from "./chrome.ts";
+import type { Options } from "./config.ts";
+import { codeOf, type ErrorCode, SaludError } from "./errors.ts";
+import { claim, cleanLeftovers, destroy, socketPath } from "./files.ts";
+import { Lms, type Person } from "./lms.ts";
+
+/** The only things the socket accepts. */
+export const COMMANDS = ["status", "meds", "appointments", "inspect meds", "inspect appointments", "logout"] as const;
+export type Command = (typeof COMMANDS)[number];
+
+/** What "salud login" sends over its private channel to the process it started. */
+export type LoginMessage = "attach" | "confirm" | "keep";
+export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode };
+
+export interface Status { state: "waiting for login" | "not confirmed" | "open"; minutesLeft: number }
+
+/** The background process: owns Chrome, the profile and the socket, for one login. */
+export async function runDaemon(options: Options): Promise<void> {
+  process.umask(0o077);
+  const started = Date.now();
+  let lastUse = started;
+  let dir: string | undefined;
+  let chrome: Chrome | undefined;
+  let lms: Lms | undefined;
+  let server: Server | undefined;
+  let person: Person | undefined;
+  let state: Status["state"] = "waiting for login";
+  let running: Promise<unknown> | undefined;
+  let ending: Promise<void> | undefined;
+  let leaving: Promise<{ lmsLogout: boolean | null }> | undefined;
+  const farewells: ((clean: boolean) => Promise<void>)[] = [];
+
+  /** Chrome exits, the folder is deleted, and only then the last answers are sent. */
+  const end = (last?: (clean: boolean) => Promise<void>) => {
+    if (last) farewells.push(last);
+    return (ending ??= (async () => {
+      server?.close();
+      lms?.cancel();
+      await chrome?.close().catch(() => {});
+      const clean = !dir || (await destroy(dir).then(() => true, () => false));
+      await Promise.all(farewells.map((f) => f(clean)));
+      process.exit(0);
+    })());
+  };
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(signal, () => void end());
+  // Nothing is logged: an unexpected message could quote the page.
+  process.on("uncaughtException", () => void end());
+  process.on("unhandledRejection", () => void end());
+
+  // Wall-clock time, so that time asleep counts too.
+  const overLimit = () => Date.now() - started > options.totalMs || (!running && Date.now() - lastUse > options.idleMs);
+
+  const reply = (message: Reply) => { if (process.connected) process.send!(message, () => {}); };
+
+  /** One command at a time. The caller going away stops it. */
+  async function exclusive<T>(job: (lms: Lms) => Promise<T>): Promise<T> {
+    if (running) throw new SaludError("busy");
+    if (!lms || ending) throw new SaludError("not_logged_in");
+    const active = lms;
+    active.cancelled = false;
+    running = job(active);
+    try {
+      return await (running as Promise<T>);
+    } catch (error) {
+      if (["blocked", "page_changed", "person_unclear", "person_changed"].includes(codeOf(error))) await active.showWindow();
+      throw error;
+    } finally {
+      await active.release().catch(() => {});
+      running = undefined;
+      lastUse = Date.now();
+    }
+  }
+
+  async function handle(command: Command): Promise<unknown> {
+    if (command === "status") {
+      const left = Math.min(options.idleMs - (running ? 0 : Date.now() - lastUse), options.totalMs - (Date.now() - started));
+      return { state, minutesLeft: Math.max(0, Math.ceil(left / 60_000)) } satisfies Status;
+    }
+    if (command === "logout") return (leaving ??= logOut()); // A second logout waits for the first.
+    if (leaving) throw new SaludError("session_closed");
+    if (state === "waiting for login") throw new SaludError("login_unfinished");
+    if (command === "inspect meds" || command === "inspect appointments") return exclusive((l) => l.inspect(command === "inspect meds" ? "meds" : "appointments"));
+    const confirmed = person;
+    if (!confirmed) throw new SaludError("person_unclear");
+    return exclusive((l) => l.read(command, confirmed));
+  }
+
+  async function logOut(): Promise<{ lmsLogout: boolean | null }> {
+    while (running) {
+      lms?.cancel();
+      await new Promise((r) => { setTimeout(r, 50); });
+    }
+    if (state === "waiting for login") return { lmsLogout: null };
+    // Whatever state the page is in, logout must reach the end, where Chrome is closed.
+    const tooLong = new Promise<false>((r) => { setTimeout(r, Math.min(options.loadMs, 30_000), false); });
+    return { lmsLogout: await Promise.race([exclusive((l) => l.logOut()), tooLong]) };
+  }
+
+  function serve(socket: Socket) {
+    let input = "";
+    let owns = false;
+    socket.setEncoding("utf8");
+    socket.on("error", () => {});
+    socket.on("close", () => { if (owns) lms?.cancel(); });
+    socket.on("data", async (chunk: string) => {
+      input += chunk;
+      if (input.length > 64) return socket.destroy();
+      if (!input.endsWith("\n")) return;
+      socket.removeAllListeners("data").resume();
+      const command = COMMANDS.find((c) => `${c}\n` === input);
+      if (!command) return socket.destroy();
+      owns = !running && command !== "status" && command !== "logout";
+      let result: Reply;
+      try {
+        if (overLimit()) throw new SaludError("session_closed"); // After a sleep, this can come before the timer.
+        result = { ok: true, data: await handle(command) };
+      } catch (error) {
+        result = { ok: false, error: ending || leaving ? "session_closed" : codeOf(error) };
+      }
+      owns = false;
+      const send = () => new Promise<void>((resolve) => { socket.once("close", () => resolve()).end(JSON.stringify(result)); setTimeout(resolve, 1000); });
+      const over = command === "logout" || (!leaving && !result.ok && (result.error === "session_expired" || result.error === "session_closed"));
+      if (!over) return void send();
+      await end((clean) => {
+        if (!clean) result = { ok: false, error: "internal" };
+        return send();
+      });
+    });
+  }
+
+  try {
+    while (!dir) {
+      await cleanLeftovers(options.base);
+      try {
+        dir = claim(options.base);
+      } catch (error) {
+        // A session without a socket is starting or closing. Give a closing one time to finish.
+        if (codeOf(error) !== "already_open" || existsSync(socketPath(options.base)) || Date.now() - started > 12_000) throw error;
+        await new Promise((r) => { setTimeout(r, 200); });
+      }
+    }
+    chrome = await Chrome.launch(options, dir);
+    lms = new Lms(chrome, options);
+    void chrome.exited.then(() => end());
+    server = createServer(serve);
+    await new Promise<void>((resolve, reject) => { server!.once("error", reject).listen(socketPath(options.base), resolve); });
+    chmodSync(socketPath(options.base), 0o600);
+  } catch (error) {
+    reply({ ok: false, error: codeOf(error) });
+    return end();
+  }
+
+  setInterval(() => { if (overLimit()) void end(); }, Math.min(5000, options.idleMs / 4));
+
+  // Until the login is settled, this process lives only as long as the terminal command that started it.
+  let settled = false;
+  let candidate: Person | undefined;
+  process.on("disconnect", () => { if (!settled && !leaving) void end(); });
+  process.on("message", async (message: LoginMessage) => {
+    if (message === "attach") {
+      try {
+        const found = await exclusive(async (l) => {
+          await l.findTab();
+          state = "not confirmed";
+          return l.person();
+        });
+        candidate = found;
+        reply({ ok: true, data: found });
+      } catch (error) {
+        candidate = undefined;
+        const code = codeOf(error);
+        reply({ ok: false, error: code === "session_expired" ? "login_unfinished" : code });
+      }
+    } else if ((message === "confirm" && candidate) || (message === "keep" && state === "not confirmed")) {
+      if (message === "confirm") { person = candidate; state = "open"; }
+      settled = true;
+      reply({ ok: true });
+    } else {
+      reply({ ok: false, error: "login_unfinished" });
+    }
+  });
+  if (!process.connected) return end();
+  reply({ ok: true });
+}

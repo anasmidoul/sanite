@@ -1,0 +1,122 @@
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { type Options, PRODUCTION } from "../src/config.ts";
+import { type Portal, type Scenario, startPortal } from "./portal.ts";
+
+const here = (name: string) => fileURLToPath(new URL(name, import.meta.url));
+/** Options for tests that need no real page. */
+export const fake = { chrome: [here("fake-chrome.mjs")] };
+export interface Result { code: number | null; out: string; err: string }
+
+/** One invented portal, one private folder, and the real command line driving real Chrome. */
+export class World {
+  root = realpathSync(mkdtempSync(`${tmpdir()}/salud-test-`));
+  base = `${this.root}/base`;
+  config = `${this.root}/options.json`;
+  portal!: Portal;
+  options!: Options;
+  /** Everything any command printed, to search for secrets. */
+  printed = "";
+
+  static async create(scenario: Partial<Scenario> = {}, options: Partial<Options> = {}): Promise<World> {
+    const world = new World();
+    world.portal = await startPortal(scenario);
+    const { port, origin } = world.portal;
+    world.options = {
+      ...PRODUCTION, origin, startUrl: `http://localhost:${port}/login`, loginHosts: [`localhost:${port}`], queueHosts: [`queue.localhost:${port}`],
+      base: world.base, daemon: [here("daemon-entry.ts"), world.config], loadMs: 6_000, detourMs: 1_500, settleMs: 1_500, emptyMs: { meds: 2_500, appointments: 800 },
+      chromeArgs: [...(process.env.SALUD_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"], ...options,
+    };
+    writeFileSync(world.config, JSON.stringify(world.options));
+    return world;
+  }
+
+  spawn(...args: string[]): ChildProcess {
+    return spawn(process.execPath, [here("cli-entry.ts"), this.config, ...args], { stdio: ["pipe", "pipe", "pipe"] });
+  }
+
+  async run(...args: string[]): Promise<Result> {
+    const child = this.spawn(...args);
+    child.stdin!.end();
+    return this.finish(child);
+  }
+
+  finish(child: ChildProcess): Promise<Result> {
+    const result: Result = { code: null, out: "", err: "" };
+    child.stdout!.on("data", (d) => { result.out += d; this.printed += d; });
+    child.stderr!.on("data", (d) => { result.err += d; this.printed += d; });
+    // A command that hangs must fail its test, not stop the whole run.
+    const limit = setTimeout(() => { result.err += "HUNG"; child.kill("SIGKILL"); }, 90_000);
+    return new Promise((resolve) => { child.on("close", (code) => { clearTimeout(limit); resolve({ ...result, code }); }); });
+  }
+
+  /** Starts "salud login" and leaves it at its first question. */
+  async openLogin(): Promise<Login> {
+    const login = new Login(this, this.spawn("login"));
+    await login.sees("Press Enter when you are logged in");
+    return login;
+  }
+
+  /** A complete login by an invented person. */
+  async login(): Promise<void> {
+    const login = await this.openLogin();
+    await this.userLogsIn();
+    await login.type("");
+    await login.sees("right person?");
+    await login.type("y");
+    const { code } = await login.done;
+    if (code !== 0) throw new Error(`login failed: ${login.text}`);
+  }
+
+  /** What the person does in the window, seen from the portal. */
+  async userLogsIn(): Promise<void> {
+    this.portal.scenario.loggedIn = true;
+    const { loginTab, secondTab } = this.portal.scenario;
+    const tabs = 1 + Number(loginTab) + Number(secondTab);
+    await until(() => this.portal.ready >= tabs, 30_000);
+    await sleep(300);
+  }
+
+  owner(): { pid: number } { return JSON.parse(readFileSync(`${this.base}/session/owner.json`, "utf8")); }
+  chromes(): number[] { return processes(`--user-data-dir=${this.base}/`); }
+
+  async close(): Promise<void> {
+    if (process.env.SALUD_TEST_KEEP) return;
+    for (const pid of [...processes(this.config), ...this.chromes()]) try { process.kill(pid, "SIGKILL"); } catch { /* gone */ }
+    await until(() => !this.chromes().length);
+    await this.portal.close();
+    await sleep(100);
+    rmSync(this.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+}
+
+export class Login {
+  text = "";
+  child: ChildProcess;
+  done: Promise<Result>;
+  #from = 0;
+  constructor(world: World, child: ChildProcess) {
+    this.child = child;
+    child.stdout!.on("data", (d) => { this.text += d; });
+    child.stderr!.on("data", (d) => { this.text += d; });
+    this.done = world.finish(child);
+  }
+  async sees(words: string): Promise<void> {
+    await until(() => this.text.includes(words, this.#from), 30_000, () => `did not see "${words}" in:\n${this.text}`);
+    this.#from = this.text.length;
+  }
+  async type(line: string): Promise<void> { this.child.stdin!.write(`${line}\n`); }
+}
+
+export const sleep = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
+
+export async function until(test: () => boolean, limit = 15_000, why = () => `timed out: ${test}`): Promise<void> {
+  for (const end = Date.now() + limit; !test(); await sleep(50)) if (Date.now() > end) throw new Error(why());
+}
+
+export function processes(words: string): number[] {
+  return execFileSync("/bin/ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 64 << 20 })
+    .split("\n").filter((l) => l.includes(words) && !l.includes("/bin/ps")).map((l) => Number.parseInt(l, 10)).filter((p) => p !== process.pid);
+}

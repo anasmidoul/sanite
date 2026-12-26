@@ -1,0 +1,243 @@
+import type { Labels, Screen } from "./labels.ts";
+
+export type Query =
+  | { op: "person.open"; despiteDialog?: boolean }
+  | { op: "person.read" | "person.close" | "logout" | "logout.confirm" | "back" }
+  | { op: "list"; screen: Screen }
+  | { op: "open"; screen: Screen; index: number; signature: string }
+  | { op: "detail"; screen: Screen }
+  | { op: "expand" }
+  | { op: "inspect.open"; screen: Screen }
+  | { op: "inspect"; menuOnly: boolean; labels: string[]; tags: string[]; roles: string[] };
+
+export interface Card { section: string; name: string; before: string[]; after: string[] }
+
+export interface ListState {
+  onPath: boolean; header: boolean; busy: boolean; titled: boolean; framed: boolean; captcha: boolean; expired: boolean; dialog: boolean;
+  error: boolean; empty: boolean; odd: boolean; pager: boolean; notices: string[]; cards: Card[];
+}
+
+export type Row = [label: string, value: string];
+
+export interface DetailState {
+  onPath: boolean; busy: boolean; expired: boolean; error: boolean; title: string; alerts: string[];
+  /** Medication: the collapsible blocks, by key. */
+  blocks: Record<string, { open: boolean; rows: Row[]; meals: Row[] }>;
+  /** Appointment. */
+  ready: boolean; modality: string[]; rows: Row[]; contact: Row[];
+}
+
+/** [tag, role, label, own text, frame, children]: numbers only, so no page text can cross. -1 is absent, -2 is "something else". */
+export type Shape = [number, number, number, number, number, Shape[]];
+
+/**
+ * Runs inside the page, in an isolated world, as one self-contained function.
+ * It reads only what is displayed. It never touches cookies, storage, history entries, the referrer or full addresses.
+ * Its only clicks are the ones in "press" below.
+ */
+export function agent(q: Query, L: Labels, origin: string, loginPaths: string): unknown {
+  // Must stay first: this code can only ever look at a page on the exact LMS origin that is not a login page.
+  if (location.origin !== origin || new RegExp(loginPaths).test(location.pathname)) return { gone: true };
+
+  const norm = (s: string) => s.replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim().replace(/\s*:$/, "").toLowerCase();
+  const is = (s: string | null, labels: string[]) => s !== null && labels.some((l) => norm(l) === norm(s));
+  const seen = (el: Element) => el.checkVisibility({ checkVisibilityCSS: true }) && !el.closest('[aria-hidden="true"],[inert]');
+  const text = (el: Element | null | undefined) => (el instanceof HTMLElement ? el.innerText.trim() : "");
+  const all = (root: ParentNode | null, selector: string) => (root ? [...root.querySelectorAll(selector)].filter(seen) : []);
+  const labelled = (el: Element, labels: string[]) => is(el.getAttribute("aria-label"), labels) || is(text(el), labels);
+  const onPath = (path: string) => location.pathname.replace(/\/$/, "") === `/v2${path}`;
+
+  const press = (el: Element | undefined) => {
+    if (!(el instanceof HTMLElement)) return { pressed: false };
+    el.click();
+    return { pressed: true };
+  };
+
+  const main = all(document, '[role="region"],main').find((el) => is(el.getAttribute("aria-label"), L.main)) ?? null;
+  const dialogs = all(document, 'dialog,[role="dialog"]');
+  const menu = dialogs.find((d) => all(d, "h1,h2,h3").some((h) => is(text(h), L.profileMenu)));
+  const otherDialog = () => dialogs.some((d) => d !== menu);
+  const busy = () => all(main, '[role="progressbar"],[aria-busy="true"]').length > 0;
+  const alerts = () => all(main, '[role="alert"]').map(text).filter(Boolean);
+  const expired = () => all(document, '[role="alert"],[role="status"],p').some((el) => is(text(el), L.expired));
+
+  /** Elements that directly hold text. */
+  const leaves = (root: Element) =>
+    all(root, "*").filter((el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.nodeValue!.trim()));
+
+  function person() {
+    const header = menu?.querySelector("header");
+    if (!header) return { found: null };
+    const words = leaves(header).map(text).filter((t) => !is(t, L.profileMenu) && !is(t, L.changeProfile));
+    if (words.some((w) => !w)) return { found: null };
+    const at = words.findIndex((w) => is(w, L.consulting));
+    // Either [account] or [account, "Consultant", person]. Anything else is unclear.
+    if (at === -1) return { found: words.length === 1 ? { name: words[0], representedBy: null } : null };
+    return { found: words.length === 3 && at === 1 ? { name: words[2], representedBy: words[0] } : null };
+  }
+
+  const isPager = (el: Element) => labelled(el, L.pager) || /^\d{1,3}$/.test(text(el));
+
+  function cards(screen: Screen) {
+    const S = L[screen];
+    let section: string | null = null;
+    const found: { el: Element; card: Card }[] = [];
+    const filled = new Set<string>();
+    let odd = false;
+    const known = Object.entries(S.sections) as [string, string[]][];
+    for (const el of all(main, "h1,h2,h3,li,article,tr,button,[role=button],a")) {
+      const button = el.closest('button,[role="button"],a');
+      if (button && button !== el) continue;
+      if (/^H[12]$/.test(el.tagName)) {
+        section = known.find(([, labels]) => is(text(el), labels))?.[0] ?? (is(text(el), S.otherSections) ? "" : null);
+        if (section) filled.delete(section);
+        continue;
+      }
+      const heading = button ? all(el, "h3") : [];
+      if (heading.length) {
+        if (section === "" || is(text(heading[0]), S.otherSections)) continue;
+        const name = text(heading[0]);
+        const lines = all(el, "h3,p");
+        const at = lines.indexOf(heading[0]!);
+        const before = lines.slice(0, at).map(text);
+        const after = lines.slice(at + 1).map(text);
+        // Only what carries the mark of a real card may ever be pressed: "Vigència: ..." or "date · time".
+        // LMS leaves that line empty for a visit without a date.
+        const marked = screen === "meds" ? after.some((t) => L.meds.validity.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name) || (!name && heading.length > 1);
+        if (section === null || !marked) { odd = true; continue; }
+        filled.add(section);
+        found.push({ el, card: { section, name, before, after } });
+      } else if (section && (el.tagName === "H3" || (button && !isPager(el)) || (/^(LI|ARTICLE|TR)$/.test(el.tagName) && !all(el, "button h3,a h3,[role=button] h3").length))) {
+        odd = true; // Something is listed that is not a card we understand.
+      }
+    }
+    // A list heading with nothing readable under it is not an empty list.
+    for (const [key, labels] of known) if (all(main, "h2").some((h) => is(text(h), labels)) && !filled.has(key)) odd = true;
+    return { found, odd };
+  }
+
+  function list(screen: Screen): ListState {
+    const S = L[screen];
+    const { found, odd } = cards(screen);
+    const blocks = all(main, "h1,h2,h3,p,span,div").filter((el) => !el.closest("button,a"));
+    const said = (labels: string[]) => blocks.filter((el) => is(text(el), labels));
+    const shown = alerts();
+    const starting = (labels: string[]) => leaves(main ?? document.createElement("div")).map(text).filter((t) => labels.some((l) => norm(t).startsWith(norm(l))));
+    const counters = starting(L.counter);
+    const error = said(S.errors).length > 0;
+    return {
+      onPath: onPath(S.path),
+      header: all(document, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), L.profileButton)),
+      busy: busy(),
+      titled: all(main, "h1").some((h) => is(text(h), S.title)),
+      framed: all(main, "iframe").length > 0,
+      captcha: all(document, 'iframe[src*="captcha" i],iframe[src*="turnstile" i],iframe[src*="challenges." i]').length > 0,
+      expired: expired(),
+      dialog: otherDialog(),
+      error,
+      empty: !error && !odd && !found.length && !shown.length && said(S.empty).length > 0,
+      odd,
+      pager:
+        counters.length > 0 ||
+        all(main, 'button,a,[role="button"],[role="link"]').some(isPager) ||
+        all(main, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), L.pagerRegion)),
+      notices: [...new Set([...said(S.notices).map(text), ...counters, ...starting(L.filter), ...shown])],
+      cards: found.map((f) => f.card),
+    };
+  }
+
+  /** The block around one accordion button: the largest ancestor that holds no other accordion button. */
+  function blockOf(button: Element) {
+    let el = button;
+    while (el.parentElement && el.parentElement !== main && el.parentElement.querySelectorAll("button[aria-expanded]").length === 1) el = el.parentElement;
+    return el;
+  }
+
+  const accordions = () =>
+    all(main, "button[aria-expanded]").flatMap((button) => {
+      const key = Object.entries(L.medDetail).find(([, labels]) => is(text(button.querySelector("h1,h2,h3")) || text(button), labels))?.[0];
+      return key ? [{ key, button }] : [];
+    });
+
+  function detail(screen: Screen): DetailState {
+    const S = L[screen];
+    const state: DetailState = {
+      onPath: onPath(S.detailPath), busy: busy(), expired: expired(), error: all(main, "p").some((p) => is(text(p), S.errors)),
+      title: text(all(main, "h1").find((h) => !h.closest("button"))), alerts: alerts(), blocks: {}, ready: false, modality: [], rows: [], contact: [],
+    };
+    if (screen === "meds") {
+      for (const { key, button } of accordions()) {
+        const items = all(blockOf(button), "li");
+        const pairs = (tag: string) =>
+          items.map((li) => [...li.children].filter((c) => c.tagName === tag)).filter((c) => c.length === 2).map((c): Row => [text(c[0]), text(c[1])]);
+        state.blocks[key] = { open: button.getAttribute("aria-expanded") === "true", rows: pairs("P"), meals: pairs("SPAN") };
+      }
+      return state;
+    }
+    const parts = all(main, "h2,h3,p");
+    const start = parts.findIndex((el) => el.tagName === "H2" && is(text(el), L.appointmentInfo));
+    state.ready = start !== -1;
+    const first = parts.findIndex((el, i) => i > start && el.tagName === "H3");
+    if (state.ready && first !== -1) state.modality = parts.slice(start + 1, first).map(text).filter(Boolean);
+    for (const el of parts) {
+      const next = el.nextElementSibling;
+      if (next?.tagName !== "P") continue;
+      if (el.tagName === "H3") state.rows.push([text(el), text(next)]);
+      else if (el.tagName === "P" && is(text(el), L.appointmentCentre)) state.contact.push([text(el), text(next)]);
+    }
+    return state;
+  }
+
+  function shape(el: Element, labels: string[], tags: string[], roles: string[]): Shape {
+    const find = (values: string[], value: string | null) => (value === null || !value.trim() ? -1 : ((i) => (i < 0 ? -2 : i))(values.findIndex((v) => norm(v) === norm(value))));
+    const own = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.nodeValue!).join(" ");
+    let frame = 0;
+    let kids: Element[] = el.tagName.toLowerCase() === "svg" ? [] : [...el.children, ...(el.shadowRoot?.children ?? [])];
+    if (el instanceof HTMLIFrameElement) {
+      // Pages from any other site stay unreadable here: the browser itself returns nothing for them.
+      const body = el.contentDocument?.body;
+      frame = body ? 1 : 2;
+      kids = body ? [body] : [];
+    }
+    kids = kids.filter((k) => !/^(script|style|noscript|template|link|meta)$/i.test(k.tagName) && k.checkVisibility({ checkVisibilityCSS: true }));
+    return [find(tags, el.tagName), find(roles, el.getAttribute("role")), find(labels, el.getAttribute("aria-label")), find(labels, own), frame, kids.map((k) => shape(k, labels, tags, roles))];
+  }
+
+  switch (q.op) {
+    case "person.open":
+      // A notice may be waiting for an answer that only the user can give.
+      if (otherDialog() && !q.despiteDialog) return { pressed: false, dialog: true };
+      if (menu) return { pressed: true };
+      return { ...press(all(document, "button,a,[role=button]").find((el) => is(el.getAttribute("aria-label"), L.profileButton))), loaded: document.readyState === "complete" };
+    case "person.read":
+      return person();
+    case "person.close":
+      return menu ? press(all(menu, "button,a,[role=button]").find((el) => labelled(el, L.profileMenuClose))) : { pressed: true };
+    case "logout":
+      return press(menu && all(menu, "button,a,[role=button]").find((el) => labelled(el, L.logout)));
+    case "logout.confirm": {
+      // Only the button in the window that asks exactly this question.
+      const question = dialogs.find((d) => leaves(d).some((el) => is(text(el), L.logoutQuestion)));
+      return press(question && all(question, "button").find((el) => is(text(el), L.logoutAccept)));
+    }
+    case "list":
+      return list(q.screen);
+    case "open": {
+      const { found } = cards(q.screen);
+      return JSON.stringify(found.map((f) => f.card)) === q.signature ? press(found[q.index]?.el) : { pressed: false };
+    }
+    case "inspect.open":
+      return press(otherDialog() ? undefined : cards(q.screen).found[0]?.el);
+    case "detail":
+      return detail(q.screen);
+    case "expand": {
+      const closed = accordions().find((a) => a.button.getAttribute("aria-expanded") === "false");
+      return press(closed?.button);
+    }
+    case "back":
+      history.back();
+      return { pressed: true };
+    case "inspect":
+      return shape((q.menuOnly && menu) || document.body, q.labels, q.tags, q.roles);
+  }
+}

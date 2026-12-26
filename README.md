@@ -1,0 +1,163 @@
+# salud
+
+A command-line tool for macOS that shows you **your own** active prescriptions and upcoming appointments
+from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
+
+You log in yourself, in a normal Chrome window. The tool then reads what the site shows on screen and prints it
+in your terminal. It only reads. It never asks for your password, and it cannot book, change or cancel anything.
+
+> **Unofficial.** This project is not made, approved or supported by the Generalitat de Catalunya, the
+> Departament de Salut or CatSalut. It gives no medical advice. If something here and La Meva Salut disagree,
+> La Meva Salut is right.
+
+## Read this before you use it
+
+- **Your access could be suspended.** The [terms of La Meva Salut](https://lamevasalut.gencat.cat/v2/avis-legal)
+  say nothing about automation. They do restrict copying the site's content, and they let the service suspend
+  your access if you break the terms. That risk falls on you, the patient. Read them and decide for yourself.
+- **Don't run it inside an AI assistant unless you mean to share the result.** If you run `salud` from Claude Code,
+  Cursor, Codex or a similar tool, everything it prints is sent to that AI provider. Use a separate terminal app.
+- **Use it only for a record you are allowed to see**: your own, or one La Meva Salut lets you open as a representative.
+- **It has only been tried briefly on a real account.** No real prescription or appointment has been checked field by field
+  yet. See [What was tested](#what-was-tested).
+
+## Install
+
+You need macOS, [Node.js](https://nodejs.org) 24 or later, and Google Chrome in `/Applications`.
+
+```sh
+cd salud-cli       # the folder with this README
+npm ci             # installs the build tools and builds the tool
+npm link           # makes "salud" available in every terminal (undo: npm rm -g salud-cli)
+```
+
+If you skip `npm link`, write `node dist/main.js` wherever this page says `salud`.
+
+## Use
+
+```sh
+salud login          # opens Chrome. Log in, wait for the home page, come back and press Enter
+salud meds           # active prescriptions
+salud appointments   # upcoming appointments
+salud logout         # logs out, closes Chrome, deletes its data
+```
+
+La Meva Salut must be in **Catalan or Spanish**. If it shows its cookie notice, answer it before you press Enter: Chrome
+starts empty, so the notice comes back at every login.
+
+After you press Enter, `login` shows the name of the person whose record is open and asks if it is the right one.
+If you can open several people's records, choose the person in the Chrome window first.
+
+| Command | What it does |
+|---|---|
+| `salud login` | Opens a new Chrome window and starts a session |
+| `salud meds [--json]` | Name, active ingredient, dose, route, duration, validity, comments, prescriber, last dispensing, availability |
+| `salud appointments [--json]` | Date, time, type, centre, place, service, professional, notes |
+| `salud status` | Whether a session is open. Shows no health data |
+| `salud logout` | Presses La Meva Salut's own "Tancar sessió" and accepts its question, closes Chrome and deletes the profile |
+| `salud inspect meds`<br>`salud inspect appointments` | The structure of the page without your data, to [report a problem](#reporting-a-problem) |
+
+While a command runs, leave the Chrome window alone. The session closes by itself after 15 minutes without a
+command, or 60 minutes in total. Then you log in again. The tool never logs in for you or keeps a session alive.
+
+Medical text is printed exactly as La Meva Salut shows it, in Catalan or Spanish. The tool does not translate or
+interpret it. It only removes characters that could control your terminal.
+
+### When something goes wrong
+
+"No active prescriptions" or "no upcoming appointments" is printed **only** when La Meva Salut itself says so.
+Every failure has its own message on the error output and its own exit code, and prints no list.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Done |
+| 3 | No session is open |
+| 4 | La Meva Salut ended the session |
+| 5 / 6 | It is not clear whose record is open / the record changed to another person |
+| 7 | A waiting room, a check, a notice, a refusal or another language. The tool stops and leaves it to you |
+| 8 | The page looks different from what the tool knows |
+| 9 | Your account has the old version of that screen, which is not supported yet |
+| 10 | A temporary fault, or the page was too slow |
+| 11 / 13 | Another command is running / a session is already open |
+| 15 | Stopped before finishing |
+| 16 / 17 | The login is not finished / more than one tab is open |
+| 18 | The Chrome window was closed |
+| 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
+
+`(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
+recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool read.
+
+### JSON
+
+`--json` prints one object: `schemaVersion`, `source`, `kind`, `readAt`, `person`, `representedBy`
+(the account holder, when the record is somebody else's), `status` (`ok` or `empty`), `allPagesRead`, `lmsNotices`,
+`limits` and `items`. A field that was not found is `null`, and its name is listed in
+that item's `notFound`. If the command fails, nothing is printed on the standard output, so check the exit code.
+
+## Known limits
+
+- La Meva Salut may not show everything. Some centres are not connected to its agenda, and it can hide a
+  source of appointments that fails to load without saying so. Medicines dispensed by a hospital are not listed.
+- La Meva Salut can show its "nothing prescribed" message while prescriptions are still loading. The tool believes it
+  only after the page has stopped loading and the message has stayed for 30 seconds. If the page never settles, you
+  get a temporary fault (exit code 10), not an empty list. Still, if you expected something, check the window.
+- Old screens shown inside a frame and the Aranese version of the site are not read. For a list with several pages, only
+  the first page is read, with a warning.
+- What you read is recorded by La Meva Salut as your own visit, like any other.
+
+## Your privacy
+
+- Chrome starts with a new, empty, temporary profile. Your everyday Chrome is not touched.
+- Until you press Enter in the terminal, the tool sends **nothing** to that Chrome window, so it cannot see your
+  login. A test checks that not one byte is sent.
+- It never reads cookies, storage, tokens or browsing history. It never calls the site's private interface. After you
+  press Enter it asks Chrome for the address of the open tab, and keeps only one word of it, such as "login page".
+- The tool writes no health data to disk and sends nothing anywhere. It has no telemetry and no log. Chrome itself
+  keeps a cache inside the temporary profile, in `~/Library/Caches/salud-cli`, which is deleted when the session
+  ends. After a crash or power cut, the next `salud` command deletes it.
+- Your terminal may keep what was printed in its scrollback.
+- If the session ends by timeout or by closing Chrome, the tool does not press "Tancar sessió". The login data is deleted
+  with the profile, but it is not known when La Meva Salut ends the login on its side. Use `salud logout` when you can.
+- **Other programs running as your macOS user can use an open session.** They could ask the tool for the same
+  lists you can, or read the temporary profile. macOS does not separate programs of the same user. Log out when
+  you finish, and don't use the tool on a computer you don't trust.
+
+## Reporting a problem
+
+`salud inspect meds` prints only tag names, roles, counts and labels from a fixed list in the tool's own code. All
+other text becomes `(text hidden)`. Counts can still show how many prescriptions or appointments you have, and
+whether the first one has notes or a last dispensing. Read the report before you share it, and never share the output of `meds` or `appointments`.
+
+If `login` cannot recognise the page at all, type `inspect` instead of only pressing Enter. The window then stays open
+for `salud inspect` alone; `meds` and `appointments` refuse to work.
+
+## What was tested
+
+| | Invented portal (automated, real Chrome) | Real site |
+|---|---|---|
+| Login by hand, then finding the tab and the person | yes | yes, 24 December 2026, one account, in Catalan |
+| Opening both screens and `inspect` | yes | yes, same day. That account has the new version of both |
+| Reading a prescription or an appointment, field by field | yes | **not yet** |
+| Logout, including the site's own question | yes | yes, same day |
+| Session expiry, waiting room, old screens, Spanish | yes | **not yet** |
+
+The parts that read a single prescription or appointment were written from La Meva Salut's public page code. Until somebody
+has compared them with a real record, check what the tool prints against the site.
+
+## Development
+
+```sh
+npm run check   # types, lint and tests. Needs Chrome; takes about two minutes
+```
+
+The tests run the real commands and real Chrome against an invented portal with invented people
+([test/portal.ts](test/portal.ts)). Never develop against your own record with an AI assistant watching.
+
+- [src/cli.ts](src/cli.ts): commands and messages
+- [src/daemon.ts](src/daemon.ts): the background process that owns Chrome and the private socket
+- [src/lms.ts](src/lms.ts): steps through the site; [src/agent.ts](src/agent.ts): the only code that runs inside the page
+- [src/labels.ts](src/labels.ts): every Catalan and Spanish text the tool looks for
+
+## Licence
+
+[MIT](LICENSE). La Meva Salut and its texts belong to the Generalitat de Catalunya and CatSalut, which have nothing to do with this tool.

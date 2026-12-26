@@ -1,0 +1,35 @@
+// Every failure the user can see. Messages are fixed text: they never carry page text, names or addresses.
+export const ERRORS = {
+  internal: [1, "Something went wrong inside the tool. Nothing was read."],
+  usage: [2, "Unknown command. Run: salud help"],
+  not_logged_in: [3, "No session is open. Run: salud login"],
+  session_expired: [4, "La Meva Salut ended the session. The window was closed. Run: salud login"],
+  person_unclear: [5, "Could not tell whose record is open. Choose a person in the La Meva Salut window, then try again."],
+  person_changed: [6, "The record now open is not the person you confirmed at login. Nothing is shown. Choose that person again in the Chrome window, or run salud logout and then salud login."],
+  blocked: [7, "La Meva Salut is showing a page that needs you: a waiting room, a check, a notice, a refusal, or the site in a language other than Catalan or Spanish. Look at the Chrome window. The tool stopped and will not work around it."],
+  page_changed: [8, "The page does not look as expected, so nothing is shown. This does NOT mean the list is empty. Check it in the Chrome window."],
+  old_screen: [9, "Your account has the old version of this screen, which this tool cannot read yet. This does NOT mean the list is empty. You can run: salud inspect meds (or appointments)"],
+  temporary: [10, "La Meva Salut did not answer properly. This does NOT mean the list is empty. Try again in a few minutes."],
+  busy: [11, "Another salud command is still running. Wait for it to finish."],
+  unsafe_session: [12, "The session folder does not belong to you or is open to others. The tool will not use it."],
+  already_open: [13, "A session is already open. Run: salud logout first."],
+  chrome_missing: [14, "Google Chrome could not be started. Install it in /Applications."],
+  cancelled: [15, "Stopped before finishing. Nothing is shown."],
+  login_unfinished: [16, "The login does not look finished. Go to the La Meva Salut home page in the Chrome window, then try again."],
+  several_tabs: [17, "More than one tab is open in the login window. Keep only the La Meva Salut tab, then try again."],
+  session_closed: [18, "The Chrome window was closed or the time limit passed, so the session ended. Run: salud login"],
+  unsupported: [19, "This version only works on macOS."],
+} as const satisfies Record<string, readonly [number, string]>;
+
+export type ErrorCode = keyof typeof ERRORS;
+
+export class SaludError extends Error {
+  readonly code: ErrorCode;
+  constructor(code: ErrorCode) {
+    super(code);
+    this.code = code;
+  }
+}
+
+/** Unknown failures become "internal": their own message could hold page text. */
+export const codeOf = (error: unknown): ErrorCode => (error instanceof SaludError ? error.code : "internal");
