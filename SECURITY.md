@@ -20,7 +20,7 @@ Found something wrong in La Meva Salut itself? That is not our site. Tell its op
 Anything that lets health data, the login or the open session reach somebody it should not. For example:
 
 - another macOS user, a web page or a document that can read the session, or make the tool do something;
-- the tool or an AI program sending, changing or cancelling a booking, or pressing anything else that changes data;
+- the tool sending a booking without the `yes` in the terminal or the AI's own request to send it, twice, or for another person, day, hour or reason than it showed; or changing or cancelling one, or pressing anything else that changes data;
 - the tool reading a page before you press Enter at login;
 - page text that reaches an error message, a log, a file or the output of `salud inspect`;
 - an AI program that reads the record without the `yes` at `salud login --ai`, or gets more than the tools it is offered;
@@ -31,7 +31,8 @@ Anything that lets health data, the login or the open session reach somebody it 
 
 - Programs that run as **your own** macOS user can use an open session. macOS does not separate them.
 - What an AI program reads, it can keep and send. `salud` warns first and cannot take it back.
+- An AI program that you gave access can book a visit. The tool cannot check that you asked for it.
 - The text of a report can contain your name and identity numbers.
-- An AI program that can use your mouse or your terminal can do there what you can, also press the last button of a booking on screen.
+- An AI program that can use your mouse or your terminal can do there what you can.
 
 Only the newest version gets fixes.

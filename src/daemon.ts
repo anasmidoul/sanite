@@ -28,16 +28,17 @@ export const isSlots = (text: string) => { const [found, , day] = SLOTS.exec(tex
 export const isBook = (text: string) => isAhead(BOOK.exec(text)?.[2] ?? "");
 export const isCommand = (text: string): text is Command => text === "status" || text === "logout" || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text) || isSlots(text) || isBook(text);
 /**
- * What "salud book" sends by itself after it handed over the window: it is still waiting for the person; look at the agenda; the person
- * settled an earlier booking. Nobody can type them as a command. Of these, an AI can only have the agenda looked at.
+ * What "salud book" sends by itself after it handed over the window: it is still waiting for the person; the person said yes, so
+ * send it and look at the agenda; only look at the agenda; the person settled an earlier booking. Nobody can type them as a command.
+ * Of these, an AI can only have the agenda looked at, and send what it prepared. Who sends must name the prepared slot again.
  */
-export type BookStep = "book hold" | "book check" | "book agenda" | "book settled";
-const isBookStep = (text: string): text is BookStep => ["book hold", "book check", "book agenda", "book settled"].includes(text);
-/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report or reason of a list it got, a booking for the person to send, and the status. */
-export type AiCommand = `ai ${"status" | ListCommand | "slots" | `${"reports" | "slots" | "book"} ${number}-${string}` | "book check"}`;
+export type BookStep = "book hold" | `book send ${string}` | "book check" | "book agenda" | "book settled";
+const isBookStep = (text: string): text is BookStep => ["book hold", "book check", "book agenda", "book settled"].includes(text) || (text.startsWith("book send ") && isBook(text.replace(" send", "")));
+/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report or reason of a list it got, one booking, and the status. */
+export type AiCommand = `ai ${"status" | ListCommand | "slots" | `${"reports" | "slots" | "book" | "book send"} ${number}-${string}` | "book check"}`;
 const isAiCommand = (text: string): text is AiCommand => {
   if (["ai status", "ai slots", "ai book check"].includes(text)) return true;
-  const asked = text.slice(3);
+  const asked = text.slice(3).replace(/^book send /, "book ");
   return text.startsWith("ai ") && (isList(asked) || (AI_ID.test(asked) && !asked.endsWith(" --window") && isCommand(asked.replace(AI_ID, "$1 $2"))));
 };
 
@@ -50,8 +51,9 @@ export interface Status { state: "waiting for login" | "not confirmed" | "open";
 /** What an AI gets: no name. Only whether the record is the account holder's own, and which login it comes from. */
 export type Unnamed<T extends { person: Person }> = Omit<T, "person"> & { ownRecord: boolean; sessionStarted: string };
 
-/** What the agenda shows at the day and hour of a prepared booking. */
-export interface CheckedBooking { visit: unknown; ownRecord: boolean; sessionStarted: string }
+/** What the agenda shows at the day and hour of a prepared booking, and the page LMS opened after the tool sent it. "other": the tool did not press the last button. */
+export interface Sent { visit: string[] | null; page: "confirmed" | "refused" | "other" | null }
+export interface CheckedBooking extends Sent { ownRecord: boolean; sessionStarted: string }
 
 /** The background process: owns Chrome, the profile and the socket, for one login. */
 export async function runDaemon(options: Options): Promise<void> {
@@ -67,8 +69,8 @@ export async function runDaemon(options: Options): Promise<void> {
   let state: Status["state"] = "waiting for login";
   /** Only the person at the terminal can set this, while logging in. */
   let aiAllowed = false;
-  /** The slot that the person had in the window to send, until the agenda shows it, and the terminals that wait for them meanwhile. */
-  let handed: { day: string; time: string } | undefined;
+  /** The slot that was left on screen to be sent, until the agenda shows it, and the terminals that wait for the person meanwhile. "asked": the words that prepared it. "sent": the last button may have been pressed. */
+  let handed: { asked: string; day: string; time: string; sent: boolean } | undefined;
   const waiting = new Set<Socket>();
   /** Whether the person has seen the agenda since the last booking was handed over. */
   let agendaSeen = false;
@@ -102,7 +104,7 @@ export async function runDaemon(options: Options): Promise<void> {
   const reply = (message: Reply) => { if (process.connected) process.send!(message, () => {}); };
 
   /** One command at a time. The caller going away stops it. */
-  async function exclusive<T>(job: (lms: Lms, unsent: boolean) => Promise<T>, reader: Reader = "person"): Promise<T> {
+  async function exclusive<T>(job: (lms: Lms, unsent: boolean) => Promise<T>, reader: Reader = "person", sends = false): Promise<T> {
     if (running) throw new SaludError("busy");
     if (!lms || ending) throw new SaludError("not_logged_in");
     const active = lms;
@@ -115,12 +117,12 @@ export async function runDaemon(options: Options): Promise<void> {
         if (handed || reader === "ai") throw new SaludError("still_sending");
         return false; // Any other page of LMS that never ends loading does not stop the person.
       }));
-      if (unsent && reader === "ai") throw new SaludError("booking_waiting"); // Only the person takes it away.
+      if (unsent && reader === "ai" && !sends) throw new SaludError(handed?.sent ? "still_sending" : "booking_waiting"); // Only the person takes it away.
       try {
         return await job(active, unsent);
       } finally {
         // Once an unsent slot is taken away, a visit at that hour is another one.
-        if (unsent && !leaving && !(await active.unsent().catch(() => false))) handed = undefined;
+        if (unsent && !handed?.sent && !leaving && !(await active.unsent().catch(() => false))) handed = undefined;
       }
     })();
     try {
@@ -137,11 +139,11 @@ export async function runDaemon(options: Options): Promise<void> {
 
   async function handle(command: Command | AiCommand | BookStep, reader: Reader = "person", list?: string): Promise<unknown> {
     if (isAiCommand(command)) {
-      const asked = command.slice(3) as Command | "book check";
+      const asked = command.slice(3) as Command | BookStep;
       if (asked === "status") return handle(asked);
       if (!aiAllowed) throw new SaludError(person ? "ai_off" : "login_unfinished");
       if (waiting.size) throw new SaludError("booking_waiting");
-      if (asked === "book check") return { visit: await handle(asked, "ai"), ownRecord: person?.representedBy === null, sessionStarted } satisfies CheckedBooking;
+      if (asked.startsWith("book send ") || asked === "book check") return { ...((await handle(asked, "ai")) as Sent), ownRecord: person?.representedBy === null, sessionStarted } satisfies CheckedBooking;
       const { person: { representedBy }, ...rest } = (await handle(asked.replace(AI_ID, "$1 $2") as Command, "ai", AI_ID.exec(asked)?.[3])) as ReadResult | OpenedReport | Booking;
       return { ...rest, ownRecord: representedBy === null, sessionStarted } satisfies Unnamed<ReadResult | OpenedReport | Booking>;
     }
@@ -153,7 +155,8 @@ export async function runDaemon(options: Options): Promise<void> {
     if (leaving) throw new SaludError("session_closed");
     if (state === "waiting for login") throw new SaludError("login_unfinished");
     // Any other command would take the page away while the person is about to send it.
-    if (waiting.size && command !== "book check") throw new SaludError("busy");
+    const wantsToSend = command.startsWith("book send ");
+    if (waiting.size && !wantsToSend && command !== "book check") throw new SaludError("busy");
     const inspected = INSPECTIONS.find((s) => command === `inspect ${s}`);
     if (inspected) return exclusive((l) => l.inspect(inspected));
     const confirmed = person;
@@ -168,25 +171,34 @@ export async function runDaemon(options: Options): Promise<void> {
       handed = undefined;
       return closeQuestion(options.base);
     }
-    if (command === "book check") {
+    if (wantsToSend || command === "book check") {
       if (!handed) throw new SaludError(hasQuestion(options.base) ? "booking_unknown" : "no_booking");
-      const { day, time } = handed;
+      const slot = handed;
+      // Only who prepared it has these words. An AI can have another slot in mind by now than the one on screen.
+      if (wantsToSend && command !== `book send ${slot.asked}`) throw new SaludError(slot.sent ? "booking_open" : "booking_waiting");
+      const sends = wantsToSend && !slot.sent; // Never twice.
+      let page: Sent["page"] = null;
       const visit = await exclusive(async (l, unsent) => {
-        const found = await l.visitAt(day, time, confirmed);
-        return unsent ? null : found; // Nobody sent it.
-      }, reader);
+        if (sends) page = unsent ? await l.send(confirmed, () => { slot.sent = true; }) : "other";
+        if (unsent && page === "other") return await l.showWindow(), null; // The page is the person's.
+        const found = await l.visitAt(slot.day, slot.time, confirmed).catch((error: unknown) => {
+          if (page !== "confirmed" && page !== "refused") throw error;
+          return null; // What LMS already said must not get lost.
+        });
+        return unsent && !slot.sent ? null : found; // Nobody sent it.
+      }, reader, sends);
       if (visit) {
         closeQuestion(options.base);
         handed = undefined;
       }
-      return visit;
+      return { visit, page } satisfies Sent;
     }
     const [, number, day, time] = BOOK.exec(command) ?? [];
     if (day && time) {
       return exclusive(async (l) => {
         if (hasQuestion(options.base)) throw new SaludError("booking_open");
         // Before the slot is on screen, where the person could send it: whatever happens next, it is remembered.
-        const chosen = () => { openQuestion(options.base); agendaSeen = false; handed = { day, time }; };
+        const chosen = () => { openQuestion(options.base); agendaSeen = false; handed = { asked: `${number}${list ? `-${list}` : ""} ${day} ${time}`, day, time, sent: false }; };
         const forget = () => { closeQuestion(options.base); handed = undefined; };
         const booking = await l.booking({ number: Number(number), day, time }, confirmed, reader, list, chosen).catch((error: unknown) => { if (codeOf(error) === "slot_gone") forget(); throw error; });
         if (booking.outcome === "ready") await l.showWindow();

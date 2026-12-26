@@ -202,12 +202,26 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
     const row = (label: string, id: string, value: string) => [el("p", {}, label), el("p", trick === "no ids" ? {} : { id: `proposal-${id}-value` }, value)];
     const type = s.proposal === "document" ? t("Sol·licitud de document mèdic", "Solicitud de documento médico") : `${t("Sol·licitud de cita per a visita", "Solicitud de cita para visita")} ${phone ? "" : t("mèdica ", "médica ")}${kind}`;
     const head = [exit(), el("p", { id: "page-type-heading" }, type), el("h1", { id: "page-title" }, trick === "wrong title" ? t("Seguiment d'un problema de salut crònic", "Seguimiento de un problema de salud crónico") : title)];
-    const send = (required = false) => [el("h2", {}, required ? t("Motiu (Obligatori)", "Motivo (Obligatorio)") : t("Comentaris addicionals", "Comentarios adicionales")), el("p", {}, "x"), el("textarea", { id: "comments-textarea" }, S.comment!), button(t("Enviar sol·licitud", "Enviar solicitud"), () => track("BOOK"), { id: "submit-button" })];
+    const send = (required = false) => [el("h2", {}, required ? t("Motiu (Obligatori)", "Motivo (Obligatorio)") : t("Comentaris addicionals", "Comentarios adicionales")), el("p", {}, "x"), el("textarea", { id: "comments-textarea" }, S.comment!), button(t("Enviar sol·licitud", "Enviar solicitud"), () => { if (!byUser) track("BOOK"); if (trick !== "send dead") void submit(`sent by the ${byUser ? "user" : "tool"}`); }, { id: "submit-button", ...(trick === "send off" ? { disabled: "" } : {}) })];
+    let slotSent = "";
+    let byUser = false;
+    async function submit(by: string) {
+      if (trick === "send asks") return void document.body.append(el("div", { role: "dialog" }, el("h2", {}, "Ja tens una altra cita. Vols continuar?"), button("Continuar")));
+      if (trick === "slot stays") document.querySelector("h1")!.replaceWith(el("h1", { id: "page-title" }, title));
+      else if (trick !== "late error") root.replaceChildren(trick === "silent sending" ? el("p", {}, "...") : spinner());
+      await wait(s.sendDelay);
+      if (trick === "send error") return root.replaceChildren(...head, alert("alert", failure()));
+      if (trick === "late error") return root.prepend(alert("alert", failure()));
+      if (trick !== "send refused") await fetch(`/book?${slotSent}`);
+      track(by);
+      if (current()) go(`${BOOKING}/${trick === "send refused" ? "error-solicitud" : "confirmada"}`);
+    }
     if (s.proposal === "error") return root.replaceChildren(...head, alert("alert", failure()));
     if (s.proposal === "unavailable") return root.replaceChildren(...head, alert("alert", t("No es pot tramitar la sol·licitud de cita en línia perquè el teu metge/ssa no está disponible.", "No se puede tramitar la solicitud de cita en línea porque tu médico/a no está disponible.")));
     if (s.proposal === "none") return root.replaceChildren(...head, alert("alert", t("Ara mateix no hi ha cites disponibles en línia per a aquest motiu de consulta amb el teu  Metge/essa.", "Ahora mismo no hay citas disponibles en línea para este motivo de consulta con tu Médico/a.")),
       el("p", {}, t("Posa't en contacte amb el teu centre d'", "Ponte en contacto con tu centro de "), el("strong", {}, t("atenció primària", "atención primaria")), t(" perquè t'ajudin a trobar l'opció més adequada.", " para que te ayuden a encontrar la opción más adecuada.")), el("a", { href: "#", onclick: pressing("CENTRE") }, t("Veure dades del centre", "Ver datos del centro")));
     const [day, time] = chosen ? (trick === "other hour" ? [chosen[0], "18:45"] : trick === "other day" ? ["2033-01-12", chosen[1]] : chosen) : s.first.split(" ");
+    slotSent = `day=${day}&time=${time}`;
     const slot = !["document", "request"].includes(s.proposal);
     const messages = [
       title === t("Cita per a la renovació de la baixa mèdica", "Cita para la renovación de la baja médica") ? alert("status", t("La baixa laboral no es pot sol·licitar per aquest canal, cal adreçar-se al centre d'atenció primària (CAP).", "La baja laboral no se puede solicitar por este canal; es necesario dirigirse al centro de atención primaria (CAP).")) : null,
@@ -225,22 +239,30 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
       ...row(t("Servei", "Servicio"), "service", missing(t("Medicina de família", "Medicina de familia"))), trick === "no centre" ? null : el("p", {}, nasty(S.centre!)), ...row(t("Professional", "Profesional"), "professional", missing(`${nasty(S.professional!)} - ${t("Metge/essa", "Médico/a")}`)),
       phone ? status(`${t("Aquesta visita es farà per telèfon al número", "Esta visita se hará por teléfono al número")} ${S.phone}. ${t("Si necessites modificar alguna dada, posa’t en contacte amb el teu centre.", "Si necesitas modificar algún dato, ponte en contacto con tu centro.")}`) : null),
       ...send(s.proposal === "request" || trick === "must write"));
-    // The invented user presses it, not the tool: that would leave "BOOK" behind.
+    // The invented user sends it by hand. The tool's own press leaves "BOOK" behind.
     const timer = setInterval(async () => {
       if (!current()) return clearInterval(timer);
       const { userSends } = await (await fetch("/scenario")).json();
       if (!userSends || !current()) return;
+      if (userSends === "swaps") return void (sessionStorage.ward = "1");
       clearInterval(timer);
       if (userSends === "changes") return go(`${BOOKING}/proposta/modificar-data`);
-      root.replaceChildren(trick === "silent sending" ? el("p", {}, "...") : spinner());
-      await wait(s.sendDelay);
-      await fetch(`/book?day=${day}&time=${time}`);
-      track("sent by the user");
-      if (current()) go(`${BOOKING}/confirmada`);
+      if (userSends === "leaves") return go(BOOKING);
+      const press = () => { byUser = true; document.getElementById("submit-button")!.click(); byUser = false; };
+      if (userSends === true) return press();
+      new MutationObserver((_, watch) => {
+        const menu = document.querySelector<HTMLElement>("dialog.menu header");
+        if (!menu) return;
+        watch.disconnect();
+        press();
+        if (userSends === "during the check") return;
+        menu.style.visibility = "hidden";
+        setTimeout(() => { menu.style.visibility = ""; }, 2_500);
+      }).observe(document.body, { childList: true });
     }, 100);
     if (trick === "dialog") document.body.append(el("div", { role: "dialog" }, el("h2", {}, "Avís nou"), button("Acceptar")));
   }
-  const confirmed = (root: HTMLElement) => root.replaceChildren(el("h1", {}, "Cita confirmada"), button(t("Veure cita a l'agenda", "Ver cita en la agenda")), button(t("Sortir", "Salir")));
+  const confirmed = (root: HTMLElement) => root.replaceChildren(el("h1", {}, "Cita confirmada"), button(t("Veure cita a l'agenda", "Ver cita en la agenda")), button(t("Sortir", "Salir"), () => go(BOOKING)));
   /** LMS comes here by itself when 7 appointments are waiting. */
   function refused(root: HTMLElement) {
     root.replaceChildren(el("p", { "aria-hidden": "true" }, "Sol·licitud de cita"), el("h1", { "aria-hidden": "true" }, "x"), s.bookingTrick === "other failure" ? alert("alert", failure()) : alert("alert", t("Es podrà crear una nova sol·licitud quan les actuals s’hagin gestionat.", "Se podrá crear una nueva solicitud cuando las actuales se hayan gestionado."), t("Per més informació, posa't en contacte amb el teu centre d'atenció primària (CAP)", "Para más información, ponte en contacto con tu centro de atención primaria (CAP)")),

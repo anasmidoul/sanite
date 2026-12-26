@@ -184,13 +184,15 @@ describe("free slots", { concurrency: 3 }, () => {
   test("questions, unknown messages, windows and pages stop the tool", () => steps(async (go, w) => {
     await go({}, "slots");
     for (const bookingTrick of ["strange message", "question", "must write", "dialog", "leaves"] as const) {
+      w.portal.hits.length = 0;
       failed(await go({ bookingTrick }, "slots", "2"), 7);
       assert.deepEqual(w.portal.clicks, ["request", "reason Febre"], bookingTrick);
+      assert.equal(w.portal.hits.filter((h) => h.endsWith("/agenda")).length, 1, bookingTrick); // The person must see it, so the tool does not go back there.
     }
     // What was read stays true if the page cannot be left. It is said.
     const stays = await go({ bookingTrick: "no way out" }, "slots", "2");
     assert.equal(stays.code, 0, stays.err);
-    assert.match(stays.out, /09:30 {2}10:15[^]*Note: The tool could not leave the booking page by itself\. Nothing was sent/);
+    assert.match(stays.out, /09:30 {2}10:15[^]*Note: The tool could not leave the booking page by itself\. It sent nothing/);
     failed(await go({ bookingTrick: "calendar message" }, "slots", "2"), 7);
     failed(await go({ bookingTrick: "check" }, "slots", "2"), 7);
     const stopped = await go({ bookingTrick: "strange message" }, "slots", "2");

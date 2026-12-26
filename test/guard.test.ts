@@ -68,16 +68,17 @@ describe("what may never be pressed", () => {
     assert.equal(answer.exceptionDetails, undefined, JSON.stringify(answer.exceptionDetails));
     return answer.result.value;
   };
-  /** Draws a page, changes it, runs one query on it as the tool does, and counts every click, whatever was hit. */
-  const press = async (query: Query, path: string, html: string, change = "") => {
+  /** Draws a page, changes it, and runs one query on it as the tool does. */
+  const run = async (query: Query, path: string, html: string, change = "") => {
     // Chrome drops address changes when there are too many of them, without a word.
     assert.ok(await page(`if(location.pathname!==${JSON.stringify(`/v2${path}`)})history.replaceState(null,"",${JSON.stringify(`/v2${path}`)});location.pathname===${JSON.stringify(`/v2${path}`)}`));
     await page(`{document.body.innerHTML=${JSON.stringify(html.replace(/ T(?=[ >])/, ' data-t=""'))};globalThis.clicks=0;{const t=document.querySelector("[data-t]");${change}}}`);
     const { frameTree } = await chrome.send("Page.getFrameTree", {}, session);
     const { executionContextId } = await chrome.send("Page.createIsolatedWorld", { frameId: frameTree.frame.id }, session);
-    const answer = await page(`(${agent.toString()})(${JSON.stringify(query)},${JSON.stringify(LABELS)},${JSON.stringify(w.portal.origin)},${JSON.stringify(LOGIN_PATHS.source)})`, executionContextId);
-    return { pressed: answer.pressed, clicks: await page("clicks") };
+    return page(`(${agent.toString()})(${JSON.stringify(query)},${JSON.stringify(LABELS)},${JSON.stringify(w.portal.origin)},${JSON.stringify(LOGIN_PATHS.source)})`, executionContextId);
   };
+  /** Counts every click too, whatever was hit. */
+  const press = async (...on: Parameters<typeof run>) => ({ pressed: (await run(...on)).pressed, clicks: await page("clicks") });
 
   before(async () => {
     w = await World.create();
@@ -88,16 +89,17 @@ describe("what may never be pressed", () => {
     session = (await chrome.send("Target.attachToTarget", { targetId: tab.targetId, flatten: true })).sessionId;
     await until(() => w.portal.hits.some((h) => h.includes("/group/cps/")));
     await sleep(500);
-    await page(`addEventListener("click",(e)=>{clicks++;e.preventDefault();e.stopImmediatePropagation()},true)`);
+    await page(`addEventListener("click",(e)=>{clicks++;if(!globalThis.byHand){e.preventDefault();e.stopImmediatePropagation()}},true)`);
   });
   after(async () => { await chrome?.close(); await w.close(); });
 
   test("every press of the tool is refused when the control sends, or has one that sends in it or around it", async () => {
     const presses = new Set(PRESSES.map(([q]) => q.op));
     const reads = ["person.read", "back", "list", "detail", "still", "inspect", "booking"];
+    const sends = ["send"]; // It has a test of its own, below.
     // A new query that presses something must be added above.
     const all = [...agent.toString().matchAll(/case "([a-z.]+)":/g)].map((m) => m[1]!);
-    assert.deepEqual(all.filter((op) => !reads.includes(op) && !(presses as Set<string>).has(op)), []);
+    assert.deepEqual(all.filter((op) => !reads.includes(op) && !sends.includes(op) && !(presses as Set<string>).has(op)), []);
     for (const [query, path, html] of PRESSES) {
       const name = JSON.stringify([query, path]);
       assert.deepEqual(await press(query, path, html), { pressed: true, clicks: 1 }, name);
@@ -134,5 +136,51 @@ describe("what may never be pressed", () => {
     for (const wrong of [{ day: "2033-01-06" }, { time: "11:10" }, { time: "" }]) assert.deepEqual(await press({ ...query, ...wrong } as Query, path, page), { pressed: false, clicks: 0 });
     for (const change of [`t.disabled = true`, `document.querySelector("[aria-selected=true]").setAttribute("aria-selected", "false")`]) assert.deepEqual(await press(query, path, page, change), { pressed: false, clicks: 0 });
     assert.deepEqual(await press({ op: "change" }, BOOKING.list, main(`<button T>Canviar la data i l'hora</button>`)), { pressed: false, clicks: 0 });
+  });
+
+  test("the last button of a booking is pressed only by the query that sends, and only under exactly the slot it names", async () => {
+    const SEND = `<button T id="submit-button">Enviar sol·licitud</button>`;
+    const slot = (button = SEND) => main(`<h1>Febre</h1><section><h2>Proposta de cita</h2><p>Data</p><p id="proposal-date-value">Dimecres 5 de gener, 2033</p><p>Hora</p><p id="proposal-time-value">11:10h</p></section><textarea></textarea>${button}`);
+    const shown = JSON.stringify(["Febre", { date: "Dimecres 5 de gener, 2033", time: "11:10h" }]);
+    const none = { pressed: false, clicks: 0 };
+    const mark = (text: string) => `document.documentElement.dataset.salud = "${text}";`;
+    const watched = mark("not pressed");
+    assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), watched), { pressed: true, clicks: 1 });
+    assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(SEND.replace("sol·licitud", "solicitud")), watched), { pressed: true, clicks: 1 });
+    // Pressed before, whoever did it. LMS may show the slot as if nothing had happened, or something else already.
+    for (const [path, change] of [[BOOKING.proposal, "pressed"], [BOOKING.proposal, "gone on"], [BOOKING.confirmed, "pressed"]] as const) assert.deepEqual(await press({ op: "send", shown }, path, slot(), mark(change)), { pressed: true, clicks: 0 }, change);
+    // Nobody watched this document.
+    assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), "delete document.documentElement.dataset.salud"), none);
+    for (const [query] of PRESSES) assert.equal((await press(query, BOOKING.proposal, slot())).clicks, 0, JSON.stringify(query));
+    for (const other of ["", "[]", shown.replace("11:10h", "11:00h"), shown.replace("5 de gener", "6 de gener"), shown.replace("Febre", "Tos")]) assert.deepEqual(await press({ op: "send", shown: other }, BOOKING.proposal, slot(), watched), none, other);
+    for (const path of [BOOKING.list, BOOKING.calendar, BOOKING.refused, BOOKING.confirmed, `${BOOKING.list}/cita-presencial`, "/cites-agenda/agenda"]) assert.deepEqual(await press({ op: "send", shown }, path, slot(), watched), none, path);
+    const box = (html: string) => `const b = document.createElement("div"); b.innerHTML = ${JSON.stringify(html)}; t.before(b)`;
+    for (const change of [
+      `t.disabled = true`, `t.id = "x"`, `t.textContent = "Sol·licitar cita"`, `t.hidden = true`, `t.before(t.cloneNode(true))`, `document.querySelector("h2").textContent = "Destinatari de la sol·licitud"`,
+      `document.querySelector("#proposal-time-value").textContent = "11:00h"`, `document.querySelector("#proposal-date-value").textContent = "Dijous 6 de gener, 2033"`,
+      box(`<div role="progressbar">x</div>`), box(`<div role="alert"><p>Truca al 112.</p></div>`), box(`<div role="alert"><p>S'ha produït un error en processar la teva sol·licitud.</p></div>`),
+      box(`<fieldset><input type="radio"></fieldset>`), box(`<h2>Motiu (Obligatori)</h2>`), box(`<iframe src="about:blank"></iframe>`),
+      `const d = document.createElement("div"); d.setAttribute("role", "dialog"); d.textContent = "Truca al 112"; document.body.append(d)`,
+    ]) assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), watched + change), none, change);
+  });
+
+  test("the page remembers a press of the last button until LMS has gone on or says that it failed", async () => {
+    const slot = (message = "") => main(`${message}<h1>Febre</h1><button T id="submit-button">Enviar sol·licitud</button><button>Sortir</button>`);
+    const error = "<p>S'ha produït un error en processar la teva sol·licitud.</p>";
+    const failed = slot(`<div role="alert">${error}</div>`);
+    const state = async (html: string, change = "") => { const { pressed, busy } = await run({ op: "booking" }, BOOKING.proposal, html, change); return [pressed, busy]; };
+    const [reason, list, reasons] = PRESSES.find(([q]) => q.op === "reason")!;
+    await run(reason, list, reasons);
+    await page("globalThis.byHand = true");
+    assert.deepEqual(await state(slot()), [false, false]);
+    assert.deepEqual(await state(slot(), "t.click()"), [true, true]);
+    assert.deepEqual(await state(slot()), [true, true]); // LMS has drawn the same page anew.
+    assert.deepEqual(await press({ op: "leave" }, BOOKING.proposal, slot()), { pressed: false, clicks: 0 });
+    assert.deepEqual(await state(failed), [true, false]);
+    assert.deepEqual(await state(failed, "t.click()"), [true, true]); // A second try, with the error of the first one still there.
+    assert.deepEqual(await state(slot(`<div role="alert"></div>`), `t.click(); document.querySelector("[role=alert]").innerHTML = ${JSON.stringify(error)}`), [true, false]); // The place for messages was there before.
+    // LMS goes on, and the person opens another slot by hand. The tool sees nothing of that page in between.
+    await page(`history.pushState(null, "", ${JSON.stringify(`/v2${BOOKING.confirmed}`)})`);
+    assert.deepEqual(await state(slot()), [true, false]);
   });
 });

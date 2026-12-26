@@ -44,6 +44,11 @@ export class World {
     return spawn(process.execPath, [here("cli-entry.ts"), this.config, ...args], { stdio: ["pipe", "pipe", "pipe"], env: this.env });
   }
 
+  /** The same in a real terminal, which keeps back what is typed until Enter. It ends with its input. */
+  inTerminal(...args: string[]): ChildProcess {
+    return spawn("/bin/sh", ["-c", 'cat | script -q /dev/null "$@"', "sh", process.execPath, here("cli-entry.ts"), this.config, ...args], { stdio: ["pipe", "pipe", "pipe"], env: this.env });
+  }
+
   async run(...args: string[]): Promise<Result> {
     const child = this.spawn(...args);
     child.stdin!.end();
@@ -73,7 +78,7 @@ export class World {
     await login.type("");
     await login.sees("right person?");
     await login.type("y");
-    if (ai !== undefined) { await login.sees("Type yes to allow it"); if (!/a report and notifications\.\nIt can also look for free slots, [^]*- Everything it reads goes to the company that runs that AI[^]*- The AI cannot send a booking/.test(login.text)) throw new Error("no notice"); await login.type(ai); }
+    if (ai !== undefined) { await login.sees("Type yes to allow it"); if (!/a report and notifications\.\nIt can also look for free slots, [^]*- Everything it reads goes to the company that runs that AI[^]*- THE AI CAN REALLY BOOK A VISIT FOR YOU/.test(login.text)) throw new Error("no notice"); await login.type(ai); }
     const { code } = await login.done;
     if (code !== 0) throw new Error(`login failed: ${login.text}`);
   }

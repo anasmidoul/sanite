@@ -12,6 +12,7 @@ export type Query =
   | { op: "expand" }
   | { op: "follow"; to: LinkedPage }
   | { op: "booking" | "change" | "leave" }
+  | { op: "send"; shown: string }
   | { op: "reason"; index: number; signature: string }
   | { op: "week"; after: string }
   | { op: "day"; day: string }
@@ -52,6 +53,7 @@ export interface BookingState {
   header: boolean; busy: boolean; captcha: boolean; expired: boolean; dialog: boolean; title: string;
   /** A message, a question or a field that the tool does not know. */ strange: boolean;
   /** Something is missing, or in another shape. */ odd: boolean;
+  /** The last button was pressed since the tool chose a reason, by the person or by the tool. */ pressed: boolean;
   /** LMS's messages by their name in labels.ts. "notices": the same in full, but for the one that holds the patient's phone number. */
   said: string[]; notices: string[];
   reasons: { section: string; title: string }[];
@@ -69,7 +71,7 @@ export type Shape = [number, number, number, number, number, Shape[]];
 /**
  * Runs inside the page, in an isolated world, as one self-contained function.
  * It reads only what is displayed. It never touches cookies, storage, history entries, the referrer or full addresses.
- * Its only clicks are the ones in "press" below.
+ * Its only clicks are the ones in "press" below. It writes nothing in the page but marks of its own ("data-salud"), to know whether the last button of a booking was pressed.
  */
 export function agent(q: Query, L: Labels, origin: string, loginPaths: string): unknown {
   // Must stay first: this code can only ever look at a page on the exact LMS origin that is not a login page.
@@ -87,8 +89,9 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
   const labelled = (el: Element, labels: string[]) => is(el.getAttribute("aria-label"), labels) || is(text(el), labels);
   const onPath = (path: string) => location.pathname.replace(/\/$/, "") === `/v2${path}`;
 
-  const press = (el: Element | undefined) => {
+  const press = (el: Element | undefined, sends = false) => {
     if (!(el instanceof HTMLElement)) return { pressed: false };
+    if (sends) return el.click(), { pressed: true };
     // Pressing a notification, or "mark all as read", cannot be undone. In that page only the next button may ever be pressed.
     if (onPath(L.notifications.path) && main?.contains(el) && el !== nextPage()) return { pressed: false };
     if (forbidden(el) || (bookingPage && !menu?.contains(el) && [main, ...dialogs].some((part) => part?.contains(el)) && !bookingControls().includes(el))) return { pressed: false };
@@ -309,12 +312,30 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return [...reasons().found.map((f) => f.el), changeLink(), nextWeek(), ...cells().filter(openDay), ...hourButtons(), chooseButton(), wayOut(), ...all(loggingOut ?? null, "button").filter((b) => is(text(b), L.logoutAccept))];
   }
 
+  /** What labels.ts calls one of LMS's messages in its booking pages. */
+  const nameOf = (message: string) => Object.entries(L.booking.messages).find(([, starts]) => starts.some((s) => norm(message).startsWith(norm(s))))?.[0];
+  /** Where LMS says that it could not do what was asked, but for what "watchLastButton" has put aside. */
+  const failures = (root: ParentNode | null) => (all(root, '[role="alert"],[role="status"]') as HTMLElement[]).filter((el) => nameOf(text(el)) === "error" && !el.dataset.salud);
+
+  /** Notes in the page, for the commands that follow, that its last button was pressed: also by the person, and also when LMS shows no sign of sending. */
+  function watchLastButton() {
+    const mark = document.documentElement.dataset;
+    mark.salud = "not pressed";
+    addEventListener("click", ({ target }) => {
+      if (!(target instanceof Element) || !L.never.ids.some((id) => target.closest(`#${id}`))) return;
+      mark.salud = "pressed";
+      for (const el of failures(document)) el.dataset.salud = "old"; // It says nothing about this press.
+    }, true);
+    // Once it has sent, LMS goes on to another page. A slot that comes after that is another one.
+    navigation.addEventListener("currententrychange", () => { if (mark.salud === "pressed" && !bookingAt("proposal")) mark.salud = "gone on"; });
+  }
+
   function booking(): BookingState {
     const B = L.booking;
     const where = (Object.keys(B.paths) as (keyof typeof B.paths)[]).find(bookingAt) ?? (bookingPage ? "unknown" : "elsewhere");
     const { found, odd } = reasons();
     const messages = all(main, '[role="alert"],[role="status"]').flatMap((el) => (all(el, "p").length ? all(el, "p") : [el])).map(text).filter(Boolean);
-    const named = messages.map((m) => Object.entries(B.messages).find(([, starts]) => starts.some((s) => norm(m).startsWith(norm(s))))?.[0]);
+    const named = messages.map(nameOf);
     const group = hourGroup();
     // A field may only be the optional comment, or the hours.
     const fields = all(main, 'input,select,textarea,fieldset,iframe,[role="radiogroup"],[role="radio"],[role="checkbox"],[role="combobox"],[contenteditable]')
@@ -344,8 +365,10 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     const chosen = week.filter((c) => seen(c) && isChosen(c));
     // LMS can leave the hours of a day of another week on screen. Hours belong to the one day chosen in this week, or to none.
     const hours = chosen.length === 1 ? hourButtons().map((r) => ({ time: text(r), chosen: r.getAttribute("aria-checked") === "true" })) : [];
+    const mark = document.documentElement.dataset.salud;
     return {
-      where, header: header(), busy: busy() || all(main, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), B.hoursLoading)), captcha: captcha(), expired: expired(), dialog: otherDialog(),
+      where, header: header(), captcha: captcha(), expired: expired(), dialog: otherDialog(), pressed: mark === "pressed" || mark === "gone on",
+      busy: busy() || (mark === "pressed" && !failures(main).length) || all(main, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), B.hoursLoading)),
       title: text(all(main, "h1")[0]),
       strange: where !== "list" && (named.includes(undefined) || fields.length > 0 || (kind === "slot" && leaves(main!).some((el) => is(text(el), B.mustWrite)))),
       odd: odd || hours.some((h) => !/^\d{2}:\d{2}$/.test(h.time)) || (where === "calendar" && week.length > 0 && (week.length !== 7 || chosen.length > 1)),
@@ -492,7 +515,9 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       return booking();
     case "reason": {
       const { found } = reasons();
-      return press(!otherDialog() && JSON.stringify(found.map((f) => f.reason)) === q.signature ? found[q.index]?.el : undefined);
+      const reason = !otherDialog() && JSON.stringify(found.map((f) => f.reason)) === q.signature ? found[q.index]?.el : undefined;
+      if (reason) watchLastButton();
+      return press(reason);
     }
     case "change":
       return press(otherDialog() ? undefined : changeLink());
@@ -510,7 +535,14 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       return chosen === q.time ? { pressed: true } : press(hourButtons().find((b) => text(b) === q.time));
     }
     case "leave":
-      return press(wayOut());
+      return press(booking().pressed ? undefined : wayOut()); // LMS may be sending what is on screen.
+    case "send": {
+      // The one press that changes something. Only LMS's own last button, under exactly the slot that was prepared, with nothing else open or asked.
+      const s = booking();
+      if (s.pressed) return { pressed: true }; // By the person, a moment ago. LMS can have gone on already. Never twice.
+      const buttons = (all(main, "button") as HTMLButtonElement[]).filter((b) => L.never.ids.includes(b.id) && labelled(b, L.booking.send) && !b.disabled);
+      return press(document.documentElement.dataset.salud === "not pressed" && buttons.length === 1 && s.kind === "slot" && !s.busy && !s.dialog && !s.strange && !s.odd && !s.captcha && !s.expired && !s.said.includes("error") && JSON.stringify([s.title, s.rows]) === q.shown ? buttons[0] : undefined, true);
+    }
     case "since": {
       // The field cannot be typed in. This takes one step towards the wanted day, from whatever is on screen now.
       const field = (all(main, "input") as HTMLInputElement[]).find((i) => i.readOnly && i.getAttribute("aria-haspopup") === "dialog" && [...(i.labels ?? [])].some((l) => is(text(l), L.reportSince)));
