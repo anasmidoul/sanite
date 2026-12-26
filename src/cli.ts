@@ -45,6 +45,12 @@ SEE YOUR RECORD
   salud reports --from 2020-01-31
       The same list, but from that day on. 31/01/2020 is fine too.
       The numbers can change: always use the numbers of the last list you saw.
+  salud diagnoses
+      The diagnoses that are active in your record: only their name and since when.
+  salud diagnoses --past
+      The ones that La Meva Salut calls inactive.
+  salud waiting-lists
+      The waiting lists for an operation that you are on, with the usual waiting times.
   salud notifications
       The messages that La Meva Salut has sent you, with their whole text. It opens none of them.
   salud notifications --window
@@ -105,7 +111,7 @@ AI assistant, the company behind that assistant receives everything printed.`;
 
 /** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|slots|book|cancel|status|logout|window|inspect|mcp|help)\b)/g, `${typed} `);
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|diagnoses|waiting-lists|notifications|slots|book|cancel|status|logout|window|inspect|mcp|help)\b)/g, `${typed} `);
 
 /** A day or an hour as people write it, in the form of the commands: 5/1/2033 and 9:30 are fine too. */
 const tidy = (word: string) => word
@@ -154,7 +160,7 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     if (seen) tell(`If the tool keeps stopping there, report the lines below: they help to fix it. ${REPORT}\n${seen}`);
     // The lines of its first page mostly have words. For any other page its structure helps more.
     if (/^(page_changed|no_list)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !/\nwords: (?!left out)/.test(seen || "")) tell(named(seen ? "To help more, report also what this prints: salud inspect page" : "You can go on there yourself. To help to fix this, report the check number and what this prints: salud inspect page"));
-    if (codeOf(error) === "old_screen") tell(named(args[0] === "notifications" ? "To see it in the Chrome window: salud notifications --window\nNobody knows whether opening that older page marks your notifications as read." : "You can read that page yourself in the Chrome window: salud window. To help to add it here, report what this prints: salud inspect meds (or appointments, or reports)"));
+    if (codeOf(error) === "old_screen") tell(named(args[0] === "notifications" ? "To see it in the Chrome window: salud notifications --window\nNobody knows whether opening that older page marks your notifications as read." : `You can read that page yourself in the Chrome window: salud window. To help to add it here, ${/^(diagnoses|waiting-lists)$/.test(args[0]!) ? "leave that page open and report what this prints: salud inspect page" : "report what this prints: salud inspect meds (or appointments, or reports)"}`));
     return ERRORS[codeOf(error)][0];
   }
 }
@@ -404,7 +410,7 @@ async function prompt(text: string, meanwhile?: Promise<never>): Promise<string>
 const AI_NOTICE = `
 AI ACCESS, FOR THIS SESSION ONLY
 Any AI program on this Mac that you have connected to "salud mcp" can then read what you can read here:
-prescriptions, appointments, the list of reports, the text of a report and notifications.
+prescriptions, appointments, the list of reports, the text of a report, diagnoses, waiting lists and notifications.
 It can also look for free slots, which sends La Meva Salut the reason for the visit, and book a visit, with a reason in words that it types for you.
 - Everything it reads goes to the company that runs that AI, under that company's terms. This tool cannot take it back.
 - The tool leaves out your name, but the texts themselves can hold it: a report can show your name and
@@ -419,6 +425,7 @@ Ready. Now you can type:
    salud meds            the medicines you have prescribed now
    salud appointments    your next visits
    salud reports         your reports and lab results, each with a number
+   salud diagnoses       the diagnoses in your record
    salud notifications   the messages that La Meva Salut has sent you
    salud slots           looks for free hours, and books nothing
    salud book            books a visit, step by step

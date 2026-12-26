@@ -8,6 +8,7 @@ import { screens } from "./screens.ts";
 
 export const SECRET = {
   person: "Zorbina Quillfeather Umbrante", child: "Pipkin Quillfeather Ostrova",
+  illness: "Zimbritis crònica de Grobnik", operation: "Extirpació de zimbre",
   medA: "XYLOFRANTINA 37 MG", medB: "BRUNDELOX XAROP", ingredient: "Frantinol wexate", dose: "3 comprimits cada 7 hores", comment: "Prendre amb suc de zimbre",
   doctor: "Dra. Wilhelmina Strangelove", centre: "CAP Vall de Nyxos", pharmacy: "Farmàcia Grobnik",
   visit: "Consulta de zimbrologia", professional: "Dr. Ezekiel Farnsbottom - Col núm. 99817", address: "Carrer del Mirall Trencat 404", notes: "Portar mostra de pluja",
@@ -63,6 +64,9 @@ export interface Scenario extends Site {
   /** Another person's record opens on the second page. Where LMS sends the browser when that page opens. */
   swapAtPage: boolean; laterAway: "login" | "queue" | null;
   /** Finished prescriptions, past visits. */ finished: number; past: number;
+  /** Diagnoses, 10 to a page, and waiting lists for an operation. The second has no date, or hardly any data. What is strange about those pages. */
+  diagnoses: number; pastDiagnoses: number; waiting: number;
+  recordTrick: "" | "gaps" | "no mark" | "other mark" | "more text" | "no name" | "two names" | "past failed" | "other row" | "row twice" | "odd row" | "deaf button" | "three lines" | "new state" | "other heading" | "one more";
   /** Whether the agenda offers online booking. */ booking: boolean;
   /** Where the invented user goes by hand once a page is open. */ byHand: string | null;
   /** An account on LMS's older pages: a line in the profile menu instead of the bell, and an agenda with neither the button for booking nor past visits. Its booking is on another site: see ppm.ts. */ older: boolean;
@@ -96,7 +100,7 @@ export const NORMAL: Scenario = {
   ...SITE,
   itemTrick: "", loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
-  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, unread: 1, variety: false, associated: false, noticeTrick: "", swapAtPage: false, laterAway: null, finished: 2, past: 2, booking: true, byHand: null, older: false, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
+  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, unread: 1, variety: false, associated: false, noticeTrick: "", swapAtPage: false, laterAway: null, finished: 2, past: 2, diagnoses: 2, pastDiagnoses: 1, waiting: 2, recordTrick: "", booking: true, byHand: null, older: false, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
   since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, laterExtra: false, laterHelp: false, laterNotice: false, leaveAfter: null, lateSwap: false, pxm: false, pastLink: true, pastLate: 0, pastTrick: "",
   // A Wednesday, in a week that ends in another year.
   assistant: false, campaign: false, first: "2032-12-29 09:30", free: { "2032-12-29": ["09:30", "10:15", "12:00"], "2032-12-31": ["08:45"], "2033-01-05": ["11:00", "11:10"], "2033-01-26": ["16:20"], "2033-01-28": ["17:00"], "2033-02-02": ["10:00"] },

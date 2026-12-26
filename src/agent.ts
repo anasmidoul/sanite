@@ -9,7 +9,7 @@ export type Query =
   | { op: "file"; index: number; signature: string }
   | { op: "since"; day: string }
   | { op: "detail"; screen: ItemScreen }
-  | { op: "expand" }
+  | { op: "expand" | "unfold" }
   | { op: "follow"; to: LinkedPage }
   | { op: "booking" | "access" | "change" | "leave" }
   | { op: "send" | "drop"; shown: string }
@@ -25,6 +25,8 @@ export interface Card {
   section: string; name: string; before: string[]; after: string[];
   /** Past visits only: the second heading. "before" then holds the kind of visit, and "after" the lines without a label. */
   titles?: string[];
+  /** Waiting lists only: what is under the button of the card, once that is open. */
+  rows?: Row[] | null;
 }
 
 export interface ListState {
@@ -173,6 +175,22 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return { found, odd: found.length !== items.length || all(section, '[role="button"]').length !== items.length, unread: count ? Number(count[2] ?? 0) : null };
   }
 
+  /** A state, a guide date, a title and two lines, and a button that shows the rest: each a label and its value. */
+  function waitingLists() {
+    let odd = false;
+    const buttons = all(main, "button[aria-controls][aria-expanded]");
+    const found = buttons.map((el) => {
+      const lines = all(el.parentElement, "p,h2");
+      const at = lines.findIndex((l) => l.tagName === "H2");
+      const body = document.getElementById(el.getAttribute("aria-controls")!);
+      const words = [...new Set(all(body, "p").map((p) => p.parentElement!))].map((box) => [...box.children]);
+      if (at === -1 || !body || lines.filter((l) => l.tagName === "H2").length > 1 || words.some((w) => w.length !== 2 || w.some((p) => p.tagName !== "P"))) odd = true;
+      const card: Card = { section: "", name: text(lines[at]), before: lines.slice(0, at).map(text), after: lines.slice(at + 1).map(text), rows: el.getAttribute("aria-expanded") === "true" ? words.map(([label, value]): Row => [text(label), text(value)]) : null };
+      return { el, card };
+    });
+    return { found, odd: odd || all(main, "h2").length !== found.length };
+  }
+
   const nextPage = () => all(main, "button").find((b) => labelled(b, L.nextPage)) as HTMLButtonElement | undefined;
 
   function page(): ListState["page"] {
@@ -183,7 +201,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return { number: Number(number), next: !next.disabled, total: total ? Number(total) : null };
   }
 
-  function cards(screen: Exclude<Screen, "reports" | "notifications">) {
+  function cards(screen: Exclude<Screen, "reports" | "notifications" | "waiting-lists">) {
     const S = L[screen];
     let section: string | null = null;
     const found: { el: Element; card: Card }[] = [];
@@ -210,13 +228,16 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
         const after = lines.slice(at + 1).map(text);
         // Only what carries the mark of a real card may ever be pressed: "Vigència: ..." or "date · time".
         // LMS leaves that line empty for a visit without a date.
-        const mark = screen === "meds" ? L.meds.validity : screen === "previous-meds" ? L["previous-meds"].ended : null;
-        const marked = mark ? after.some((t) => mark.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name) || (!name && heading.length > 1);
+        const dated = "dated" in S ? S.dated : null;
+        const mark = dated ?? (screen === "meds" ? L.meds.validity : screen === "previous-meds" ? L["previous-meds"].ended : null);
+        const marked = mark ? (dated ? before : after).some((t) => mark.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name) || (!name && heading.length > 1);
         if (section === null || !marked) { odd = true; continue; }
         filled.add(section);
         // The kind and the title of a visit can each be missing. Only their place in the card tells which is which.
         const [beside, inside] = [true, false].map((b) => all(el, "p").filter((p) => (p.parentElement === heading[0]!.parentElement) === b).map(text));
         found.push({ el, card: screen === "past-appointments" ? { section, name, before: inside!, after: beside!, titles: heading.slice(1).map(text) } : { section, name, before, after } });
+      } else if (section && el.tagName === "H3" && is(text(el), S.empty)) {
+        filled.add(section);
       } else if ((section || (strange && !button)) && (el.tagName === "H3" || (button && !isPager(el)) || (/^(LI|ARTICLE|TR)$/.test(el.tagName) && !all(el, "button h3,a h3,[role=button] h3").length))) {
         odd = true; // Something is listed that is not a card we understand.
       }
@@ -228,12 +249,12 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
 
   function list(screen: Screen): ListState {
     const S = L[screen];
-    const { found, odd, unread } = screen === "reports" ? { ...reports(), unread: undefined } : screen === "notifications" ? notifications() : { ...cards(screen), unread: undefined };
+    const { found, odd, unread } = screen === "reports" ? { ...reports(), unread: undefined } : screen === "notifications" ? notifications() : screen === "waiting-lists" ? { ...waitingLists(), unread: undefined } : { ...cards(screen), unread: undefined };
     // The text of an item is never LMS's word about the list.
     const outside = (el: Element) => !el.closest('button,a,[role="button"]');
     const blocks = all(main, "h1,h2,h3,p,span,div").filter(outside);
     const said = (labels: string[]) => blocks.filter((el) => is(text(el), labels));
-    const shown = alerts();
+    const shown = alerts().filter((a) => !is(a, S.notices)); // Some of what it always says is in the form of an alert.
     const starting = (labels: string[]) => leaves(main ?? document.createElement("div")).filter(outside).map(text).filter((t) => labels.some((l) => norm(t).startsWith(norm(l))));
     const counters = starting(L.counter);
     // LMS says "none" also for an answer without content. Its bell can tell that this is not so.
@@ -593,6 +614,11 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     case "expand": {
       const closed = accordions().find((a) => a.button.getAttribute("aria-expanded") === "false");
       return press(closed?.button);
+    }
+    case "unfold": {
+      // Shows what is under each card. It is on the page already, so nothing is asked for.
+      const closed = onPath(L["waiting-lists"].path) && !otherDialog() ? waitingLists().found.filter((f) => !f.card.rows) : [];
+      return { ...press(closed[0]?.el), closed: closed.length };
     }
     case "back":
       history.back();

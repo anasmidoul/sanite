@@ -37,6 +37,7 @@ const PRESSES: [Query, string, string][] = [
   [{ op: "since", day: "2033-01-05" }, "/informacio-clinica/informes", main(`<div role="dialog" aria-label="Des de">${table()}</div>`)],
   [{ op: "since", day: "2020-01-31" }, "/informacio-clinica/informes", main(`<div role="dialog" aria-label="Des de"><button T aria-label="Mes anterior">‹</button>${table().replace(" T>", ">")}</div>`)],
   [{ op: "expand" }, "/medicacio/medicacio-detall", main(`<button T aria-expanded="false">Què és</button>`)],
+  [{ op: "unfold" }, "/cites-agenda/llistes-espera", main(`<div><p>01/01/2031</p><h2>X</h2><button T aria-controls="more" aria-expanded="false">v</button><div id="more" hidden><div><p>Y</p><p>Z</p></div></div></div>`)],
   [{ op: "follow", to: "previous-meds" }, "/medicacio", main(`<div><h2>Medicació anterior</h2><a T>Consultar</a></div>`)],
   [{ op: "follow", to: "past-appointments" }, "/cites-agenda/agenda", main(`<div><h2>Cites anteriors</h2><a T>Veure cites anteriors</a></div>`)],
   [{ op: "follow", to: "notifications" }, "/cites-agenda/agenda", `<button T aria-label="Tens notificacions pendents de llegir."></button>`],
