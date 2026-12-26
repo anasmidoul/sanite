@@ -9,7 +9,7 @@ Una eina de línia d'ordres per a macOS que et mostra la **teva** medicació, le
 els teus informes, les teves notificacions i les hores lliures per demanar cita de [La Meva Salut](https://lamevasalut.gencat.cat), el portal públic de salut de Catalunya.
 
 Hi entres tu, en una finestra normal de Chrome. Després l'eina llegeix el que el web mostra a la pantalla i t'ho escriu
-al terminal. No et demana mai la contrasenya, i no pot canviar ni anul·lar cap visita. Pot **reservar una visita d'atenció primària**:
+al terminal. No et demana mai la contrasenya. Pot **reservar una visita d'atenció primària, i anul·lar-ne una**:
 al terminal, només després que escriguis «yes», i amb un programa d'IA, només si li has donat accés.
 
 > **No oficial.** La Generalitat de Catalunya, el Departament de Salut i el CatSalut no han fet ni aprovat aquest projecte,
@@ -93,6 +93,7 @@ Si pots obrir l'historial de més d'una persona, primer tria la persona a la fin
 | `salud slots 4` | Sense preguntes: la primera hora lliure per al motiu número 4 d'aquella llista, i les hores lliures d'aquell dia. Amb un dia al final, com a `salud slots 4 2033-01-05`, mostra les hores lliures d'aquell altre dia, de dilluns a divendres. Abans, executa `salud slots` un cop després de cada inici de sessió, per veure la llista. No reserva res. Mira [més avall](#hores-lliures) |
 | `salud book 4 2033-01-05 09:30` | Sense les primeres preguntes: et mostra exactament aquella hora, i la reserva si escrius «yes» |
 | `salud book` | **Reserva una visita pas a pas.** Tries per a què és la visita, el dia i l'hora. Després mostra exactament aquella visita, i tu escrius «yes» (sí) o «no». Si l'eina no va poder saber si una visita que vas preparar abans va quedar reservada, primer mostra les teves properes visites i t'ho pregunta. Mira [més avall](#reservar-una-cita) |
+| `salud cancel` | **Anul·la una visita.** Mostra les visites que hi ha al web de reserva del teu centre, pregunta quina, i escrius «yes» o «no». Mira [més avall](#anullar-una-visita) |
 | `salud login --ai` | El mateix que `login`, i durant aquesta sessió un programa d'IA pot llegir el teu historial i reservar una visita. Mira [més avall](#ús-amb-un-assistent-dia) |
 | `salud inspect meds` | L'estructura d'una pàgina sense les teves dades, per [informar d'un problema](#informar-dun-problema). També per a `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` i `booking` |
 | `salud inspect page` | El mateix per a la pàgina de La Meva Salut que tens oberta, com ara eConsulta. No hi prem res |
@@ -171,9 +172,9 @@ ara proposa el mateix, i mostra la persona, el professional, el servei, el centr
 Llavors l'eina prem l'últim botó de La Meva Salut, «Enviar sol·licitud» («Enviar solicitud»). També el pots prémer tu a la finestra de Chrome (`salud window` la mostra, des d'un altre terminal), per exemple per afegir-hi abans un comentari, i després prémer Enter al terminal.
 Si escrius `no`, prems Ctrl-C, o prems Enter sense haver premut aquell botó, l'eina diu **NOT BOOKED** (no reservada; codi de sortida 15) i surt d'aquella pàgina.
 
-- **Això reserva la visita de debò, i l'eina no la pot anul·lar.** Prem aquest botó com a màxim una vegada, i no ho torna a fer mai tota sola. Just abans, comprova que hi ha obert l'historial de la mateixa
+- **Això reserva la visita de debò.** Prem aquest botó com a màxim una vegada, i no ho torna a fer mai tota sola. Just abans, comprova que hi ha obert l'historial de la mateixa
   persona i que la pàgina encara mostra exactament el que ha escrit. Si no, no el prem. Si ja l'has premut tu, l'eina ho veu i no el torna a prémer.
-- El codi que prem coses rebutja qualsevol altre control que pugui enviar, reservar, anul·lar, marcar com a llegit o pujar fitxers. Una prova li ho demana de totes les maneres que pot. Només escriu el motiu amb les teves paraules al [web de reserva més antic](#el-web-de-reserva-més-antic), i no respon cap pregunta. Si La Meva Salut en fa una, l'eina s'atura.
+- Mentre reserva, el codi que prem coses rebutja qualsevol altre control que pugui enviar, reservar, anul·lar, marcar com a llegit o pujar fitxers. Una prova li ho demana de totes les maneres que pot. Només escriu el motiu amb les teves paraules al [web de reserva més antic](#el-web-de-reserva-més-antic), i no respon cap pregunta. Si La Meva Salut en fa una, l'eina s'atura.
 - Després torna a llegir la teva agenda. Diu **BOOKED** (reservada) només si ara hi ha una visita aquell dia i a aquella hora, i abans no hi era.
 - Si no, diu **UNKNOWN** (no se sap; codi de sortida 34), mai «no reservada». La Meva Salut pot conservar una còpia més antiga de l'agenda durant uns cinc minuts, i per això una reserva nova
   pot no sortir de seguida. Torna-ho a mirar més tard, o truca al teu centre. L'eina no ho torna a provar mai tota sola.
@@ -181,7 +182,7 @@ Si escrius `no`, prems Ctrl-C, o prems Enter sense haver premut aquell botó, l'
   anat a una altra pàgina de La Meva Salut, o la tens oberta en una segona pestanya, el resultat és UNKNOWN. L'eina no se n'adona si ja has tancat aquesta segona pestanya o ja mostra un altre web.
 - Després d'UNKNOWN, o si tanques el terminal abans de la resposta, el següent `salud book`, també sense cap hora, primer mostra les teves properes cites i quan es va preparar la reserva anterior.
   Quan sàpigues com va acabar, escriu `settled` (resolta). Si era per a una altra persona, obre primer l'historial d'aquella persona. Per recordar-ho, l'eina
-  conserva un fitxer petit, `~/Library/Caches/salud-cli/booking`. Només conté una data i una hora, i si la reserva era al web més antic. Es conserva després de tancar la sessió, fins que això queda resolt.
+  conserva un fitxer petit, `~/Library/Caches/salud-cli/booking`. Només conté quan es va preparar la reserva, fins quan es pot haver enviat i si era al web més antic. Es conserva després de tancar la sessió, fins que això queda resolt.
 - Si prems tu el botó, fes-ho només quan l'eina hagi dit que l'hora està a punt. Si l'ordre s'atura abans, l'eina obre la teva agenda, tret que ja l'hagis premut. Després del codi de sortida 7, la pàgina també es queda oberta.
 - Quan hagis premut el botó, deixa la pàgina oberta fins que La Meva Salut hagi respost. L'eina també ho espera, i passat un minut i mig s'atura i no toca aquella pàgina. Anota a la pàgina que el botó s'ha premut, tant si ho has fet tu com si ho ha fet ella.
   En una pàgina de cites que hagis obert tu no ho pot anotar, i no se sap quin aspecte té la pàgina real mentre envia: si no mostrés cap canvi durant més de sis segons, l'eina podria marxar-ne massa aviat.
@@ -190,7 +191,19 @@ Si escrius `no`, prems Ctrl-C, o prems Enter sense haver premut aquell botó, l'
   resultat és UNKNOWN.
 - Si ja hi ha una visita aquell dia a aquella hora, o si l'hora ja no hi és, no comença res (33, 31).
 
-Per canviar o anul·lar una visita, fes servir La Meva Salut o truca al teu centre.
+Per anul·lar una visita, mira [més avall](#anullar-una-visita). Cap web no deixa canviar-ne una: anul·la-la i reserva'n una altra.
+
+### Anul·lar una visita
+
+`salud cancel` mostra les properes visites que hi ha al web de reserva del teu centre, pregunta quina vols, te la torna a mostrar i només l'anul·la després que escriguis `yes`. Un programa d'IA pot fer el mateix si l'hi demanes i li dius que sí.
+
+- **No es pot desfer.** L'hora passa a una altra persona.
+- De moment només funciona al [web de reserva més antic](#el-web-de-reserva-més-antic). A les pàgines noves de La Meva Salut, obre la visita a la teva agenda i fes servir «Anul·lar la cita». Les visites d'altres centres, com ara un hospital, tampoc no són en aquesta llista.
+- Només anul·la una visita que es vegi exactament com al manual públic del web: el motiu, el dia, el centre, el telèfon i, a sota, el seu propi botó. En qualsevol altra forma s'hi nega, i ho fas tu al web.
+- L'eina prem una sola vegada el botó d'anul·lar del web, i només diu que sí a la pregunta del web si és un simple «segur que vols anul·lar aquesta cita?». Qualsevol cosa més, com ara un motiu o tota una sèrie de cites, la llegeixes i la respons tu a la finestra de Chrome.
+- Després torna a obrir la llista. Diu CANCELLED (anul·lada) només si aquella visita ja no hi és i totes les altres sí. Si la llista és buida, només ho diu si el mateix web ha escrit que la visita s'ha anul·lat. Si no ho pot saber, ho diu (codi de sortida 41).
+- Per canviar una visita d'hora, potser l'has d'anul·lar primer: el web no mostra hores per a un tipus de visita que ja tens. Llavors perds la teva hora, encara que no n'hi hagi cap de millor lliure. El teu centre la pot canviar per telèfon.
+- El manual públic mostra el botó i el missatge de després, però no el que hi ha entremig, i encara ningú no ho ha provat al web real. No anul·lis mai una visita només per provar-ho.
 
 ### El web de reserva més antic
 
@@ -252,6 +265,9 @@ Cada error té el seu propi missatge a la sortida d'errors i el seu propi codi d
 | 38 | No s'han pogut esborrar totes les dades temporals. Allibera espai al disc i després executa `salud status` |
 | 39 | La Meva Salut ha obert en una pestanya nova un web de reserva que l'eina no coneix. Hi pots continuar tu |
 | 40 | L'eina no ha trobat la llista de les teves visites al web de reserva més antic, i per això no hi reserva res |
+| 41 | UNKNOWN: no se sap si la visita s'ha anul·lat, o el web encara la mostra o pregunta alguna cosa |
+| 42 | L'eina no troba cap botó que segur que anul·li aquella visita, o no hi ha cap visita amb aquell número |
+| 43 | L'eina no pot anul·lar a les pàgines noves de reserva de La Meva Salut |
 | 1, 2, 12, 14, 19 | Error intern, ordre incorrecta, carpeta de sessió no segura, falta Chrome, no és macOS |
 
 `(not found on the page)` (no trobat a la pàgina) al costat d'un camp vol dir que la pàgina no el mostrava, o que el mostrava d'una manera que l'eina no
@@ -284,21 +300,21 @@ salud login --ai
 - **El que llegeix la IA surt del teu Mac.** Va a l'empresa que gestiona la IA, amb les condicions d'aquella empresa. El programa d'IA
   també pot conservar la conversa al teu disc. `salud` no en pot recuperar res.
 - La IA pot demanar l'estat de la sessió, qualsevol llista que `salud` et pugui mostrar a tu, el text d'un informe i les hores lliures.
-- **Pot reservar de debò una visita d'atenció primària per tu**, en dos passos: tria l'hora, i després prem l'últim botó. Al [web de reserva més antic](#el-web-de-reserva-més-antic) també hi posa el motiu, que ha de ser amb les teves paraules. Se li diu que ho faci només si li demanes aquella visita, però l'eina no ho pot comprovar.
-  Normalment, els programes d'IA et pregunten abans d'un pas així: llegeix aquella pregunta, i no triïs mai que `send_booking` estigui sempre permès. Un programa d'IA només pot enviar el que ha preparat un programa d'IA, una vegada, i només si torna a dir exactament aquell motiu, aquell dia i aquella hora. També la pot deixar sense enviar, si canvies d'idea. No pot enviar ni deixar mai una reserva que hagis preparat tu. Mentre hi ha a la pantalla una reserva, o una
+- **Pot reservar de debò una visita d'atenció primària per tu**, en dos passos: tria l'hora, i després prem l'últim botó. Al [web de reserva més antic](#el-web-de-reserva-més-antic) també hi posa el motiu, que ha de ser amb les teves paraules. També pot **anul·lar una visita**. Abans de cada una de les dues coses t'ha de mostrar exactament aquella visita, preguntar-te si n'estàs segur i esperar el teu sí, però l'eina no pot comprovar que ho hagi fet de debò.
+  Normalment, els programes d'IA et pregunten abans d'un pas així: llegeix aquella pregunta, i no triïs mai que `send_booking` o `cancel_visit` estiguin sempre permesos. Un programa d'IA només pot enviar el que ha preparat un programa d'IA, una vegada, i només si torna a dir exactament aquell motiu, aquell dia i aquella hora. També la pot deixar sense enviar, si canvies d'idea. No pot enviar ni deixar mai una reserva que hagis preparat tu. Mentre hi ha a la pantalla una reserva, o una
   sol·licitud que escrius tu, l'eina rebutja qualsevol altra cosa que demani la IA, fins que s'hagi enviat o hagis marxat d'aquella pàgina amb «Sortir» («Salir») i, si has fet servir `salud book`, hagis premut Enter al terminal. L'eina no s'adona d'altres
-  pàgines on continues tu a mà, com ara les preguntes de La Meva Salut sobre un motiu: no demanis res a la IA fins que hi hagis acabat. Després d'UNKNOWN, només tu pots permetre una reserva nova, al terminal: `salud book`.
+  pàgines on continues tu a mà, com ara les preguntes de La Meva Salut sobre un motiu: no demanis res a la IA fins que hi hagis acabat. Després d'UNKNOWN, la IA t'ensenya què diuen les llistes i et pregunta si aquella visita es va reservar. Només llavors pot començar una reserva nova.
 - Un programa d'IA té com a màxim uns tres minuts per a cada resposta. Amb unes 20 properes visites o més (amb menys, si La Meva Salut va lenta), la llista no s'acaba i
   la IA rep un error. `salud appointments` al terminal no té aquest límit.
 - Buscar una hora lliure envia a La Meva Salut el motiu de la visita. A la IA se li diu que ho faci només per a un motiu que hagis triat tu, però l'eina no ho pot comprovar.
-- No pot iniciar la sessió per tu, veure la teva contrasenya ni el teu codi, triar la persona, entrar en una sessió que has obert per a tu, mostrar un informe a la finestra, escriure un missatge, ni canviar o anul·lar una visita. Si La Meva
+- No pot iniciar la sessió per tu, veure la teva contrasenya ni el teu codi, triar la persona, entrar en una sessió que has obert per a tu, mostrar un informe a la finestra, ni escriure un missatge. Si La Meva
   Salut et necessita mentre la IA llegeix, la finestra de Chrome passa al davant.
 - Això ho comprova el procés de la sessió, no el programa d'IA: en una sessió que no té oberta, només diu a una IA si hi ha una sessió oberta, des de quan i quant de temps li queda.
 - Les llistes no inclouen el teu nom ni el nom de la persona que representes. **El text d'un informe pot contenir el teu nom i
   números d'identificació**, i les observacions, els comentaris i les notificacions també.
 - Cada resposta porta la data d'avui, els avisos, el període i si hi falta alguna cosa. Tot i així, una IA pot no dir-t'ho
   o equivocar-se en un valor. Compara qualsevol cosa important amb La Meva Salut.
-- Un text del web podria intentar donar ordres a la IA. L'eina el marca com a dades, i reservar una visita és l'única cosa que ofereix que canvia el teu historial. Però
+- Un text del web podria intentar donar ordres a la IA. L'eina el marca com a dades, i reservar i anul·lar una visita són les úniques coses que ofereix que canvien el teu historial. Però
   no pot controlar què fa la IA amb les seves altres eines. Una IA que pugui fer servir el teu ratolí podria prémer qualsevol cosa d'aquella finestra.
 - **Una IA que pugui fer servir el teu terminal no necessita aquest permís.** Claude Code o Codex, per exemple, podrien executar `salud meds` en qualsevol
   sessió oberta, igual que tu. El que els atura és la seva pròpia pregunta de permís: llegeix-la abans d'acceptar. També podrien escriure per tu el «yes» d'una reserva, o que una d'anterior ja està resolta.
@@ -453,6 +469,7 @@ només per a `salud inspect`; les ordres que llegeixen el teu historial no funci
 | Sessió caducada, sala d'espera, castellà | sí | **encara no** |
 | Comptes que encara tenen les pàgines més antigues de La Meva Salut (agenda, notificacions) | sí | **encara no** |
 | El web de reserva més antic: hores lliures i reservar una visita | sí, en una còpia inventada feta a partir del seu manual públic | **encara no**. No facis mai una reserva només per provar-ho |
+| El web de reserva més antic: anul·lar una visita | sí, a la mateixa còpia inventada, amb tres suposicions de com pregunta si n'estàs segur | **encara no**. No anul·lis mai una visita només per provar-ho |
 
 Les parts que llegeixen una sola prescripció o cita, els informes, les notificacions, les hores lliures i la reserva es van escriure a partir del codi públic de les pàgines de La Meva
 Salut. Fins que algú no les hagi comparat amb un historial real, comprova al web el que mostra l'eina.
@@ -471,7 +488,7 @@ Les proves executen les ordres reals i el Chrome real contra un portal inventat 
 - [src/cli.ts](src/cli.ts): les ordres i els missatges
 - [src/daemon.ts](src/daemon.ts): el procés en segon pla que controla Chrome i el sòcol privat
 - [src/lms.ts](src/lms.ts): els passos pel web; [src/agent.ts](src/agent.ts): l'únic codi que s'executa dins de les seves pàgines. El seu `press` és l'únic lloc
-  on es prem alguna cosa. [src/older.ts](src/older.ts) és el mateix per al web de reserva més antic. Tots dos rebutgen qualsevol control que pugui enviar, reservar, anul·lar, marcar com a llegit o pujar fitxers, menys l'últim botó d'una reserva preparada ([test/guard.test.ts](test/guard.test.ts))
+  on es prem alguna cosa. [src/older.ts](src/older.ts) és el mateix per al web de reserva més antic. Tots dos rebutgen qualsevol control que pugui enviar, reservar, anul·lar, marcar com a llegit o pujar fitxers, menys l'últim botó d'una reserva preparada i els dos que anul·len la visita que has triat ([test/guard.test.ts](test/guard.test.ts))
 - [src/pdf.ts](src/pdf.ts): converteix un PDF en línies de text, o el rebutja. Fa servir [pdf.js](https://github.com/mozilla/pdf.js), de
   Mozilla, en una versió exacta. L'eina el modifica a la memòria mentre el carrega, perquè s'aturi allà on endevinaria o se saltaria
   alguna cosa (`PATCHES`)

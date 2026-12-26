@@ -8,7 +8,7 @@ Una herramienta de línea de comandos para macOS que te muestra **tus propios** 
 informes, notificaciones y huecos libres para pedir cita de [La Meva Salut](https://lamevasalut.gencat.cat), el portal público de salud de Cataluña.
 
 Inicias sesión tú, en una ventana normal de Chrome. Después, la herramienta lee lo que la web muestra en pantalla y lo escribe
-en tu terminal. Nunca te pide la contraseña y no puede cambiar ni anular ninguna cita. Puede **pedir una cita de atención primaria**:
+en tu terminal. Nunca te pide la contraseña. Puede **pedir una cita de atención primaria y anular una cita**:
 en el terminal, solo después de que escribas "yes", y con un programa de IA, solo si le has dado acceso.
 
 > **No oficial.** Este proyecto no lo ha hecho, aprobado ni respaldado la Generalitat de Catalunya, el
@@ -92,6 +92,7 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 | `salud slots 4` | Sin preguntas: el primer hueco para el motivo número 4 de esa lista, y las horas libres de ese día. Con un día al final, como en `salud slots 4 2033-01-05`, muestra las horas libres de ese otro día, de lunes a viernes. Antes, ejecuta `salud slots` una vez después de cada inicio de sesión, para ver la lista. No reserva nada. Más información [abajo](#huecos-libres) |
 | `salud book 4 2033-01-05 09:30` | Sin las primeras preguntas: te muestra exactamente ese hueco, y pide la cita si escribes "yes" |
 | `salud book` | **Pide una cita paso a paso.** Eliges para qué es la visita, el día y la hora. Después muestra exactamente esa cita, y tú escribes "yes" (sí) o "no". Si la herramienta no pudo saber si se llegó a pedir una cita que preparaste antes, primero muestra tus próximas citas y te lo pregunta. Más información [abajo](#pedir-cita) |
+| `salud cancel` | **Anula una cita.** Muestra las citas que hay en la web para pedir cita de tu centro, pregunta cuál, y escribes "yes" o "no". Mira [más abajo](#anular-una-cita) |
 | `salud login --ai` | Lo mismo que `login`, y además un programa de IA puede leer tu historial y pedir una cita durante esta sesión. Más información [abajo](#uso-con-un-asistente-de-ia) |
 | `salud inspect meds` | La estructura de una página sin tus datos, para [informar de un problema](#informar-de-un-problema). También para `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` y `booking` |
 | `salud inspect page` | Lo mismo para la página de La Meva Salut que tengas abierta, por ejemplo eConsulta. No pulsa nada |
@@ -170,9 +171,9 @@ propone ahora lo mismo, y muestra la persona, el profesional, el servicio, el ce
 Entonces la herramienta pulsa el último botón de La Meva Salut, "Enviar solicitud" ("Enviar sol·licitud"). También puedes pulsarlo tú en la ventana de Chrome (`salud window` la muestra, desde otro terminal), por ejemplo para añadir antes un comentario, y después pulsar Intro en el terminal.
 Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la herramienta dice **NOT BOOKED** (cita no pedida; código de salida 15) y sale de esa página.
 
-- **Esto pide la cita de verdad, y la herramienta no puede anularla.** Pulsa ese botón una vez como máximo, y nunca vuelve a hacerlo por sí sola. Justo antes, comprueba que está abierto el historial de la misma
+- **Esto pide la cita de verdad.** Pulsa ese botón una vez como máximo, y nunca vuelve a hacerlo por sí sola. Justo antes, comprueba que está abierto el historial de la misma
   persona y que la página sigue mostrando exactamente lo que ha escrito. Si no, no lo pulsa. Si ya lo has pulsado tú, la herramienta lo ve y no vuelve a pulsarlo.
-- El código que pulsa botones rechaza cualquier otro control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos. Una prueba automática se lo pide de todas las formas que puede. Solo escribe el motivo con tus palabras en la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita), y no responde a ninguna pregunta. Si La Meva Salut hace una, la herramienta se detiene.
+- Mientras pide una cita, el código que pulsa botones rechaza cualquier otro control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos. Una prueba automática se lo pide de todas las formas que puede. Solo escribe el motivo con tus palabras en la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita), y no responde a ninguna pregunta. Si La Meva Salut hace una, la herramienta se detiene.
 - Después vuelve a leer tu agenda. Solo dice **BOOKED** (cita concertada) si ahora hay una cita con ese día y esa hora que antes no estaba.
 - Si no, dice **UNKNOWN** (no se sabe; código de salida 34), nunca "no concertada". La Meva Salut puede conservar una copia antigua de la agenda durante unos cinco minutos, así que una cita nueva puede
   no aparecer enseguida. Vuelve a mirar más tarde o llama a tu centro. La herramienta nunca lo intenta de nuevo por sí sola.
@@ -180,7 +181,7 @@ Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la
   ido a otra página de La Meva Salut, o la tienes abierta en una segunda pestaña, el resultado es UNKNOWN. La herramienta no se da cuenta si ya has cerrado esa segunda pestaña o si ya muestra otra web.
 - Después de UNKNOWN, o si cierras el terminal antes de la respuesta, el siguiente `salud book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes.
   Cuando sepas qué pasó con ella, escribe `settled` (aclarada). Si era para otra persona, abre primero el historial de esa persona. Para recordarlo, la herramienta
-  guarda un archivo pequeño, `~/Library/Caches/salud-cli/booking`. Solo contiene una fecha y una hora, y si la solicitud era en la web más antigua. Se conserva después de cerrar la sesión, hasta que la cuestión quede aclarada.
+  guarda un archivo pequeño, `~/Library/Caches/salud-cli/booking`. Solo contiene cuándo se preparó la solicitud, hasta cuándo puede haberse enviado y si era en la web más antigua. Se conserva después de cerrar la sesión, hasta que la cuestión quede aclarada.
 - Si pulsas tú el botón, hazlo solo cuando la herramienta haya dicho que el hueco está listo. Si el comando se detiene antes, la herramienta abre tu agenda, salvo que ya lo hayas pulsado. Después del código de salida 7, la página también se queda abierta.
 - Después de pulsar el botón, deja la página abierta hasta que La Meva Salut haya respondido. La herramienta también lo espera, y pasado un minuto y medio se detiene y no toca esa página. Anota en la página que el botón se ha pulsado, tanto si lo has hecho tú como si lo ha hecho ella.
   En una página de citas que hayas abierto tú no puede anotarlo, y no se sabe qué aspecto tiene la página real mientras envía: si no mostrara ningún cambio durante más de seis segundos, la herramienta podría salir demasiado pronto.
@@ -189,7 +190,19 @@ Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la
   resultado es UNKNOWN.
 - Si ya tienes una cita ese día a esa hora, o el hueco ya no está, no empieza nada (33, 31).
 
-Para cambiar o anular una cita, usa La Meva Salut o llama a tu centro.
+Para anular una cita, mira [más abajo](#anular-una-cita). Ninguna web deja cambiarla: anúlala y pide otra.
+
+### Anular una cita
+
+`salud cancel` muestra las próximas citas que hay en la web para pedir cita de tu centro, pregunta cuál quieres, te la vuelve a mostrar y solo la anula después de que escribas `yes`. Un programa de IA puede hacer lo mismo si se lo pides y le dices que sí.
+
+- **No se puede deshacer.** La hora pasa a otra persona.
+- De momento solo funciona en la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita). En las páginas nuevas de La Meva Salut, abre la cita en tu agenda y usa "Anular la cita". Las citas de otros centros, como un hospital, tampoco están en esta lista.
+- Solo anula una cita que se vea exactamente como en el manual público de la web: el motivo, el día, el centro, el teléfono y, debajo, su propio botón. En cualquier otra forma se niega, y lo haces tú en la web.
+- La herramienta pulsa una sola vez el botón de anular de la web, y solo dice que sí a la pregunta de la web si es un simple "¿seguro que quieres anular esta cita?". Cualquier otra cosa, como un motivo o toda una serie de citas, la lees y la respondes tú en la ventana de Chrome.
+- Después vuelve a abrir la lista. Dice CANCELLED (anulada) solo si esa cita ya no está y todas las demás sí. Si la lista está vacía, solo lo dice si la propia web ha escrito que la cita se ha anulado. Si no puede saberlo, lo dice (código de salida 41).
+- Para cambiar una cita de hora, quizá tengas que anularla primero: la web no muestra horas para un tipo de cita que ya tienes. Entonces pierdes tu hora, aunque no haya ninguna mejor libre. Tu centro puede cambiarla por teléfono.
+- El manual público muestra el botón y el mensaje de después, pero no lo que hay en medio, y nadie lo ha probado todavía en la web real. Nunca anules una cita solo para probarlo.
 
 ### La web más antigua para pedir cita
 
@@ -251,6 +264,9 @@ Cada fallo tiene su propio mensaje en la salida de errores y su propio código d
 | 38 | No se han podido borrar todos los datos temporales. Libera espacio en el disco y después ejecuta `salud status` |
 | 39 | La Meva Salut ha abierto en una pestaña nueva una web para pedir cita que la herramienta no conoce. Puedes seguir tú allí |
 | 40 | La herramienta no ha encontrado la lista de tus citas en la web más antigua para pedir cita, y por eso no pide ninguna allí |
+| 41 | UNKNOWN: no se sabe si la cita se ha anulado, o la web todavía la muestra o pregunta algo |
+| 42 | La herramienta no encuentra ningún botón que seguro que anule esa cita, o no hay ninguna cita con ese número |
+| 43 | La herramienta no puede anular en las páginas nuevas de La Meva Salut para pedir cita |
 | 1, 2, 12, 14, 19 | Fallo interno, comando incorrecto, carpeta de sesión insegura, falta Chrome, no es macOS |
 
 `(not found on the page)` (no encontrado en la página) al lado de un campo significa que la página no lo mostraba, o que lo mostraba de una forma que la herramienta no
@@ -283,21 +299,21 @@ salud login --ai
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa. El programa de IA
   también puede guardar la conversación en tu disco. `salud` no puede recuperar nada.
 - La IA puede pedir el estado de la sesión, cualquier lista que `salud` te pueda mostrar a ti, el texto de un informe y los huecos libres.
-- **Puede pedir de verdad una cita de atención primaria por ti**, en dos pasos: elige el hueco y después pulsa el último botón. En la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita) también pone el motivo, que tiene que ser con tus palabras. Se le indica que lo haga solo si le pides esa cita, pero la herramienta no puede comprobarlo.
-  Normalmente, los programas de IA te preguntan antes de un paso así: lee esa pregunta, y no elijas nunca que `send_booking` esté siempre permitido. Un programa de IA solo puede enviar lo que ha preparado un programa de IA, una vez, y solo si vuelve a nombrar exactamente ese motivo, ese día y esa hora. También puede dejarla sin enviar, si cambias de idea. Nunca puede enviar ni dejar una solicitud que hayas preparado tú. Mientras haya en pantalla una solicitud de cita o una
+- **Puede pedir de verdad una cita de atención primaria por ti**, en dos pasos: elige el hueco y después pulsa el último botón. En la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita) también pone el motivo, que tiene que ser con tus palabras. También puede **anular una cita**. Antes de cada una de las dos cosas tiene que mostrarte exactamente esa cita, preguntarte si estás seguro y esperar tu sí, pero la herramienta no puede comprobar que lo haya hecho de verdad.
+  Normalmente, los programas de IA te preguntan antes de un paso así: lee esa pregunta, y no elijas nunca que `send_booking` o `cancel_visit` estén siempre permitidos. Un programa de IA solo puede enviar lo que ha preparado un programa de IA, una vez, y solo si vuelve a nombrar exactamente ese motivo, ese día y esa hora. También puede dejarla sin enviar, si cambias de idea. Nunca puede enviar ni dejar una solicitud que hayas preparado tú. Mientras haya en pantalla una solicitud de cita o una
   petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book`, hayas pulsado Intro en el terminal. La herramienta no detecta otras
-  páginas en las que sigues a mano, como las preguntas de La Meva Salut sobre un motivo: no le pidas nada a la IA hasta que hayas terminado allí. Después de UNKNOWN, solo tú puedes permitir una nueva solicitud de cita, en el terminal: `salud book`.
+  páginas en las que sigues a mano, como las preguntas de La Meva Salut sobre un motivo: no le pidas nada a la IA hasta que hayas terminado allí. Después de UNKNOWN, la IA te enseña lo que dicen las listas y te pregunta si esa cita quedó pedida. Solo entonces puede empezar otra.
 - Un programa de IA tiene como máximo unos tres minutos para cada respuesta. Con unas 20 próximas citas o más, o con menos si La Meva Salut va lenta, la lista no llega a terminar y
   la IA recibe un error. `salud appointments` en el terminal no tiene ese límite.
 - Buscar un hueco libre envía a La Meva Salut el motivo de la visita. A la IA se le indica que solo lo haga con un motivo que hayas elegido tú, pero la herramienta no puede comprobarlo.
-- No puede iniciar sesión por ti, ver tu contraseña ni tu código, elegir a la persona, entrar en una sesión que has abierto para ti ni mostrar un informe en la ventana, y tampoco escribir un mensaje ni cambiar o anular una cita. Si La Meva
+- No puede iniciar sesión por ti, ver tu contraseña ni tu código, elegir a la persona, entrar en una sesión que has abierto para ti ni mostrar un informe en la ventana, y tampoco escribir un mensaje. Si La Meva
   Salut te necesita mientras la IA lee, la ventana de Chrome pasa delante.
 - Esto lo comprueba el proceso de la sesión, no el programa de IA: en una sesión que no tiene abierta, solo le dice a una IA si hay una sesión abierta, desde cuándo y cuánto tiempo le queda.
 - Las listas no incluyen tu nombre ni el de la persona a la que representas. **El texto de un informe puede contener tu nombre y
   tus números de identificación**, y las observaciones, los comentarios y las notificaciones también.
 - Cada respuesta lleva la fecha de hoy, los avisos, el periodo y si falta algo. Aun así, una IA puede
   omitirlos o equivocarse en un valor. Compara todo lo importante con La Meva Salut.
-- Un texto de la web podría intentar dar órdenes a la IA. La herramienta lo marca como datos, y pedir una cita es lo único que ofrece que cambia tu historial. Pero
+- Un texto de la web podría intentar dar órdenes a la IA. La herramienta lo marca como datos, y pedir y anular una cita es lo único que ofrece que cambia tu historial. Pero
   no puede controlar lo que hace la IA con sus otras herramientas. Una IA que pueda usar tu ratón podría pulsar cualquier cosa de esa ventana.
 - **Una IA que pueda usar tu terminal no necesita este permiso.** Claude Code o Codex, por ejemplo, podrían ejecutar `salud meds` en cualquier
   sesión abierta, igual que tú. Lo que los frena es su propia pregunta de permiso, así que léela antes de aceptar. También podrían escribir en tu lugar el "yes" de una cita, o que una solicitud de antes está aclarada.
@@ -452,6 +468,7 @@ Si `login` se detiene en una página de La Meva Salut y te lo ofrece, escribe `i
 | Sesión caducada, sala de espera virtual, castellano | sí | **todavía no** |
 | Cuentas que todavía tienen las páginas más antiguas de La Meva Salut (agenda, notificaciones) | sí | **todavía no** |
 | La web más antigua para pedir cita: huecos libres y pedir una cita | sí, en una copia inventada hecha a partir de su manual público | **todavía no**. Nunca pidas una cita solo para probarlo |
+| La web más antigua para pedir cita: anular una cita | sí, en la misma copia inventada, con tres suposiciones de cómo pregunta si estás seguro | **todavía no**. Nunca anules una cita solo para probarlo |
 
 Las partes que leen una receta o una cita concreta, los informes, las notificaciones, los huecos libres y la solicitud de cita se escribieron a partir del código público de las páginas de La Meva
 Salut. Hasta que alguien las haya comparado con un historial real, comprueba en la web lo que muestra la herramienta.
@@ -470,7 +487,7 @@ Las pruebas ejecutan los comandos reales y el Chrome real con un portal inventad
 - [src/cli.ts](src/cli.ts): comandos y mensajes
 - [src/daemon.ts](src/daemon.ts): el proceso en segundo plano que controla Chrome y el socket privado
 - [src/lms.ts](src/lms.ts): recorre la web paso a paso; [src/agent.ts](src/agent.ts): el único código que se ejecuta dentro de sus páginas. Su `press` es el único lugar
-  donde se pulsa algo. [src/older.ts](src/older.ts) es lo mismo para la web más antigua para pedir cita. Los dos rechazan cualquier control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos, salvo el último botón de una cita preparada ([test/guard.test.ts](test/guard.test.ts))
+  donde se pulsa algo. [src/older.ts](src/older.ts) es lo mismo para la web más antigua para pedir cita. Los dos rechazan cualquier control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos, salvo el último botón de una cita preparada y los dos que anulan la cita que has elegido ([test/guard.test.ts](test/guard.test.ts))
 - [src/pdf.ts](src/pdf.ts): convierte un PDF en líneas de texto, o lo rechaza. Usa [pdf.js](https://github.com/mozilla/pdf.js), de
   Mozilla, en una versión exacta. La herramienta lo modifica en memoria al cargarlo, para que se detenga allí donde adivinaría o se saltaría
   algo (`PATCHES`)
