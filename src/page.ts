@@ -3,6 +3,8 @@ export type PageQuery =
   | { op: "look" }
   /** Goes to the end of the page, because some lists only load what is in sight. */
   | { op: "scroll" }
+  /** Opens the closed rows of a list. */
+  | { op: "unfold"; what: string }
   /** "stamp": the page that the person saw. On any other one the same number can be another button. */
   | { op: "press"; stamp: string; number: number }
   | { op: "fill"; stamp: string; number: number; value: string }
@@ -22,7 +24,7 @@ export interface Look {
   /** It still says that it is loading. */ loading: boolean;
   /** There is a place for a password. Nothing else of such a page is read. */ login: boolean;
   /** A check that only a person can pass. */ captcha: boolean;
-  /** This tab shows a PDF. */ pdf: boolean;
+  /** This tab shows a PDF, or has one inside its page. */ pdf: boolean;
   /** Parts that the tool does not read, by the name of their site. */ elsewhere: string[];
   /** A drawing or a document inside the page. */ pictures: number;
   /** Something lies in front of the page, such as a question. */ front: boolean;
@@ -31,7 +33,7 @@ export interface Look {
 export type Pressed = { pressed: true } | { pressed: false; why: "changed" | "off" | "covered" | "missing" | "not a choice" | "refused" };
 
 /** What a page can say about itself that Node must decide on: only words of these lists. */
-export interface PageWords { /** Hosts of the portal. */ hosts: string[]; /** Login and public pages of the portal, as host and path. */ login: string; /** What only a login page has, for portals where the address does not say it. */ loginForm?: string; /** Controls that are never pressed. */ barred?: string }
+export interface PageWords { /** Hosts of the portal. */ hosts: string[]; /** Login and public pages of the portal, as host and path. */ login: string; /** What only a login page has, for portals where the address does not say it. */ loginForm?: string; /** The same by words. */ loginWords?: string[]; /** Controls that are never pressed. */ barred?: string; /** More controls than the page itself shows. */ pressable?: string }
 
 /**
  * Runs inside a page of a region's portal, in a world of its own. It must not use anything from outside itself.
@@ -42,9 +44,12 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const host = location.protocol === "blob:" ? new URL(location.pathname).host : location.host;
   if (!words.hosts.includes(host) || new RegExp(words.login, "i").test(host + location.pathname + location.hash)) return { gone: true };
   if (/\btranslated-(ltr|rtl)\b/.test(document.documentElement.className)) return { translated: true };
+  /** Documents that stand inside a page, made there or by the same host. */
+  const papers = [...document.querySelectorAll("iframe,embed,object")].map((e) => (e as HTMLIFrameElement).src || (e as HTMLObjectElement).data || "").filter((at, i, list) => list.indexOf(at) === i && (at.startsWith("blob:") || (at.startsWith(`${location.origin}/`) && /\.pdf$/i.test(new URL(at).pathname))));
   if (q.op === "file") {
-    if (document.contentType !== "application/pdf") return { file: null };
-    return fetch(location.href, { cache: "force-cache" }).then((r) => r.arrayBuffer()).then((buffer) => {
+    const at = document.contentType === "application/pdf" ? location.href : papers.length === 1 ? papers[0]! : undefined;
+    if (!at) return { file: null };
+    return fetch(at, { cache: "force-cache" }).then((r) => r.arrayBuffer()).then((buffer) => {
       const bytes = new Uint8Array(buffer);
       let text = "";
       if (bytes.length > 20 << 20) return { file: null };
@@ -111,7 +116,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const boxOf = (el: Element) => (el.tagName === "LABEL" ? ((el as HTMLLabelElement).control as El | null) : null);
   const isBox = (el: Element) => el.matches('input[type="checkbox"],input[type="radio"]');
   const isControl = (el: Element) => {
-    if (el.matches(CONTROL)) return true;
+    if (el.matches(CONTROL) || (words.pressable && el.matches(words.pressable))) return true;
     // The drawn box of a tick is often only its label. The real one is out of sight.
     const box = boxOf(el);
     if (box && isBox(box)) return !seen(box);
@@ -152,11 +157,13 @@ export function page(q: PageQuery, words: PageWords): unknown {
   /** The heading of the column, or else the closest words around it that are not its own. */
   const beside = (el: Element) => {
     const cell = el.closest("td");
+    const column = cell && document.getElementById(cell.getAttribute("aria-describedby") ?? "");
+    if (column && tidy(column.textContent ?? "")) return tidy(column.textContent ?? "");
     if (cell && tidy(cell.textContent ?? "") === tidy(el.textContent ?? "")) {
-      const row = cell.parentElement as HTMLTableRowElement;
-      const above = [...(cell.closest("table")?.rows ?? [])].slice(0, row.rowIndex).filter((r) => r.cells.length === row.cells.length);
-      // A row of headings, or else the first row.
-      const head = tidy((above.findLast((r) => [...r.cells].every((c) => c.tagName === "TH")) ?? above[0])?.cells[cell.cellIndex]?.textContent ?? "");
+      const above = [...(cell.closest("table")?.rows ?? [])].slice(0, (cell.parentElement as HTMLTableRowElement).rowIndex).filter((r) => r.cells.length > 1);
+      // A row of headings, or else the first row. The one that stands over this cell, because cells can span several columns.
+      const middle = (r: DOMRect) => r.left + r.width / 2;
+      const head = tidy([...((above.findLast((r) => [...r.cells].every((c) => c.tagName === "TH")) ?? above[0])?.cells ?? [])].find((c) => { const r = c.getBoundingClientRect(); return r.left <= middle(cell.getBoundingClientRect()) && middle(cell.getBoundingClientRect()) < r.right; })?.textContent ?? "");
       if (head) return head.slice(0, 120);
     }
     const own = tidy(el.textContent ?? "");
@@ -180,6 +187,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
     if (box) name = children || alone(inside(el), true) || name;
     // A day of a calendar: "12" on screen, and the whole date for who cannot see it.
     if (!isField && label && children && label.toLowerCase() !== children.toLowerCase() && children.length < 8) name = `${children} (${label})`;
+    // Two months side by side have the same numbers.
+    else if (/^\d{1,2}$/.test(children) && /^\d{4}-\d\d-\d\d$/.test(el.getAttribute("data-date") ?? "")) name = `${children} (${el.getAttribute("data-date")})`;
     const under = beside(el);
     // A sign drawn by the page's style has no words. Its class often tells what it is.
     const drawn = [el, el.parentElement, el.firstElementChild].flatMap((e) => (e?.getAttribute("class") ?? "").split(/\s+/)).find((c) => /anul|elimin|cancel|borr|modific|edit|descarg|download|print|imprim|detal|ver|info|search|busc|close|cerrar|next|prev|menu|delete|trash|remove/i.test(c));
@@ -270,7 +279,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
     if (/^I?FRAME$/.test(el.tagName)) {
       const frame = frameOf(el);
       flush();
-      if (frame?.body && frame.contentType !== "application/pdf") walk(frame.body, free);
+      if (papers.includes((el as unknown as HTMLIFrameElement).src)) lines.push("(here the page shows a document)");
+      else if (frame?.body && frame.contentType !== "application/pdf") walk(frame.body, free);
       else if (area(el) > 10_000) {
         const src = (el as unknown as HTMLIFrameElement).src;
         if (frame) pictures++; else elsewhere.add(/^https?:/.test(src) ? new URL(src).host : "another site");
@@ -306,17 +316,27 @@ export function page(q: PageQuery, words: PageWords): unknown {
   walk(document.body);
   flush();
 
+  const plain = (s: string) => tidy(s).toLowerCase();
+  const out = (words.loginWords ?? []).map(plain);
+  if (controls.some((c) => out.includes(plain(c.name))) || lines.some((l) => out.some((o) => o.includes(" ") && plain(l).includes(o)) || /\b(tu|su|la|teva|seva|vostra) sess?i[oó]n? (ha|s'ha) (caduca|expira)[dt]/i.test(l))) return { ...empty, stamp: "login", login: true };
+
   // Two lists of the same names on two days must not have the same stamp, but a clock must not change it.
   const steady = lines.filter((l) => !/\b\d{1,2}:\d{2}:\d{2}\b|sesi[oó]n[^|]*\d/i.test(l)).join("\n");
   let [h1, h2] = [0xdeadbeef, 0x41c6ce57];
   for (const char of `${location.pathname}${location.hash}\n${steady}`) { const c = char.codePointAt(0)!; h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
   const stamp = [h1, h2].map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("");
 
+  if (q.op === "unfold") {
+    const shut = elements.filter((el) => el.matches(q.what) && seen(el) && (el.getAttribute("aria-expanded") ?? "false") === "false" && !(words.barred && el.closest(words.barred)));
+    for (const el of shut) (el as El).click();
+    return { size: shut.length };
+  }
+
   if (q.op === "look") {
     const PAGER = /^(siguiente|següent|seguinte|hurrengoa|next|[›»>]+|p[aá]gina (siguiente|\d+)|mostrar m[aá]s|ver m[aá]s|cargar m[aá]s|m[aá]s resultados)$/i;
     const more = controls.some((c) => !c.off && (PAGER.test(c.name) || /pag(ina|ing|er)/i.test(c.el.closest("[class*='pagin' i]")?.className?.toString() ?? "") && /^\d+$/.test(c.name))) ||
       elements.some((el) => el.matches("cdk-virtual-scroll-viewport,ion-infinite-scroll:not([disabled]),.v-virtual-scroll") && seen(el));
-    return { stamp, title: tidy(document.title), lines, controls: controls.map(({ el: _, ...c }) => c), loading, login: false, captcha, pdf: false, elsewhere: [...elsewhere], pictures, front: inFront.length > 0, more } satisfies Look;
+    return { stamp, title: tidy(document.title), lines, controls: controls.map((c) => ({ ...c, el: undefined })), loading, login: false, captcha, pdf: papers.length > 0, elsewhere: [...elsewhere], pictures, front: inFront.length > 0, more } satisfies Look;
   }
 
   // From here on something is pressed or written, once, and only on the very page that the person saw.

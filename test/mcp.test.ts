@@ -2,28 +2,9 @@ import assert from "node:assert/strict";
 import { connect } from "node:net";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { Client } from "@modelcontextprotocol/client";
-import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { fileURLToPath } from "node:url";
 import { openQuestion, readQuestion, socketPath } from "../src/files.ts";
-import { fake, Login, raw, sleep, until, World } from "./harness.ts";
+import { client, fake, Login, raw, read, sleep, until, World } from "./harness.ts";
 import { type Scenario, SECRET } from "./portal.ts";
-
-type Answer = { isError?: boolean; content: { type: string; text: string }[] };
-type Call = (name: string, input?: Record<string, unknown>, options?: { signal?: AbortSignal }) => Promise<Answer>;
-
-/** A real MCP client that starts "salud mcp" as an AI program does. */
-async function client(w: World, steps: (call: Call, client: Client) => Promise<void>, mode: "auto" | undefined = undefined) {
-  const ai = new Client({ name: "test", version: "1.0.0" }, mode && { versionNegotiation: { mode } });
-  await ai.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL("cli-entry.ts", import.meta.url)), w.config, "mcp"] }));
-  try {
-    await steps(async (name, input = {}, options = {}) => {
-      const answer = (await ai.callTool({ name, arguments: input }, { timeout: 90_000, ...options })) as Answer;
-      w.printed += JSON.stringify(answer);
-      return answer;
-    }, ai);
-  } finally { await ai.close(); }
-}
 
 async function world(scenario: Partial<Scenario>, steps: (w: World) => Promise<void>, options: Partial<World["options"]> = {}) {
   const w = await World.create(scenario, options);
@@ -32,12 +13,6 @@ async function world(scenario: Partial<Scenario>, steps: (w: World) => Promise<v
 
 /** Nobody logs in faster than the login page opens. */
 const logsIn = async (w: World) => { await until(() => w.chromes().length > 0); await sleep(4_000); await w.userLogsIn(); };
-
-/** The answer as the AI reads it. */
-const read = (answer: Answer) => {
-  assert.ok(!answer.isError, answer.content[0]!.text);
-  return JSON.parse(answer.content[0]!.text);
-};
 
 /** Every list an AI can ask for, with the command that shows the person the same. */
 const LISTS = {

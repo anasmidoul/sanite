@@ -207,7 +207,8 @@ async function portal([verb, ...rest]: string[], options: Options): Promise<numb
       try {
         say(`The document that opened:\n\n${document(await readPdf(new Uint8Array(Buffer.from(view.pdf, "base64"))), process.stdout.columns || 80)}`);
       } catch (error) { tell(`salud: ${messageOf(error)} You can see it in the Chrome window: ${named("salud window")}`); }
-    } else sayWindow(pageText(view, region));
+    }
+    if (!view.pdf || view.pdf === "other" || view.lines.length) sayWindow(pageText(view, region));
     return view;
   };
   const known = verb === "open" && !rest.length ? undefined : await get([verb, ...rest].join(" "));

@@ -3,7 +3,7 @@ import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Screen } from "./labe
 import type { Appointment, Booking, Diagnosis, Finished, Medication, Notification, OpenedReport, Outcome, PastVisit, Person, ReadResult, Reason, Report, Waiting } from "./lms.ts";
 import type { PdfPage } from "./pdf.ts";
 import type { PageView } from "./portal.ts";
-import { type Region, SECTIONS } from "./regions.ts";
+import { plainWords, type Region, SECTIONS } from "./regions.ts";
 
 /** Page text is untrusted: drops terminal control characters, and characters that reorder or hide text. Keeps line breaks. */
 export const clean = (s: string) =>
@@ -335,7 +335,7 @@ export function outline(shape: Shape): string {
 }
 
 /** What must always be said about a page of another region's portal. Fixed texts only. */
-export const pageNotes = (view: PageView, { sections }: Region): string[] => [
+export const pageNotes = (view: PageView, { sections, warn }: Region): string[] => [
   ...(view.missing ? ["THE TOOL DID NOT FIND THE WAY to that part. This is only the page that is open now. This does NOT mean that there is nothing: look for its entry among the numbered buttons."] : []),
   ...(view.loading ? ["THE PAGE WAS STILL LOADING when the tool stopped waiting. What is missing here can still come: read the page again."] : []),
   ...(view.changed ? ["A button that can change something was pressed. Only what the site itself writes above says what happened. If it does not clearly say that the visit is booked or cancelled, this is UNKNOWN: look at the list of the visits, and do not press it again."] : []),
@@ -344,6 +344,7 @@ export const pageNotes = (view: PageView, { sections }: Region): string[] => [
   ...(view.pictures ? ["This page also shows a picture or a document that the tool does not read. The patient can see it in the Chrome window."] : []),
   ...(view.elsewhere.length ? ["A part of this page comes from another site, and the tool does not read it. The patient can see it in the Chrome window."] : []),
   ...(view.pdf === "other" ? ["A file came that the tool cannot read. The patient can see it in the Chrome window, or in its downloads."] : []),
+  ...(warn ?? []).filter(([words]) => plainWords(view.lines.join(" ")).includes(plainWords(words))).map(([, warning]) => `IMPORTANT: ${warning}`),
   ...(view.section && sections[view.section]?.note ? [sections[view.section]!.note!] : []),
 ];
 

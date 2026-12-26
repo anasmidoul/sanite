@@ -309,20 +309,21 @@ export function serve(options: Options): void {
     }, false);
     /** The document that opened last, because a second look at the page no longer brings it. */
     let document: { stamp: string; items: object[] } | undefined;
+    const split = (part: object[]) => ({ text: part.flatMap((p) => ("text" in p ? [p.text] : [])), document: part.filter((p) => "lines" in p) });
     const view = async (get: (command: AiCommand | PortalLine) => Promise<unknown>, command: PortalLine, from?: string) => {
       const list = (stamp: string) => [stamp, "document"];
-      if (from && document && from === fitName(list(document.stamp), document.items, from)) return { ...fit(list(document.stamp), document.items, from), limits: REPORT_NOTES };
+      if (from && document && from === fitName(list(document.stamp), document.items, from)) { const { items: part, ...rest } = fit(list(document.stamp), document.items, from); return { ...rest, ...split(part), limits: REPORT_NOTES }; }
       const seen = (await get(command)) as PageView & { sessionStarted: string };
       const { region: name } = (await get("ai status")) as Status;
       const region = Object.values(options.regions).find((r) => r.name === name)!;
       const pages = seen.pdf && seen.pdf !== "other" ? await readPdf(new Uint8Array(Buffer.from(seen.pdf, "base64"))) : undefined;
-      const items = pages ? pages.map(({ lines, sideways, pictures }, i) => ({ page: i + 1, lines, ...(sideways.length ? { writtenSideways: sideways } : {}), picturesNotShown: pictures })) : seen.lines.map((text) => ({ text }));
+      const items = [...seen.lines.map((text) => ({ text })), ...(pages ?? []).map(({ lines, sideways, pictures }, i) => ({ page: i + 1, lines, ...(sideways.length ? { writtenSideways: sideways } : {}), picturesNotShown: pictures }))];
       const clean = deepClean(items) as object[];
       document = pages && { stamp: `${seen.sessionStarted} ${seen.readAt}`, items: clean };
       const { items: part, warning, ...rest } = fit(document ? list(document.stamp) : [seen.sessionStarted, seen.stamp], clean, from);
       return {
         region: name, sessionStarted: seen.sessionStarted, readAt: seen.readAt, page: seen.stamp, ...rest, ...(warning ? { warning: warning.replace("Call the tool again", "Call read_page") } : {}), notes: pageNotes(seen, region),
-        ...(pages ? { document: part, limits: REPORT_NOTES } : { text: part.map((p) => (p as { text: string }).text), needsYes: seen.yes, neverPressed: seen.never }),
+        ...split(part), ...(pages ? { limits: REPORT_NOTES } : {}), needsYes: seen.yes, neverPressed: seen.never,
       };
     };
     const at = { page: { type: "string", pattern: "^[0-9a-f]{16}$", description: "\"page\" of the answer where you saw that number." }, number: { type: "integer", minimum: 1, maximum: 9999, description: "The number in front of the button or field." } };

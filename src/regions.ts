@@ -1,5 +1,22 @@
 import type { Control } from "./page.ts";
+import { andalucia } from "./regions/andalucia.ts";
+import { aragon } from "./regions/aragon.ts";
+import { asturias } from "./regions/asturias.ts";
+import { canarias } from "./regions/canarias.ts";
+import { castillaLaMancha } from "./regions/castilla-la-mancha.ts";
+import { castillaYLeon } from "./regions/castilla-y-leon.ts";
+import { castillaYLeonCitas } from "./regions/castilla-y-leon-citas.ts";
+import { ceutaMelilla } from "./regions/ceuta-melilla.ts";
+import { ceutaMelillaCitas } from "./regions/ceuta-melilla-citas.ts";
+import { comunitatValenciana } from "./regions/comunitat-valenciana.ts";
+import { extremadura } from "./regions/extremadura.ts";
+import { galicia } from "./regions/galicia.ts";
+import { illesBalears } from "./regions/illes-balears.ts";
+import { laRioja } from "./regions/la-rioja.ts";
+import { laRiojaCitas } from "./regions/la-rioja-citas.ts";
+import { madrid } from "./regions/madrid.ts";
 import { nacional } from "./regions/nacional.ts";
+import { paisVasco } from "./regions/pais-vasco.ts";
 
 export const SECTIONS = {
   meds: "the medicines you have prescribed", appointments: "your next visits", "past-appointments": "the visits you have had", reports: "your reports", labs: "your lab results",
@@ -7,8 +24,8 @@ export const SECTIONS = {
 } as const;
 export type Section = keyof typeof SECTIONS;
 
-/** Where a part of a portal is: an address that only shows a page, or the menu entries to press one after the other, each by any of its names. */
-export interface Way { url?: string; path?: string[][]; /** What the patient should know about this part. */ note?: string }
+/** Where a part of a portal is: an address that only shows a page, the menu entries to press one after the other, each by any of its names, or first the address and then the entries. */
+export interface Way { url?: string; path?: string[][]; /** Closed rows that are opened at once, because what they hold is not there before. */ unfold?: string; /** What the patient should know about this part. */ note?: string }
 
 /** The facts of one region's portal, from its public pages. The engine that uses them is the same for all. */
 export interface Region {
@@ -25,6 +42,10 @@ export interface Region {
   /** The same by their place in the page, for buttons without clear words. */ neverAt?: string;
   /** The same by the heading that they stand under. */ neverUnder?: string[];
   /** What only a login page has, where its address does not say it. */ loginForm?: string;
+  /** The same by its words: the name of a button, or a sentence. */ loginWords?: string[];
+  /** The buttons that log out, one after the other, where the usual words are not enough. */ logOut?: string[];
+  /** What this page makes a button without any sign of it. */ pressable?: string;
+  /** What the patient must know when these words of the site are on the page. */ warn?: [words: string, warning: string][];
   /** Only one question of a page may be answered before that part is opened again. */ oneQuestion?: boolean;
   /** What is known to be missing or special, for the patient. */ notes: string[];
 }
@@ -38,7 +59,7 @@ const NEVER = new RegExp([
   "\\bcambi(o|ar|a) (de |tu |su |mi )*(medic|facultativ|pediatr|enfermer|profesional|centro|contrasena|clave|pin\\b|domicilio|direccion|telefono|correo|email|datos)", "\\bcanvi(ar)? (de |el |la )*(metge|centre|contrasenya|dades)", "\\bcambi(ar|o) de (medico|centro)",
   "\\b(modificar|actualizar|editar) (los |tus |sus |mis |el |la )*(datos|telefono|correo|email|contacto|contrasena|domicilio|direccion)", "\\b(contrasena|contrasenya|contrasinal|pasahitza|password)\\b",
   "\\b(autoriz(ar|acion|aciones|o)|consentimientos?|representantes?|delegar|delegacion)\\b", "\\bfirm(ar|a|o)\\b", "\\bautofirma\\b", "\\b(encuesta|enquesta|valora(r|cion)? (la|esta|el)|sugerencias?|reclamacion(es)?|quejas?|incidencias?)\\b",
-  "\\b(dar(se|me)? de baja|baja laboral|incapacidad|parte de baja)\\b", "\\b(pagar|pago|abonar|tasas?)\\b", "\\b(cerrar|pechar|tancar|finalizar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(desconectar(se)?|saioa itxi|irten|salir|sair|sortir|logout|log out)\\b",
+  "\\b(mantener|mantindre|continuar|prolongar|renovar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(dar(se|me)? de baja|baja laboral|incapacidad|parte de baja)\\b", "\\b(pagar|pago|abonar|tasas?)\\b", "\\b(cerrar|pechar|tancar|finalizar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(desconectar(se)?|saioa itxi|irten|salir|sair|sortir|logout|log out)\\b",
 ].join("|"));
 /** Choosing one of these says something in the patient's name. */
 const DECLARES = /\b(acept(o|a|ar)|accepto|consient|autoriz|declar|he leid|he llegit|lin e acepto|confirm)/;
@@ -67,4 +88,6 @@ export function risk(control: Control, region: Pick<Region, "steps" | "never" | 
 }
 
 /** By the word typed after "salud login". */
-export const REGIONS: Record<string, Region> = { nacional };
+export const REGIONS: Record<string, Region> = {
+  nacional, andalucia, aragon, asturias, "illes-balears": illesBalears, canarias, "castilla-la-mancha": castillaLaMancha, "castilla-y-leon": castillaYLeon, "castilla-y-leon-citas": castillaYLeonCitas, "ceuta-melilla": ceutaMelilla, "ceuta-melilla-citas": ceutaMelillaCitas, "comunitat-valenciana": comunitatValenciana, extremadura, galicia, madrid, "pais-vasco": paisVasco, "la-rioja": laRioja, "la-rioja-citas": laRiojaCitas,
+};

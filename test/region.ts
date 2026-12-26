@@ -9,7 +9,7 @@ import { Login, type Result, sleep, until, World } from "./harness.ts";
 /** Pages by their path. A name ending in .pdf is sent as a PDF. */
 export type Pages = Record<string, string | Buffer>;
 
-/** The real facts of a region, tried on invented pages in this Mac. "at": where its own addresses are found among those pages. */
+/** The real facts of a region, tried on invented pages in this Mac. Only the names of its hosts are changed: the first one becomes portal.localhost, the next ones h1.localhost and so on. */
 export class RegionWorld extends World {
   id!: string;
   region!: Region;
@@ -17,8 +17,11 @@ export class RegionWorld extends World {
   hits: string[] = [];
   #server!: Server;
 
-  /** "change" replaces facts that name real addresses. Every other fact is the one that the tool uses. */
-  static async open(id: string, { home = "home.html", pages = {}, change = {} }: { home?: string; pages?: Pages; change?: Partial<Region> | ((origin: string) => Partial<Region>) } = {}): Promise<RegionWorld> {
+  /**
+   * "home": the path where the login ends. "pages": more pages than the files in regions/<id>, by path without the first "/".
+   * "at": which file is at which real path, such as { "aplicaciones/miscs/citas": "visits.html" }. "change": other facts, for regions that do not exist.
+   */
+  static async open(id: string, { home = "home.html", pages = {}, at = {}, change = {} }: { home?: string; pages?: Pages; at?: Record<string, string>; change?: Partial<Region> } = {}): Promise<RegionWorld> {
     const w = new RegionWorld();
     w.id = id;
     w.#server = createServer((request, response) => {
@@ -28,7 +31,7 @@ export class RegionWorld extends World {
         if (w.loggedIn) return void response.writeHead(302, { location: `http://portal.localhost:${port}/${home}` }).end();
         return void response.writeHead(200, { "content-type": "text/html" }).end('<title>Login</title><input type="password"><script>setTimeout(() => location.reload(), 300)</script>');
       }
-      const name = pathname.slice(1);
+      const name = at[pathname.slice(1)] ?? pathname.slice(1);
       const file = fileURLToPath(new URL(`regions/${id}/${name}`, import.meta.url));
       const body = pages[name] ?? (existsSync(file) ? readFileSync(file) : undefined);
       if (body === undefined) return void response.writeHead(404, { "content-type": "text/html" }).end("<p>404</p>");
@@ -37,12 +40,13 @@ export class RegionWorld extends World {
     });
     await new Promise<void>((resolve) => { w.#server.listen(0, "127.0.0.1", resolve); });
     const { port } = w.#server.address() as AddressInfo;
-    const origin = `http://portal.localhost:${port}`;
-    const real = REGIONS[id];
-    w.region = {
-      ...(real ?? { name: id, portal: `Portal ${id}`, sections: {}, notes: [] }), start: `http://clave.localhost:${port}/`, hosts: [`portal.localhost:${port}`], http: true, login: "/login", inside: undefined!,
-      ...(typeof change === "function" ? change(origin) : change),
-    };
+    const facts: Region = { name: id, portal: `Portal ${id}`, start: "", hosts: ["portal.test"], login: "^portal\\.test/login", sections: {}, notes: [], ...REGIONS[id], ...change };
+    let text = JSON.stringify(facts);
+    facts.hosts.forEach((host, i) => {
+      const here = `${i ? `h${i}` : "portal"}.localhost:${port}`;
+      text = text.replaceAll(`https://${host}/`, `http://${here}/`).replaceAll(`"${host}"`, `"${here}"`).replaceAll(`${host.replaceAll(".", "\\\\.")}/`, `${here.replaceAll(".", "\\\\.")}/`);
+    });
+    w.region = { ...(JSON.parse(text) as Region), start: `http://clave.localhost:${port}/`, http: true };
     w.options = {
       ...PRODUCTION, regions: { ...REGIONS, [id]: w.region }, base: w.base, daemon: [fileURLToPath(new URL("daemon-entry.ts", import.meta.url)), w.config], loadMs: 8_000, detourMs: 1_500, quietMs: 600,
       chromeArgs: [...(process.env.SALUD_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"],
