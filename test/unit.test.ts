@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { after, test } from "node:test";
 import { agent } from "../src/agent.ts";
 import { PRODUCTION } from "../src/config.ts";
-import { ERRORS, SaludError } from "../src/errors.ts";
+import { ERRORS, messageOf, SaludError } from "../src/errors.ts";
 import { checkSocket, claim, cleanLeftovers, sessionDir, socketPath } from "../src/files.ts";
 import type { Chrome } from "../src/chrome.ts";
-import { LABELS } from "../src/labels.ts";
-import { isShape, Lms, LOGIN_PATHS, olderTime, placeOf, toDay } from "../src/lms.ts";
+import { LABELS, OLDER_WORDS } from "../src/labels.ts";
+import { isShape, Lms, LOGIN_PATHS, olderTime, placeOf, seenOf, toDay } from "../src/lms.ts";
 import { fit } from "../src/mcp.ts";
 import { clean, human, json, opened, outline } from "../src/render.ts";
 import { processes, until } from "./harness.ts";
@@ -112,6 +112,38 @@ test("every error has its own exit code, and none can be read as an empty list",
   for (const [, message] of Object.values(ERRORS)) assert.doesNotMatch(message, /shows no|no active|no upcoming/i);
   // Any other can come while a booking is open, and would read like the answer about it.
   assert.deepEqual(Object.entries(ERRORS).flatMap(([code, [, message]]) => (/nothing is booked|no booking was/i.test(message) ? [code] : [])), ["slot_gone", "visit_exists"]);
+});
+
+test("each place that finds a page changed has a number of its own, and the message says it", () => {
+  const source = readFileSync(new URL("../src/lms.ts", import.meta.url), "utf8");
+  for (const line of source.split("\n")) if (line.includes('"page_changed"') && !/failure:|includes\(/.test(line)) assert.match(line, /"page_changed"( : "\w+")?, (\d+|check)\)/);
+  const numbers = [...source.matchAll(/(?:"(?:page_changed|blocked|temporary|old_screen|no_list)"|#olderPage\(expected), (\d+)/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
+  assert.deepEqual(numbers, numbers.map((_, i) => i + 1));
+  assert.match(messageOf(new SaludError("page_changed", 14)), /^The page does not look as expected, so nothing is shown \(check 14\)\. /);
+  assert.match(messageOf(new SaludError("temporary", 14)), /Try again in a few minutes\. \(check 14\)$/);
+  assert.match(messageOf(new SaludError("temporary")), /Try again in a few minutes\.$/);
+});
+
+test("what the tool tells of a page of the older booking site has only its own words, and not whether there is a visit", () => {
+  const x = "SECRET";
+  const page = { busy: false, blank: false, popup: false, frame: false, known: false, link: false, reasons: [], others: [], title: null, kind: -1, person: null, centre: null, already: null, month: null, next: false, days: [], chosen: null, hours: [], hour: null, stale: false, strange: false, text: null, send: null, odd: false, pressed: null, onVisits: false, visits: [] };
+  // The list of the visits: without any, with some, and with some that the tool cannot read.
+  const list = { ...page, person: true, onVisits: true };
+  for (const visits of [{ visits: [{ when: x, lines: [x] }], known: true, centre: x }, { onVisits: false, known: true, reasons: [{ title: x, kind: 3 }, { title: x, kind: 0 }], others: [x], centre: x }]) assert.equal(seenOf({ ...list, ...visits }, 16), seenOf(list, 16));
+  // The page behind a reason: with its calendar, and with the sentence about a visit in its place.
+  const reason = { ...page, known: true, title: x, kind: 3, person: null, centre: x };
+  const calendar = { ...reason, month: x, next: true, days: [x], chosen: x, hours: [x], hour: x, text: "empty" as const, send: "off" as const, pressed: false };
+  assert.equal(seenOf({ ...reason, already: x }, 17), seenOf(calendar, 17));
+  assert.equal(seenOf({ ...reason, already: x, popup: true }, 19), seenOf({ ...calendar, popup: true }, 19)); // Under a message.
+  for (let check = 14; check < 28; check++) {
+    assert.equal(seenOf({ ...calendar, text: null }, check), seenOf(calendar, check)); // Only some reasons have the box.
+    assert.equal(seenOf({ ...reason, already: x }, check), seenOf(reason, check));
+    assert.match(seenOf({ ...calendar, already: x, reasons: [{ title: x, kind: 3 }], others: [x], visits: [{ when: x, lines: [x] }] }, check), new RegExp(`^check ${check}: (\\w+ (yes|no), )+\\w+ (yes|no)$`));
+  }
+  const words = (words: number[][], more = 0, held = false) => seenOf(page, 14, { held, words, more, hidden: true }).split("\n")[1];
+  assert.equal(words([[OLDER_WORDS.indexOf("cites"), -1, 99_999], [0]], 5), "words: [cites … …] [veure]; lines with other words: 1 to 5");
+  assert.equal(words([], 6), "words: none; lines with other words: more than 5");
+  assert.equal(words([], 0, true), "words: left out, because a day or an hour is on that page");
 });
 
 test("a session folder that is open to others, a link, or not ours is refused", async () => {

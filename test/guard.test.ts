@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import { agent, type Query } from "../src/agent.ts";
 import { Chrome } from "../src/chrome.ts";
-import { LABELS } from "../src/labels.ts";
+import { LABELS, OLDER_WORDS } from "../src/labels.ts";
 import { LOGIN_PATHS } from "../src/lms.ts";
 import { older, type OlderQuery } from "../src/older.ts";
 import { sleep, until, World } from "./harness.ts";
@@ -245,17 +245,98 @@ describe("what may never be pressed", () => {
       assert.deepEqual(await read("", items), [[], true], items);
   });
 
+  test("on the older booking site the reasons and the way to the visits are also known in other words, and nothing else is", async () => {
+    const link = async (...words: string[]) => (await press({ op: "older.visits", person }, "/x", start(`<a href="#">${DENTIST}</a>`, words.map((w) => `<button>${w}</button>`).join("")))).clicks === 1;
+    for (const words of ["Veure les teves cites", "Verure las teves cites", "Ver todas tus citas", "Les teves cites", "Tus citas", "Cites programades", "Cites", "Gestiona les teves cites", "Gestió de cites", "Llistat de cites", "Mis próximas citas", "Consultar cites"]) assert.equal(await link(words), true, words);
+    // Behind some of these a page could pass for a list without visits.
+    for (const words of ["Demana cites", "Pedir citas", "Reservar cites", "Reprogramar cites", "Sol·licitud de cites", "Noves cites", "Cites, consultes i gestions", "Citas y gestiones", "Motius de cites", "Cites anteriors", "Historial de citas", "Anul·la cites", "Anul·lar cites", "Cancelar citas", "Canvia les teves cites", "Modificar citas", "Torna a les cites", "Ajuda amb les cites", "Informació sobre cites", "Recordatoris de cites", "Cites amb especialistes", "Veure com demanar cites", "Cita prèvia", "Vacunació"]) assert.equal(await link(words), false, words);
+    // Of several, only the one in the words of the manual.
+    assert.deepEqual([await link("Les teves cites", "Cites programades"), await link("Les teves cites", "Veure les teves cites")], [false, true]);
+    // Words that cannot be pressed are a title or a sentence.
+    assert.deepEqual(await press({ op: "older.visits", person }, "/x", start(`<a href="#">${DENTIST}</a>`, "<p>Les teves cites</p>")), { pressed: false, clicks: 0 });
+    const reasons = async (...titles: string[]) => (await run({ op: "older", person }, "/x", `<main>${titles.map((t) => `<div><a href="#">${t}</a></div>`).join("")}</main>`)).reasons;
+    const known: [string, number][] = [["Visita presencial amb el/la metge/ssa de família", 0], ["Cita con medicina de familia", 0], ["Demanar visita amb infermeria", 1], ["Consulta presencial con el/la enfermero/a", 1], ["Cita amb pediatria", 2], ["Cita amb treball social", 3], ["Cita con el/la odontólogo/a", 4], ["Cita amb el dentista", 4], ["Cita amb infermeria per a la medicació", 1]];
+    assert.deepEqual(await reasons(...known.map(([t]) => t)), known.map(([title, kind]) => ({ title, kind })));
+    // Those that send a request at once, ask something first, or are only a sentence. With one reason alone and no way to the visits it can be any page.
+    const other = ["Consulta no presencial amb el/la metge/ssa de família", "Cita telefònica amb infermeria", "Cita amb el metge per telèfon", "Visita amb el metge en línia", "Visita amb el metge per videotrucada", "Cita amb el metge per correu electrònic", "Cita amb el metge (eConsulta)", "Cita amb el metge per trucada", "Cita con el médico por llamada", "Cita amb el metge (virtual)", "Visita amb el metge a distància", "Cita amb infermeria per xat", "Cita con el médico para un informe", "Cita amb la llevadora", "Vacunació", "Canvi de metge", "Si no trobes el motiu, demana cita amb infermeria"];
+    assert.deepEqual(await reasons(DENTIST, "Cita amb infermeria", ...other), [{ title: DENTIST, kind: 4 }, { title: "Cita amb infermeria", kind: 1 }]);
+    assert.deepEqual(await reasons(DENTIST, ...other), []);
+    // What else it offers, without the menus.
+    assert.deepEqual((await run({ op: "older", person }, "/x", `<header><a href="#">Ajuda</a></header><main><div role="navigation"><a href="#">Inici</a></div>${["Cita amb infermeria", DENTIST, "Vacunació"].map((t) => `<a href="#">${t}</a>`).join("")}</main>`)).others, ["Vacunació"]);
+  });
+
+  test("on the older booking site a page is the list of the visits only if the tool can read it as one", async () => {
+    const on = async (html: string) => (await run({ op: "older", person }, "/x", html)).onVisits;
+    const list = (...more: string[]) => `<header><a href="#">Cites</a></header><main><p>Les teves cites</p>${more.join("")}</main>`;
+    const visit = (when: string) => `<div><p>${DENTIST}</p><p>${when}</p></div>`;
+    const offers = ["Cita amb infermeria", DENTIST].map((t) => `<a href="#">${t}</a>`);
+    const notice = "<p>Campanya de vacunació: a partir del 13 d'octubre pots demanar cita al teu centre, de 8:00 a 20:00 h.</p>";
+    const [when, day] = ["Dimecres, 5 de gener de 2033 a les 11:10 h", "Dimarts, 4 de gener de 2033"];
+    // One day or hour alone is no visit, and the two hours of a centre are none.
+    const alone = ["De dilluns a divendres, de 8:00 a 20:00 h", "Plaça 11 de Setembre", "Vacunació de la grip a partir del 14 d'octubre", "Darrera actualització 12/11/2032", "Darrera actualització 5.11.2032", "Truca al 00 000 03 33 des de les 8 h", "Truca al 00 000 03 03 des de les 8 h", "Et donarem resposta en 24-48 h, fins al 24 de desembre"];
+    for (const html of [list(), list(visit(when)), list(...offers), list(notice), list(...offers, "<p>Horari: 8:00 - 20:00 h</p>"), list(...offers, "<p>Pots anul·lar una cita fins a 2 hores abans.</p>"), list("<p>C/ Mar 12</p><p>Horari</p><p>8:00-20:00 h</p>"), list(visit(when), visit(day), "<p>Av. 11 de Setembre, 3</p><p>de 8:00 a 20:00 h</p>"), list(visit(when), visit(day), "<p>Truca al 061 des de les 8 h</p>"), ...alone.map((words) => list(`<p>${words}</p>`)), `<main><a href="#">Veure les teves cites</a><a href="#"><p>${DENTIST}</p><p>${when}</p></a></main>`]) assert.equal(await on(html), true, html);
+    // Still empty, the first page, something else, and days in a form that the tool does not know: that is no list without visits.
+    const days = ["Dimecres, 5 de gener de 2033, 11:10 h", "05/01/2033", "5-1-33", "2033-01-05", "dc. 5 gen.", "5 d'abril", "Dc 05/01", "Gener 5, 2033", "Dimecres 5<br>de gener", "<div>5</div><div>GEN</div>", "<div>GEN</div><div>5</div>", "5/1, 11:10", "5/1 a les 11 h", "11h10"];
+    const oneLine = ["05/01/2033 11:10", "5-1-33 11:10", "5 gen. 2033 11:10"].map((when) => list(`<p>Visita presencial amb el/la metge/ssa de família - ${when} - CAP Nyxos, planta 2</p>`));
+    const table = ["<td>05/01/2033</td>", "<td>5</td><td>gener</td>", "<td>5/1</td><td>9.30h</td>"].map((cells) => list(`<table><tr><td>${DENTIST}</td><td>Cita presencial amb el professional que tens assignat</td>${cells}</tr></table>`));
+    // Such a visit beside others that it can read, and one in a whole sentence.
+    const beside = [visit(`Dimecres, 5 de gener de 2033</p><p>11:10 h`), `<table><tr><td>${DENTIST}</td><td>${day}</td><td>11:10 h</td></tr></table>`, visit(day) + visit("Dimecres, 5 de gener de 2033, 11:10 h"), visit(when) + visit("07/01/2033 12:00"), visit(when) + visit("<div>7</div><div>GEN</div>12:00"), visit(when) + `<div><p>Vacunació</p><p>7/1 a les 12 h</p></div>`, visit(when) + `<div><p>Vacunació</p><p><span>7</span><span>GEN</span> 12 h</p></div>`, visit(when) + `<div><p>Cita amb infermeria</p><p>Dimecres 5 a les 12:00</p></div>`].map((html) => list(html));
+    const sentences = ["Tens una cita presencial programada amb el servei d'infermeria per al dimecres 5 de gener de 2033 a les 11:10 h.", "Tens una cita presencial programada amb el servei d'infermeria per al dimecres 5 de gener a les 11:10 h.", "Cita amb la llevadora - 05.01.2033 11:10 - CAP Nyxos, planta 2, porta 3, al costat de l'ascensor", "Cita amb la llevadora - 05/01/2033 11:10 - CAP Nyxos - Centre obert de 8:00 a 20:00 h"].map((words) => list(`<p>${words}</p>`));
+    for (const html of [...beside, ...sentences, `<header><a href="#">Cites</a></header><main></main>`, `<main></main><p>Les teves cites</p>`, start(), "<main><p>x</p></main>", ...days.map((when) => list(visit(when))), list(notice, visit("05/01/2033")), ...oneLine, ...table, list("<p>Cita amb la llevadora</p><p>GEN</p><p>5</p><p>11h10</p>")]) assert.equal(await on(html), false, html);
+  });
+
+  test("on the older booking site a visit on the first page is no reason to choose, and its day and hour can stand apart", async () => {
+    const read = async (html: string) => { const { reasons, visits } = await run({ op: "older", person }, "/x", html); return [reasons.map((r: { title: string }) => r.title), visits.map((v: { when: string }) => v.when)]; };
+    const [when, nurse] = ["Dimecres, 5 de gener de 2033 a les 11:10 h", "Visita presencial amb infermeria"];
+    const visit = (title: string, day = `<b>${when}</b>`) => `<div><p>${title}</p><p>${day}</p></div>`;
+    const reasons = ["Cita amb infermeria", DENTIST].map((t) => `<a href="#">${t}</a>`).join("");
+    for (const title of [nurse, DENTIST]) for (const html of [`<main>${visit(title)}${reasons}</main>`, `<main><div>${visit(title)}${reasons}</div></main>`, `<main><p>${title}</p><p>${when}</p>${reasons}</main>`]) assert.deepEqual(await read(html), [["Cita amb infermeria", DENTIST], [when]], html);
+    assert.deepEqual(await read(`<main>${visit("Vacunació")}<button>Veure les teves cites</button><a href="#">${DENTIST}</a></main>`), [[DENTIST], [when]]);
+    assert.deepEqual(await press({ op: "older.reason", person, want: DENTIST }, "/x", `<main>${visit(DENTIST)}${reasons}</main>`, `document.querySelector("p").title = "Sol·licitar"`), { pressed: true, clicks: 1 }); // The link, not the words of the visit.
+    // Such a visit can be a link too, and the reasons rows with a link beside the words.
+    const rows = ["Cita amb infermeria", DENTIST].map((t) => `<div><div>${t}</div><div><a href="#"><img alt=""></a></div></div>`).join("");
+    const linked = `<main><button>Veure les teves cites</button><a href="#"><p>${nurse}</p><p>${when}</p></a>${rows}</main>`;
+    for (const more of ["", "<p>Visita amb infermera Nyxos</p>"]) assert.deepEqual(await read(linked.replace(`<p>${when}`, `${more}<p>${when}`)), [["Cita amb infermeria", DENTIST], [when]], more);
+    assert.deepEqual(await press({ op: "older.reason", person, want: nurse }, "/x", linked), { pressed: false, clicks: 0 });
+    // The list itself. A sentence about cancelled visits is not about this one.
+    assert.deepEqual(await read(`<main><div><p>${nurse}</p><p>${when}</p><p>Si una cita ha estat anul·lada pel centre, t'avisarem.</p></div></main>`), [[], [when]]);
+    assert.deepEqual(await read(`<main>${visit(nurse)}${visit(DENTIST, "<b>Dijous, 6 de gener de 2033</b> <span>a les</span> <b>9:30 h</b>")}${visit(DENTIST, "Divendres, 7 de gener de 2033")}</main>`), [[], [when, "Dijous, 6 de gener de 2033 a les 9:30 h"]]);
+  });
+
+  test("what the tool tells of an unknown page of that site has no word of its own, and nothing about a visit", async () => {
+    const words = async (html: string) => {
+      const { words: rows, ...answer } = await run({ op: "older.words", person: "", want: OLDER_WORDS.join(" ") }, "/x", html);
+      assert.equal(await page("clicks"), 0);
+      assert.deepEqual(Object.keys(answer).sort(), ["held", "hidden", "more"]);
+      return [answer.held, answer.more, answer.hidden, ...rows.map((row: number[]) => row.map((at) => { assert.ok(OLDER_WORDS[at]); return OLDER_WORDS[at]; }).join(" "))];
+    };
+    const about = `<h1>Benvingut/da, ${ZORBINA} de la Vall</h1><p>CAP Nyxos</p><p>Tens diabetis</p>`;
+    // A line with any other word is only counted: "cita amb la ..." would tell of the midwife.
+    assert.deepEqual(await words(`<main>${about}<p>Gestiona les teves cites</p><a href="#">Cita amb la llevadora</a><a href="#">${DENTIST}</a><p>No tens cites</p><p>Consulta no presencial</p></main>`), [false, 6, false, "gestiona les teves cites", "consulta no presencial"]);
+    // Nor does a day in the sentence of a notice hold them back, nor the hours of a centre. A sentence about a visit does.
+    assert.deepEqual(await words(`<main><p>Campanya de vacunació 2026-2027: a partir del 13 d'octubre pots demanar cita al teu centre, de 8:00 a 20:00 h.</p><p>Horari: 8:00 - 20:00 h</p><p>Recorda que per a les analítiques has d'arribar al centre en dejú abans de les 9:00 h.</p><p>Motius</p></main>`), [false, 1, false, "motius"]);
+    assert.deepEqual(await words(`<main><p>Tens una cita presencial programada amb el servei d'<b>infermeria</b> per al <b>dimecres 5 de gener</b> a les <b>11:10 h</b> al teu centre.</p><p>Motius</p></main>`), [true, 0, false]);
+    // The first page has numbers that are no day and no hour. A reason can be there, but closed.
+    assert.deepEqual(await words(`<main><p>Cites i consultes</p><div hidden><a href="#">${DENTIST}</a></div><p>Et donarem resposta en 24-48 h.</p><p>En cas d'emergència, truca al 061 o al 112.</p><p>Pas 1/3</p></main>`), [false, 3, true, "cites i consultes"]);
+    // Or it is where the tool does not look.
+    assert.deepEqual(await words(`<main><p>Motius</p></main><a href="#">${DENTIST}</a>`), [false, 0, true, "motius"]);
+    for (const visit of ["Dimarts, 4 de gener de 2033", "<b>5</b><br><b>GEN</b>", "3 gen. 2033", "04/01/2033", "4-1-33", "24/12", "09:30", "9.30 h", "10 h", "Ja tens una cita programada", month()]) assert.deepEqual(await words(`<main>${about}<p>Consulta amb infermeria</p><p>${visit}</p><button>Continuar</button></main>`), [true, 0, false], visit);
+    for (const [html, is] of [[`<iframe height="200"></iframe>`, true], [`<iframe height="1"></iframe>`, false], [`<iframe height="200" hidden></iframe>`, false]] as const) assert.equal((await run({ op: "older", person }, "/x", `<main><p>x</p>${html}</main>`)).frame, is, html);
+    for (const word of OLDER_WORDS) assert.match(word, /^[\p{Ll}·]+$/u);
+    assert.deepEqual("cap sense sin tens tienes hi hay teva tu mi propera próxima programada pendent pendiente confirmada anul·lar anular cancelar pediatra llevadora comadrona embaràs embarazo sexual reproductiva baixa baja nova nueva".split(" ").filter((w) => OLDER_WORDS.includes(w)), []);
+  });
+
   test("on the older booking site only one query presses the last button, and only under exactly the slot it names", async () => {
     const none = { pressed: false, clicks: 0 };
     const on = async (query: OlderQuery, html: string, change = "") => { const { pressed, clicks } = await press(query, "/x", html, `delete document.documentElement.dataset.salud;${change}`); return { pressed, clicks }; };
     const all = [...older.toString().matchAll(/case "([a-z.]+)":/g)].map((m) => m[1]!);
-    assert.deepEqual(all.filter((op) => !["older", "older.send", "older.drop"].includes(op) && !OLDER_PRESSES.some(([q]) => q.op === op)), []);
+    assert.deepEqual(all.filter((op) => !["older", "older.words", "older.send", "older.drop"].includes(op) && !OLDER_PRESSES.some(([q]) => q.op === op)), []);
     const around = (tag: string, name: string) => `const b = document.createElement("${tag}"); t.replaceWith(b); b.append(t, " ${name}")`;
     for (const [query, html] of OLDER_PRESSES) {
       const name = JSON.stringify([query, html]);
       assert.deepEqual(await on(query, html), { pressed: true, clicks: 1 }, name);
       for (const change of [
-        ...["Sol·licitar", "Solicitar", "Anul·lar cita", "Anular cita", "Descarregar comprovant", "Desconnectar", "Confirmar"].map((n) => `const b = document.createElement("i"); b.setAttribute("aria-label", "${n}"); t.append(b)`),
+        ...["Sol·licitar", "Solicitar", "Anul·lar cita", "Anular cita", "Anul·la la cita", "Anula", "Descarregar comprovant", "Desconnectar", "Confirmar"].map((n) => `const b = document.createElement("i"); b.setAttribute("aria-label", "${n}"); t.append(b)`),
         `t.title = "Sol·licitar"`, ...["submit", "btnAnular", "cancelar", "Logoff-desconnectar"].map((id) => `t.id = "${id}"`), `document.querySelector("main").insertAdjacentHTML("beforeend", "<div class='loader-container'>x</div>")`,
         ...["popup", "popup-confirm-xsm", "modal"].map((c) => `document.body.insertAdjacentHTML("beforeend", "<div class='${c}'>Segur?</div>")`), `document.body.insertAdjacentHTML("beforeend", "<div role='dialog'>x</div>")`,
         ...(/^older\.(hour|reason)$/.test(query.op) && !html.includes("<img") ? [around("button", "Sol·licitar"), around("label", "Anul·lar cita")] : []),

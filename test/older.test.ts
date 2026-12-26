@@ -115,13 +115,16 @@ describe("the older booking site", { concurrency: 3 }, () => {
     clean(w);
   }, older));
 
-  test("what goes wrong on the way to that site is a failure, and the next command works again", () => session(async (go, w) => {
-    for (const [siteTrick, code] of [["no app", 26], ["app error", 10], ["no tab", 10], ["stuck", 10], ["other host", 39], ["queue", 7], ["signed off", 10]] as const) {
+  for (const tricks of [[["no app", 26], ["app error", 10], ["no tab", 10], ["stuck", 10]], [["other host", 39], ["queue", 7], ["signed off", 10]]] as const) test(`what goes wrong on the way to that site is a failure: ${tricks[0]![0]}`, () => session(async (go, w) => {
+    for (const [siteTrick, code] of tricks) {
       failed(await go({ siteTrick }, "slots"), code);
       clean(w);
       assert.equal(await siteOpen(w, "front"), code === 39 || code === 7, siteTrick); // Those two are for the person.
       assert.ok(!w.portal.hits.some((h) => h.startsWith("altre.")) || siteTrick !== "stuck");
     }
+  }, older));
+
+  test("after something went wrong on the way to that site, the next command works again", () => session(async (go, w) => {
     // LMS opens the tab at once, and it stays empty.
     failed(await go({ siteTrick: "stuck", siteLook: 2 }, "slots"), 10);
     assert.equal((await go({}, "slots")).code, 0);
@@ -136,15 +139,96 @@ describe("the older booking site", { concurrency: 3 }, () => {
     failed(await go({}, "slots"), 37);
   }, older));
 
-  test("a page of that site that is not as expected stops the tool, and stays open for the person", () => session(async (go, w) => {
+  test("its first page is known also if it comes late", () => session(async (go, w) => {
+    // What else is on it is told in its own words, and never pressed.
+    for (const siteTrick of ["", "late words", "late first"] as const) assert.match((await go({ siteTrick }, "slots")).out, /\n +7\. Visita presencial amb el\/la infermer\/a\n[^]*\nNote: That site has more: Dubtes sobre tractament o medicació; Vacunació; Per altres motius, [^\n]*; Sol·licitud de la baixa; [^\n]*; Cita amb la llevadora; [^\n]*\. The tool leaves these out/, siteTrick);
+    clean(w);
+  }, older));
+
+  test("without its button for the visits that site only tells the free hours, and what the tool needs to know that button is told", () => session(async (go, w) => {
+    const nothing = "it books nothing there: it could not check the result";
+    const lines = /\ncheck 54: busy no, blank no, popup no, frame no, known yes, link no, reasons yes, [^\n]*, hidden no\nwords: \[cites consultes i gestions\] [^\n]*; lines with other words: more than 5\n$/;
+    const usual = await go({}, "slots");
+    assert.ok(!usual.out.includes(nothing) && !usual.out.includes("check 54"));
+    const list = await go({ siteTrick: "no visits button" }, "slots");
+    assert.ok(list.out.includes(nothing));
+    assert.match(list.out, lines);
+    const hours = await go({ siteTrick: "no visits button" }, "slots", "4");
+    assert.match(hours.out, /Free hours on 2033-01-04/);
+    assert.ok(hours.out.includes(nothing));
+    const r = await go({ siteTrick: "no visits button" }, "book", "4", "2033-01-07", "12:00");
+    failed(r, 40);
+    assert.match(r.err, lines); // At its end: with those words nothing else needs asking.
+    assert.deepEqual([w.portal.clicks, existsSync(mark(w)), await siteOpen(w, "front")], [["Accedir"], false, true]);
+    // With a day on that page its words stay there, so its structure is worth asking for.
+    assert.match((await go({ siteTrick: "no visits button", siteLook: 2 }, "book", "4", "2033-01-07", "12:00")).err, /\ncheck 54: [^\n]*\nwords: left out, because a day or an hour is on that page\n[^\n]* inspect page\n$/);
+    clean(w);
+  }, older));
+
+  test("the list of the visits is not believed before it is there, nor if the tool cannot read its days", () => session(async (go, w) => {
     await go({}, "slots");
-    for (const [siteTrick, code, open] of [["blank", 8, true], ["check", 7, true], ["translated", 7, true], ["error page", 10, false], ["questions", 8, true], ["popup", 7, true], ["wrong reason", 8, true], ["other name", 6, false], ["no name", 8, true], ["unknown field", 8, true]] as const) {
+    const [day, hour] = ["2033-01-07", "12:00"];
+    const siteVisits: Scenario["siteVisits"] = [[day, hour, SOCIAL]];
+    for (const siteTrick of ["late list", "slow list"] as const) failed(await go({ siteTrick, siteVisits }, "book", "4", day, hour), 33);
+    // What is told of it is the same with visits and without.
+    for (const siteTrick of ["unread days", "no list"] as const) {
+      const r = await go({ siteTrick, siteVisits }, "book", "4", day, hour);
+      failed(r, 8);
+      assert.match(r.err, /\(check 16\)[^]*\ncheck 16: busy no, blank no, popup no, frame no, link no\n[^\n]* inspect page\n$/, siteTrick);
+      assert.deepEqual([w.portal.clicks, existsSync(mark(w))], [["Accedir", "site visits"], false]);
+    }
+    clean(w);
+  }, older));
+
+  test("a list without visits that offers some is no first page", () => world(async (w) => {
+    const b = await asked(w, "4", "2033-01-07", "12:00");
+    await b.type("yes");
+    const r = await b.done;
+    assert.equal(r.code, 0, r.err);
+    clean(w, 1);
+  }, { siteTrick: "offers" }));
+
+  test("a booking works too where that site says it in newer words", () => world(async (w) => {
+    const list = JSON.parse((await w.run("slots", "--json")).out).items.map((r: { title: string }) => r.title);
+    assert.deepEqual(list.slice(3), ["Cita amb treball social", "Cita amb odontologia", "Cita amb medicina de família", "Demanar visita amb infermeria"]);
+    const b = await asked(w, "4", "2033-01-07", "12:00");
+    await b.type("yes");
+    const r = await b.done;
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /\nBOOKED: [^\n]*\n {3}Cita amb treball social\n/);
+    clean(w, 1);
+  }, { siteTrick: "other words" }));
+
+  test("two reasons for the same professional are not taken for one another", () => session(async (go, w) => {
+    assert.match((await go({ siteTrick: "wrong alike" }, "slots")).out, /\n +4\. Cita amb infermeria\n[^]*\n +7\. Visita presencial amb el\/la infermer\/a\n/);
+    const r = await go({ siteTrick: "wrong alike" }, "slots", "4");
+    failed(r, 8);
+    assert.match(r.err, /\(check 17\)/);
+    clean(w);
+  }, older));
+
+  test("a page between LMS and the first page of that site is told without a word about the patient, and stays open", () => session(async (go, w) => {
+    const between = await go({ siteTrick: "in between" }, "slots");
+    failed(between, 8);
+    assert.match(between.err, /\(check 14\)[^]*Nothing in them is about you[^\n]*\ncheck 14: busy no, blank no, popup no, frame no, known no, link no, reasons no, [^\n]*, odd no, hidden no\nwords: \[tria un centre per continuar\] \[continuar\]; lines with other words: 1 to 5\n$/);
+    assert.equal(await siteOpen(w, "front"), true);
+    // Its reasons are there, but closed.
+    assert.match((await go({ siteTrick: "hidden" }, "slots")).err, /\ncheck 14: [^\n]*, known no, link yes, [^\n]*, hidden yes\nwords: [^\n]*\[veure les teves cites\][^\n]*\n$/);
+    clean(w);
+  }, older));
+
+  for (const tricks of [[["blank", 10, false], ["check", 7, true], ["translated", 7, true], ["error page", 10, false]], [["questions", 8, true], ["popup", 7, true], ["wrong reason", 8, true]], [["other name", 6, false], ["no name", 8, true], ["unknown field", 8, true]]] as const) test(`a page of that site that is not as expected stops the tool, and stays open for the person: ${tricks[0][0]}`, () => session(async (go, w) => {
+    await go({}, "slots");
+    for (const [siteTrick, code, open] of tricks) {
       const r = await go({ siteTrick }, "slots", "6");
       assert.equal(r.code, code, `${siteTrick}: ${r.err}`);
       failed(r, code);
       assert.equal(/\nThis time the tool has booked nothing\.\n/.test(r.err), code !== 6, siteTrick);
       assert.equal(await siteOpen(w, open ? "front" : "alive"), open, siteTrick);
-      if (code === 8) assert.match(r.err, /go on there yourself\. To help to fix this, report what this prints: .* inspect page/);
+      assert.equal(/\ncheck \d+: \w+ (yes|no), /.test(r.err), !["translated", "error page", "other name"].includes(siteTrick), `${siteTrick}: ${r.err}`);
+      if (code === 8) assert.match(r.err, /\(check \d+\)[^]* inspect page\n$/);
+      // Such a page can say that there is a visit already. What is told of it does not.
+      if (siteTrick === "no name") for (const err of [r.err, (await go({ siteTrick: "no name already" }, "slots", "6")).err]) assert.match(err, /\ncheck 17: person no, title yes, odd no\n[^\n]* inspect page\n$/);
       if (siteTrick === "translated") { // Nothing on it counts, so it can be sending something.
         failed(await go({}, "slots"), 37);
         await does(w, "closes");
@@ -153,17 +237,19 @@ describe("the older booking site", { concurrency: 3 }, () => {
     }
   }, older));
 
-  test("nothing is chosen where the slot is gone, does not react, or the site shows something else", () => session(async (go, w) => {
+  const slot = ["4", "2033-01-07", "12:00"];
+  const refusals: [string, number, Partial<Scenario>[]][] = [["is gone", 31, [{ siteFree: { "2033-01-07": ["12:20"] } }, { siteFree: { "2033-01-07": [] } }, { siteFree: { "2033-01-04": ["12:00"] } }]], ["does not react", 8, [{ siteTrick: "deaf day" }, { siteTrick: "deaf hour" }, { siteTrick: "two buttons" }]]];
+  for (const [what, code, changes] of refusals) test(`nothing is chosen where the slot ${what}`, () => session(async (go, w) => {
     await go({}, "slots");
-    const slot = ["4", "2033-01-07", "12:00"];
-    const refusals: [Partial<Scenario>, number][] = [
-      [{ siteFree: { "2033-01-07": ["12:20"] } }, 31], [{ siteFree: { "2033-01-07": [] } }, 31], [{ siteFree: { "2033-01-04": ["12:00"] } }, 31], [{ siteTrick: "deaf day" }, 8], [{ siteTrick: "deaf hour" }, 8], [{ siteTrick: "no list" }, 8], [{ siteTrick: "two buttons" }, 8],
-    ];
-    for (const [change, code] of refusals) {
+    for (const change of changes) {
       failed(await go(change, "book", ...slot), code);
       assert.equal(existsSync(mark(w)), false, JSON.stringify(change));
       clean(w);
     }
+  }, older));
+
+  test("nothing is chosen where there is a visit of that kind, and a cancelled visit is none", () => session(async (go, w) => {
+    await go({}, "slots");
     const has = await go({ siteTrick: "already" }, "book", ...slot);
     assert.equal(has.code, 31);
     assert.match(has.out, /already have a visit of this kind/);

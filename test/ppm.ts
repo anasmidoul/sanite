@@ -8,6 +8,7 @@ export interface Site {
   /** Its own list of visits, as [day, hour, reason]. LMS's agenda does not have them. */ siteVisits: [string, string, string][];
   /** What goes wrong: before the site opens, on its first page, behind a reason, on the page with the calendar, and after the last button. */
   siteTrick: "" | "no app" | "app error" | "late app" | "no tab" | "stuck" | "other host" | "queue" | "signed off" | "blank" | "slow" | "popup" | "check" | "translated" | "fewer"
+    | "other words" | "no visits button" | "late words" | "late first" | "in between" | "wrong alike" | "hidden" | "late list" | "slow list" | "unread days" | "offers" | "no name already"
     | "error page" | "questions" | "wrong reason" | "already" | "other name" | "no name" | "unknown field" | "two buttons" | "late already" | "deaf day" | "deaf hour" | "no list"
     | "asks" | "stays" | "send error" | "confirm" | "own tab" | "only own tab" | "slow hours" | "later hours" | "sibling" | "early" | "other form" | "same title" | "notice" | "other list" | "busy first" | "odd hours" | "very late" | "auto month" | "no mark" | "only marked" | "twice";
   /** What the invented person does by hand on the page with the calendar. */
@@ -61,38 +62,48 @@ function site(this: void) {
     ["Sol·licitud de la baixa", "Solicitud de la baja", "other"],
     ["Còpia del pla de medicació", "Copia del plan de medicación", "other"],
   ];
-  const named = ([ca, es]: [string, string, string]) => t(ca, es);
+  /** The same reasons as newer pages of CatSalut call them. Or two reasons for the same professional, and one opens the page of the other. */
+  const NEWER: Record<number, [string, string]> = trick === "wrong alike" ? { 6: ["Cita amb infermeria", "Cita con enfermería"] } : trick !== "other words" ? {} : { 6: ["Cita amb treball social", "Cita con trabajo social"], 7: ["Cita amb odontologia", "Cita con odontología"], 11: ["Cita amb medicina de família", "Cita con medicina de familia"], 12: ["Demanar visita amb infermeria", "Pedir visita con enfermería"] };
+  const named = (reason: (typeof REASONS)[number]) => { const [ca, es] = NEWER[REASONS.indexOf(reason)] ?? reason; return t(ca, es); };
 
   function row(reason: (typeof REASONS)[number]) {
     const title = named(reason);
     const open = (e: Event) => { e.preventDefault(); void go(reason[2] === "other" ? `SITE ${title}` : `site ${title}`, at(`Motiu?n=${REASONS.indexOf(reason)}`)); };
     // The cards of the last block have two lines.
     const text = el("div", {}, ...title.split(/(?<=^(?:Visita|Consulta no) presencial) /).flatMap((part, i) => (i ? [el("br"), part] : [part])));
+    if (reason === REASONS[5]) text.append(el("br"), el("small", {}, t("Et donarem resposta en 24-48 h.", "Te daremos respuesta en 24-48 h.")), " ", el("small", {}, t("En cas d'emergència, truca al 061 o al 112.", "En caso de emergencia, llama al 061 o al 112.")));
     if (look === 1) return el("a", { href: "#", class: "row", onclick: open }, text, el("img", { alt: "" }));
     if (look === 2) return el("div", { class: "boxBorderBottom" }, text, el("div", {}, el("a", { href: "#", id: "solicitarCita", onclick: open }, el("img", { alt: "" }))));
     return el("div", { class: "boxBorderBottom", onclick: open }, text, el("i", {}));
   }
   function first() {
-    const label = t(look === 3 ? "Verure las teves cites" : "Veure les teves cites", "Ver tus citas");
-    const visits = (e: Event) => { e.preventDefault(); void go("site visits", at("Cites")); };
-    const block = (title: string, from: number, to: number) => el("div", { class: "box" }, el("span", {}, title), ...REASONS.slice(from, to).filter(([ca]) => trick !== "fewer" || !/odont/.test(ca)).map(row));
-    main.replaceChildren(el("div", {}, el("span", { class: "page-title" }, t("Cites, consultes i gestions", "Citas, consultas y gestiones")), look === 1 ? el("button", { class: "button-gestio-cites-sm", onclick: visits }, label) : look === 2 ? el("a", { href: "#", onclick: visits }, label) : el("input", { type: "button", value: label, onclick: visits })),
-      el("div", { class: "warningBoxYellow-xsm" }, "Nou protocol: cita amb antelació."), el("span", {}, t("Motius", "Motivos")), block(t("Cites i consultes", "Citas y consultas"), 0, 6), block(t("Baixa laboral", "Baja laboral"), 13, 15), block(t("Altres motius i gestions", "Otros motivos y gestiones"), 6, 9),
+    const label = trick === "other words" ? t("Gestiona les teves cites", "Gestiona tus citas") : t(look === 3 ? "Verure las teves cites" : "Veure les teves cites", "Ver tus citas");
+    const visits = async (e: Event) => {
+      e.preventDefault();
+      // The first page stays for a while, and only its button says that something is on its way.
+      if (trick === "slow list") { (e.currentTarget as HTMLElement).textContent = "Un moment"; await wait(4_000); }
+      void go("site visits", at("Cites"));
+    };
+    const block = (title: string, from: number, to: number) => el("div", { class: "box" }, el("span", {}, title), el("p", {}, t("Selecciona una de les següents opcions:", "Selecciona una de las siguientes opciones:")), el("div", trick === "hidden" ? { style: "display:none" } : {}, ...REASONS.slice(from, to).filter(([ca]) => trick !== "fewer" || !/odont/.test(ca)).map(row)));
+    main.replaceChildren(el("div", {}, el("span", { class: "page-title" }, t("Cites, consultes i gestions", "Citas, consultas y gestiones")), trick === "no visits button" ? el("a", { href: "#", onclick: () => track("SITE HELP") }, t("Ajuda amb les cites", "Ayuda con las citas")) : look === 1 ? el("button", { class: "button-gestio-cites-sm", onclick: visits }, label) : look === 2 ? el("a", { href: "#", onclick: visits }, label) : el("input", { type: "button", value: label, onclick: visits })),
+      el("div", { class: "warningBoxYellow-xsm" }, look === 2 ? "Tancat el 24 de desembre" : "Campanya de vacunació: a partir del 13 d'octubre pots demanar cita al teu centre, de 8:00 a 20:00 h."), el("span", {}, t("Motius", "Motivos")), block(t("Cites i consultes", "Citas y consultas"), 0, 6), block(t("Baixa laboral", "Baja laboral"), 13, 15), block(t("Altres motius i gestions", "Otros motivos y gestiones"), 6, 9),
       el("span", {}, t("Si no trobes el teu motiu, selecciona \"cita amb el teu professional sanitari\".", "Si no encuentras tu motivo, selecciona \"cita con tu profesional sanitario\".")), block("", 9, 13));
+    // Something to press that never stays the same.
+    if (look === 3) { const clock = el("button", { type: "button", onclick: () => track("SITE CLOCK") }, "0"); main.append(clock); setInterval(() => { clock.textContent = String(Number(clock.textContent) + 1); }, 200); }
   }
 
   const name = document.cookie.includes("who=child") || trick === "other name" ? S.child! : S.person!;
   function data() {
     const [given, ...family] = name.split(" ");
     const called = trick === "sibling" ? `${family.join(" ")}, X.` : look === 1 ? name : look === 2 ? `${family.join(" ")}, ${given}`.toUpperCase() : `${given} ${family[0]}`;
-    const rows: [string, (Node | string)[]][] = [...(trick === "no name" ? [] : [[t("Nom", "Nombre"), [called]] as [string, string[]]]), ["CIP", [S.cip!]], [t("Centre", "Centro"), [S.centre!, el("br"), S.address!]], [t("Horari", "Horario"), ["8:00 - 20:00 h"]]];
+    const rows: [string, (Node | string)[]][] = [...(trick.startsWith("no name") ? [] : [[t("Nom", "Nombre"), [called]] as [string, string[]]]), ["CIP", [S.cip!]], [t("Centre", "Centro"), [S.centre!, el("br"), S.address!]], [t("Horari", "Horario"), ["8:00 - 20:00 h"]]];
     return el("div", { class: "box" }, el("div", {}, t("Les meves dades", "Mis datos")), look === 2
       ? el("table", {}, ...rows.map(([label, value]) => el("tr", {}, el("td", {}, label), el("td", {}, ...value))))
       : el("div", {}, ...rows.map(([label, value]) => (look === 1 ? el("div", {}, el("div", {}, label), el("div", {}, ...value)) : el("p", {}, `${label}: `, ...value)))));
   }
 
   const reason = REASONS[Number(new URLSearchParams(location.search).get("n"))]!;
-  const title = named(trick === "wrong reason" ? REASONS[3]! : reason);
+  const title = named(trick === "wrong reason" ? REASONS[3]! : trick === "wrong alike" ? REASONS[12]! : reason);
   const popup = (...kids: Node[]) => document.body.append(el("div", { class: "popup-confirm-xsm" }, ...kids));
   const head = (more: string) => el("div", {}, el("div", {}, el("span", {}, title)), el("div", {}, el("span", {}, more)));
   const actions = () => el("div", {}, el("a", { href: "#", onclick: () => track("SITE DOWNLOAD") }, t("Descarregar comprovant", "Descargar comprobante")), el("button", { type: "button", onclick: () => track("SITE CANCEL") }, t("Anul·lar cita", "Anular cita")));
@@ -216,9 +227,11 @@ function site(this: void) {
   /** Every visit of the patient, soonest first. One is by phone and has no hour, one was cancelled a moment ago. */
   function visits() {
     if (trick === "no list") return main.replaceChildren(el("span", {}, "x"));
-    const card = (title: string, badge: string, date: string) => el("div", { class: "box" }, el("div", { class: "boxBorderBottom" }, el("span", {}, title)), el("div", { class: "box" }, el("span", {}, badge), el(look === 2 ? "p" : "div", {}, el("b", {}, date)), el("div", {}, el("b", {}, t("Servei d'infermeria: ", "Servicio de enfermería: ")), S.professional!), el("div", {}, el("b", {}, t("Centre: ", "Centro: ")), S.centre!), el("div", {}, "Telf: +00 000 333"), actions()));
-    const hour = (day: string, time: string) => `${words(day)} ${t("a les", "a las")} ${time} h`;
+    const card = (title: string, badge: string, date: string) => el("div", { class: "box" }, el("div", { class: "boxBorderBottom" }, el("span", {}, title)), el("div", { class: "box" }, el("span", {}, badge), el(look === 2 ? "p" : "div", {}, ...date.split(look === 2 ? / (?=a l[ea]s )/ : "\n").flatMap((part) => [el("b", {}, part), " "])), el("div", {}, el("b", {}, t("Servei d'infermeria: ", "Servicio de enfermería: ")), S.professional!), el("div", {}, el("b", {}, t("Centre: ", "Centro: ")), S.centre!), el("div", {}, "Telf: +00 000 333"), actions()));
+    const hour = (day: string, time: string) => `${words(day)}${trick === "unread days" ? "," : ` ${t("a les", "a las")}`} ${time} h`;
     const booked = (s.siteVisits as [string, string, string][]).map(([day, time, title]) => card(title, t("Cita presencial", "Cita presencial"), hour(day, time)));
+    // Without visits it can offer some. Two reasons are also what makes a first page.
+    if (trick === "offers") return main.replaceChildren(el("span", {}, t("Les teves cites", "Tus citas")), ...booked, row(REASONS[11]!), row(REASONS[12]!));
     if (trick === "notice") return main.replaceChildren(el("div", {}, el("span", {}, t("Les teves cites", "Tus citas")), ...booked, el("p", {}, "Si una cita ha estat anul·lada pel centre, t'avisarem.")));
     main.replaceChildren(el("span", {}, trick === "same title" ? t("Veure les teves cites", "Ver tus citas") : t("Les teves cites", "Tus citas")), ...booked, ...(trick === "other list" ? [el("p", {}, `Nom: ${S.child}`), el("p", {}, `CIP: ${S.cip}`)] : []),
       card(named(REASONS[9]!), t("Cita telefònica", "Cita telefónica"), words("2033-01-03")),
@@ -228,12 +241,19 @@ function site(this: void) {
   const draw = () => {
     if (trick === "translated" && page === "Motiu") document.documentElement.className = "translated-ltr";
     if (trick === "check") document.body.append(el("iframe", { src: "/captcha-check", width: "200", height: "80" }));
-    if (page === "Cites") return visits();
+    if (trick === "late list") document.querySelector("nav")!.append(el("a", { href: "#" }, t("Cites", "Citas")));
+    if (page === "Cites") return trick === "late list" ? void wait(4_000).then(visits) : visits();
     if (page === "Confirmacio") return confirmed();
-    if (page !== "Motiu") return trick === "blank" ? undefined : first();
+    if (page !== "Motiu") {
+      if (trick === "blank") return;
+      if (trick === "in between") return main.replaceChildren(el("h1", {}, `Benvingut/da, ${S.person}`), el("p", {}, `CIP ${S.cip}`), el("p", {}, "Tria un centre per continuar"), el("a", { href: "#", onclick: () => track("SITE CENTRE") }, S.centre!), el("button", { onclick: () => track("SITE NEXT") }, "Continuar"));
+      // Longer than any other page may take to become the one wanted. It says something meanwhile, or nothing.
+      if (trick === "late words") main.append(el("p", {}, "Un moment, si us plau"));
+      return trick === "late words" ? void wait(5_200).then(first) : trick === "late first" ? void wait(7_000).then(first) : first();
+    }
     if (trick === "questions") return main.replaceChildren(head(""), el("p", {}, "Tens febre?"), el("button", { onclick: () => track("SITE ANSWER") }, "Continuar"));
     if (trick === "other form") return main.replaceChildren(head(""), el("p", {}, "Pas 1: Tens febre?"), el("textarea"), el("button", {}, "Continuar"));
-    return trick === "already" ? already() : form();
+    return ["already", "no name already"].includes(trick) ? already() : form();
   };
   setInterval(() => void fetch(document.hidden ? "/alive" : "/alive?front"), 100);
   if (trick === "busy first") { draw(); return loader(true); }

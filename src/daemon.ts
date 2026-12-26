@@ -44,7 +44,7 @@ const isAiCommand = (text: string): text is AiCommand => {
 
 /** What "salud login" sends over its private channel to the process it started. */
 export type LoginMessage = "attach" | "confirm" | "confirm ai" | "keep";
-export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode; count?: number };
+export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode; count?: number; seen?: string };
 
 export interface Status { state: "waiting for login" | "not confirmed" | "open"; minutesLeft: number; ai: boolean; sessionStarted: string }
 
@@ -265,7 +265,7 @@ export async function runDaemon(options: Options): Promise<void> {
         if (overLimit()) throw new SaludError("session_closed"); // After a sleep, this can come before the timer.
         result = { ok: true, data: await handle(command) };
       } catch (error) {
-        result = ending || leaving ? { ok: false, error: "session_closed" } : { ok: false, error: codeOf(error), count: error instanceof SaludError ? error.count : undefined };
+        result = ending || leaving ? { ok: false, error: "session_closed" } : { ok: false, error: codeOf(error), ...(error instanceof SaludError ? { count: error.count, seen: error.seen } : {}) };
       }
       owns = false;
       const send = () => new Promise<void>((resolve) => { socket.once("close", () => resolve()).end(JSON.stringify(result)); setTimeout(resolve, 1000); });

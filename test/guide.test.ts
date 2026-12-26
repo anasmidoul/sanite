@@ -33,6 +33,8 @@ describe("booking step by step", { concurrency: 3 }, () => {
     const { text, code, w } = await talk({ lang, booking: lang === "ca" }, "slots", [[REASON, "99"], [REASON, "2"], [DAY, "5/1/2033"], [DAY, "9 i mitja"], [DAY, "9:30"], [DAY, "11.10"], [LAST, "y"], [LAST, "yes"]], "that was not there before.");
     assert.equal(code, 0, text);
     for (const said of ["This is not for emergencies.", "La Meva Salut will receive the reason you chose."]) assert.equal(text.split(said).length, 2, said); // Once.
+    // What the person types is on screen once too, also at the later questions.
+    for (const typed of ["5/1/2033", "9 i mitja", "11.10", "yes"]) { const twice = typed.replace(/./g, "$&$&"); assert.ok(text.includes(typed) && !text.includes(twice), twice); }
     assert.match(text, /STEP 1 OF 3: WHAT IS THE VISIT FOR\?\n[^]*\n {4}2\. (Febre|Fiebre)\n[^]*That number is not in the list\.\n[^]*STEP 2 OF 3: WHICH DAY AND HOUR\?\n[^]*\nReason 2: (Febre|Fiebre)\n[^]*\nFirst free slot\n[^]*\nFree hours on 2032-12-29\n {3}09:30 {2}10:15 {2}12:00\n[^]*one of these hours, like 09:30, to go on, or another day, like 2032-12-29, to see its hours\.[^]*\nFree hours on 2033-01-05\n {3}11:00 {2}11:10\n[^]*The tool did not understand that\. Type an hour of this list, for example 11:00, or a day from Monday to Friday, from today on, for example 2032-12-29\.\n[^]*09:30 is not one of the free hours in this list\.\n[^]*STEP 3 OF 3: IS THIS RIGHT\?\n[^]*Date +2033-01-05 [^]*Time +11:10\n[^]*NOTHING IS BOOKED YET\.\n[^]*\nBOOKED: your agenda in La Meva Salut now shows a visit on 2033-01-05 at 11:10/);
     assert.deepEqual([w.portal.scenario.booked, w.portal.clicks.filter((c) => c === "BOOK").length], [[["2033-01-05", "11:10"]], 1]);
   });
@@ -72,5 +74,13 @@ describe("booking step by step", { concurrency: 3 }, () => {
     assert.equal(none.code, 15, none.text);
     assert.match(none.text, /NOT BOOKED YET\. The box in the Chrome window[^]*Write it there\. Then type yes again, or no\./);
     assert.deepEqual([none.w.portal.scenario.siteVisits, none.w.portal.clicks.filter((c) => c.startsWith("SITE")), existsSync(`${none.w.base}/booking`)], [[], [], false]);
+  });
+
+  test("where the tool could not check a booking it still shows the hours, and does not ask for one", async () => {
+    const { text, code, w } = await talk({ older: true, siteTrick: "no visits button" }, "slots", [[REASON, "4"], [DAY, "10:10"], [DAY, "7/1/2033"], [DAY, "x"], [DAY, ""], [REASON, ""]], STOPPED);
+    assert.equal(code, 0, text);
+    assert.match(text, /\nFree hours on 2033-01-04 \(Tuesday\)\n {3}09:30 {2}10:10\n[^]*\nType another day, like 2033-01-07, to see its hours[^]*The tool did not find the list of your visits on your centre's older booking site\. So it books nothing there[^]*\nFree hours on 2033-01-07 \(Friday\)\n {3}12:00\n[^]*did not understand that\. Type a day from Monday to Friday/);
+    assert.doesNotMatch(text, /one of these hours|STEP 3 OF 3/);
+    assert.deepEqual([w.portal.clicks.filter((c) => /^SITE|visits/.test(c)), existsSync(`${w.base}/booking`)], [[], false]);
   });
 });

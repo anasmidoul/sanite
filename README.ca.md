@@ -196,7 +196,8 @@ descobreix tota sola quin dels dos fa servir el teu centre. El que hi canvia:
 - **Funciona en una segona pestanya.** L'eina l'obre amb el botó «Accedir» («Acceder») de la mateixa La Meva Salut, que també t'hi inicia la sessió. Quan ha acabat la tanca, tret que hi hagis de fer alguna cosa, i per al pas següent
   n'obre una de nova. Chrome pot passar al davant cada vegada: torna al terminal per a la pregunta següent. L'eina no llegeix cap altra pestanya que aquestes dues.
 - La llista només té els motius que l'eina sap que porten a un dia i una hora: una visita de medicina, infermeria, pediatria, odontologia o treball social, el seguiment d'una malaltia crònica, la cura d'una ferida i les injeccions.
-  El web n'ofereix més, com ara vacunes, trucades, baixes laborals i el pla de medicació. Aquestes opcions envien una sol·licitud de seguida o abans pregunten alguna cosa: fes-ho tu a la finestra de Chrome.
+  El web n'ofereix més, com ara vacunes, trucades, baixes laborals i el pla de medicació. L'eina només diu quines són. Envien una sol·licitud de seguida o abans pregunten alguna cosa: fes-ho tu a la finestra de Chrome.
+- Si l'eina no troba la llista de visites d'aquell web, ho diu quan mostra els motius i les hores lliures. Llavors no hi reserva res, perquè no podria comprovar el resultat (codi de sortida 40).
 - Mostra les hores lliures d'un dia i els altres dies lliures d'aquell mes, de dilluns a divendres, fins a dos mesos després del mes del primer dia lliure.
 - **Triga més.** En aquell web res no indica quan han arribat les hores d'un dia. Per això l'eina només se'n refia quan fa 18 segons que la pàgina no canvia, i torna a esperar amb cada altre dia o mes.
 - **Per a la majoria de les visites, primer has d'escriure per què vols la visita.** Fes-ho a la finestra de Chrome abans d'escriure `yes`. L'eina no ho escriu mai per tu, i només mira si el requadre és buit. Si ho és, diu NOT BOOKED YET (encara no reservada) i t'ho torna a preguntar.
@@ -209,7 +210,8 @@ descobreix tota sola quin dels dos fa servir el teu centre. El que hi canvia:
 - Un programa d'IA no el pot fer servir: només rep `not_available_here`.
 - Si La Meva Salut obre un web que l'eina no coneix, l'eina s'atura i et deixa aquella pestanya a tu (codi de sortida 39).
 
-Aquesta part es va escriure a partir del manual públic d'aquell web, i només s'ha provat en una còpia inventada. Ningú no l'ha provat encara al web real. Si una pàgina d'allà és diferent, l'eina s'atura (codi de sortida 8) i deixa la pestanya oberta, perquè puguis continuar tu.
+Aquesta part es va escriure a partir del manual públic d'aquell web, i només s'ha provat en una còpia inventada. Al web real encara no ha funcionat: el primer intent es va aturar, molt probablement a la primera pàgina d'aquell web. Si una pàgina d'allà és diferent, l'eina s'atura (codi de sortida 8) i deixa la pestanya oberta, perquè puguis continuar tu.
+Llavors escriu què hi ha vist, perquè en puguis informar: el número de la comprovació, sí o no (`yes` o `no`) per a cada cosa que busca i, si s'ha aturat en aquella primera pàgina, les línies de la pàgina que només tenen paraules d'una llista fixa que és al codi de l'eina, i més o menys quantes línies més hi ha. Aquest text no conté cap nom ni cap data. No diu quin motiu has triat, ni si tens cap visita.
 Hi ha dues coses que allà no pot notar: una hora escrita d'una manera que no coneix, al costat d'altres que sí que pot llegir, i una altra persona amb el mateix nom.
 
 ### Quan alguna cosa va malament
@@ -224,7 +226,7 @@ Cada error té el seu propi missatge a la sortida d'errors i el seu propi codi d
 | 4 | La Meva Salut ha tancat la sessió |
 | 5 / 6 | No està clar de qui és l'historial obert / l'historial ha canviat al d'una altra persona |
 | 7 | Una sala d'espera, una comprovació, un avís, una denegació, una altra llengua o una pàgina traduïda per Chrome. L'eina s'atura i ho deixa a les teves mans |
-| 8 | La pàgina és diferent de la que l'eina coneix |
+| 8 | La pàgina és diferent de la que l'eina coneix. El missatge porta el número de la comprovació que l'ha aturada |
 | 9 | El teu compte té la versió més antiga d'aquella pàgina, que l'eina encara no pot llegir |
 | 10 | Un error temporal, o la pàgina ha anat massa lenta |
 | 11 / 13 | S'està executant una altra ordre / ja hi ha una sessió oberta |
@@ -245,6 +247,7 @@ Cada error té el seu propi missatge a la sortida d'errors i el seu propi codi d
 | 37 | Pot ser que La Meva Salut encara estigui enviant una reserva o una sol·licitud. Espera, o surt tu d'aquella pàgina a la finestra de Chrome, o tanca-la si és en una segona pestanya |
 | 38 | No s'han pogut esborrar totes les dades temporals. Allibera espai al disc i després executa `salud status` |
 | 39 | La Meva Salut ha obert en una pestanya nova un web de reserva que l'eina no coneix. Hi pots continuar tu |
+| 40 | L'eina no ha trobat la llista de les teves visites al web de reserva més antic, i per això no hi reserva res |
 | 1, 2, 12, 14, 19 | Error intern, ordre incorrecta, carpeta de sessió no segura, falta Chrome, no és macOS |
 
 `(not found on the page)` (no trobat a la pàgina) al costat d'un camp vol dir que la pàgina no el mostrava, o que el mostrava d'una manera que l'eina no
@@ -414,7 +417,7 @@ Sense `npm link`, escriu aquestes dues línies en lloc seu: `command = "/full/pa
 `salud inspect meds` només mostra noms d'etiquetes HTML, rols, recomptes i rètols d'una llista fixa que és al codi de l'eina. Qualsevol
 altre text es converteix en `(text hidden)` (text amagat). Els recomptes encara poden revelar quantes prescripcions, cites o informes tens,
 si el primer element té observacions o una última dispensació, i quins informes tenen una imatge. Llegeix el resultat abans de compartir-lo, i no comparteixis mai el que mostren
-`meds`, `appointments`, `reports`, `notifications`, `slots` o `book`.
+`meds`, `appointments`, `reports`, `notifications`, `slots` o `book`. L'única excepció són les línies del final de `slots` i `book` de les quals la mateixa eina et demana que informis. Comencen per `check` i un número.
 
 Per a `previous-meds`, `past-appointments`, `notifications` i `booking`, l'eina prem l'enllaç de La Meva Salut cap a aquella
 pàgina, i no hi obre res: prémer una notificació, per exemple, la marcaria com a llegida. `salud inspect page` no prem

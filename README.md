@@ -193,7 +193,8 @@ finds out by itself which one your centre uses. What is different there:
 - **It works in a second tab.** The tool opens it with La Meva Salut's own button "Accedir" ("Acceder"), which also logs you in there. It closes that tab when it has finished, unless something there needs you, and opens a new one
   for the next step. Chrome may come to the front each time: go back to your terminal for the next question. The tool reads no other tab than these two.
 - The list has only the reasons that the tool knows to have a day and an hour: a visit with your doctor, nurse, paediatrician, dentist or social worker, a check of a long-term illness, wound care and injections.
-  The site offers more, such as vaccines, phone calls, sick leave and the medication plan. These send a request at once or ask something first, so do that yourself in the Chrome window.
+  The site offers more, such as vaccines, phone calls, sick leave and the medication plan. The tool only names these. They send a request at once or ask something first, so do that yourself in the Chrome window.
+- If the tool does not find that site's list of your visits, it says so with the reasons and with the free hours. Then it books nothing there, because it could not check the result (exit code 40).
 - It shows the free hours of one day and the other free days of that month, from Monday to Friday, up to two months after the month of the first free day.
 - **It takes longer.** Nothing on that site shows when the hours of a day have arrived. So the tool believes them only once the page has stayed the same for 18 seconds, and it waits again after each other day or month.
 - **For most visits you must first write why you want it.** Write that in the Chrome window before you type `yes`. The tool never writes it for you, and looks only whether the box is empty. If it is, the tool says NOT BOOKED YET and asks you again.
@@ -206,7 +207,8 @@ finds out by itself which one your centre uses. What is different there:
 - An AI program cannot use it: it only gets `not_available_here`.
 - If La Meva Salut opens a site that the tool does not know, the tool stops and leaves that tab to you (exit code 39).
 
-This part was written from that site's public manual, and tested only on an invented copy. Nobody has tried it on the real one yet. If a page there looks different, the tool stops (exit code 8) and leaves the tab open, so that you can go on yourself.
+This part was written from that site's public manual, and tested only on an invented copy. It has not worked on the real one yet: the first try stopped, most likely at that site's first page. If a page there looks different, the tool stops (exit code 8) and leaves the tab open, so that you can go on yourself.
+It then prints what it saw there, for you to report: the number of its check, `yes` or `no` for each thing that it looks for and, if it stopped at that first page, those lines of it that have only words of a fixed list in the tool's own code, and roughly how many other lines there are. This text holds no name and no date. It does not say which reason you chose, or whether you have a visit.
 Two things it cannot notice there: an hour written in a way that it does not know, beside others that it can read, and another person with the same name.
 
 ### When something goes wrong
@@ -221,7 +223,7 @@ Every failure has its own message on the error output and its own exit code, and
 | 4 | La Meva Salut ended the session |
 | 5 / 6 | It is not clear whose record is open / the record changed to another person |
 | 7 | A waiting room, a check, a notice, a refusal, another language or a page translated by Chrome. The tool stops and leaves it to you |
-| 8 | The page looks different from what the tool knows |
+| 8 | The page looks different from what the tool knows. The message has the number of the check that stopped it |
 | 9 | Your account has the older version of that page, which the tool cannot read yet |
 | 10 | A temporary fault, or the page was too slow |
 | 11 / 13 | Another command is running / a session is already open |
@@ -242,6 +244,7 @@ Every failure has its own message on the error output and its own exit code, and
 | 37 | La Meva Salut may still be sending a booking or a request. Wait, or leave that page yourself in the Chrome window, or close it if it is in a second tab |
 | 38 | The temporary data could not all be deleted. Free some disk space, then run `salud status` |
 | 39 | La Meva Salut opened a booking site that the tool does not know, in a new tab. You can go on there yourself |
+| 40 | The tool did not find the list of your visits on the older booking site, so it books nothing there |
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
@@ -411,7 +414,7 @@ Without `npm link`, write these two lines instead: `command = "/full/path/to/nod
 `salud inspect meds` prints only tag names, roles, counts and labels from a fixed list in the tool's own code. All
 other text becomes `(text hidden)`. Counts can still show how many prescriptions, appointments or reports you have,
 whether the first one has notes or a last dispensing, and which reports have an image. Read the output before you share it, and never share the output of
-`meds`, `appointments`, `reports`, `notifications`, `slots` or `book`.
+`meds`, `appointments`, `reports`, `notifications`, `slots` or `book`. The one exception are the lines at the end of `slots` and `book` that the tool itself asks you to report. They begin with `check` and a number.
 
 For `previous-meds`, `past-appointments`, `notifications` and `booking` the tool presses La Meva Salut's own link to that
 page, and opens nothing on it: pressing a notification, for example, would mark it as read. `salud inspect page` presses

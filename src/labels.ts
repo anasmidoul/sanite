@@ -355,6 +355,17 @@ const OLDER_LABELS: string[] = [
   "Descarregar comprovant", "Descargar comprobante", "Anul·lar cita", "Anular cita",
 ];
 
+/** If the tool cannot read the first page of that site, it tells the lines that have only words of this list. They are those of the public manual and of any page. No line of them is about one person: no illness, nothing that the site only offers to some, such as the midwife, and nothing that says that there is a visit or none, such as "tens" or "cap". */
+export const OLDER_WORDS: string[] = (
+  "veure les las teves meves totes cites cita visita visites consulta consultes consultar gestió gestions gestiona gestionar programar programades pendents properes demanar demana sol·licitar sol·licitud sol·licituds motiu motius altres presencial amb el la els l d del de i o a per en un una s et si que què com aquí no " +
+  "metge metgessa essa ssa medicina infermer infermera infermeria família professional professionals sanitari equip centre centres atenció primària seguiment problema salut administració medicació tractament dubtes " +
+  "tràmits administratius informació explica breument necessites agenda llista llistat detall estat resum calendari dia data hora mes setmana selecciona seleccionar tria triar cerca cercar opció opcions següents continua continuar següent torna tornar enrere accedir entrar tancar sortir desconnectar inici menú ajuda " +
+  "idioma codi usuari identificació telèfon adreça accepta acceptar accepto he llegit condicions ús política privacitat protecció dades personals consentiment galetes legal avís nota important error ha produït sessió caducat carregant espera destacats urgent servei serveis disponible disponibles moment intenta més tard temporalment manteniment actualment línia " +
+  "ver tus mis todas citas visitas consultas gestión gestiones programadas pendientes próximas pedir pide solicitar solicitud solicitudes motivo motivos otros con los y para se cómo médico médica enfermero enfermera enfermería familia profesional profesionales sanitario equipo centro centros atención primaria " +
+  "seguimiento salud administración medicación tratamiento dudas trámites administrativos información brevemente necesitas lista detalle estado resumen calendario día fecha elige elegir opción opciones siguientes siguiente vuelve volver atrás acceder cerrar salir desconectar inicio ayuda " +
+  "código usuario identificación teléfono dirección acepta aceptar acepto leído condiciones uso privacidad protección datos personales consentimiento cookies aviso importante producido sesión caducado cargando destacados urgente servicio servicios momento inténtalo tarde temporalmente mantenimiento actualmente línea"
+).split(" ");
+
 /** In this order: the page answers with positions in it. */
 export const INSPECT_LABELS: string[] = [...PLAIN_LABELS, ...CARE_LABELS, ...OLDER_LABELS];
 

@@ -21,7 +21,7 @@ export async function ask(name: Command | AiCommand | BookStep, options: Options
   }
   if (!answer) throw new SaludError("session_closed");
   const reply = JSON.parse(answer) as Reply;
-  if (!reply.ok) throw new SaludError(reply.error, reply.count);
+  if (!reply.ok) throw new SaludError(reply.error, reply.count, reply.seen);
   return reply.data;
 }
 

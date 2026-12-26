@@ -150,10 +150,13 @@ const SLOT_NOTES = [
   "Some hours may be later than professionals recommend for this reason. La Meva Salut marks them only after you choose one, so the tool cannot tell which.",
 ];
 const OLDER_SLOT_NOTES = ["A slot shown here is not reserved. It can be gone a minute later.", "To see the free days of another month, type any day of that month."];
-const OLDER_NOTES = [
+const olderNotes = ({ others = [] }: NonNullable<Booking["older"]>) => [
   "Your centre still uses La Meva Salut's older booking site. The tool opens it in a second tab, and closes that tab when it has finished there. The Chrome window can come to the front by itself then: come back to this one to go on.",
-  "That site has more, such as vaccines, phone calls, sick leave and the medication plan. The tool leaves them out: they send a request at once, or ask you something first. For those, use the Chrome window.",
+  `That site has more: ${others.map(line).join("; ") || "vaccines, phone calls, sick leave, the medication plan"}. The tool leaves these out: they send a request at once, or ask you something first. For those, use the Chrome window.`,
 ];
+const NO_LIST = "The tool did not find that site's list of your visits. So it can show free hours, but it books nothing there: it could not check the result.";
+/** Before the lines of an error or a list that say what was on that site. */
+export const REPORT = "Nothing in them is about you: only yes or no, and words of a fixed list.";
 const DAY = {
   hours: "",
   none: `La Meva Salut shows no hours for this day. ${SAID_OR_FAILED}`,
@@ -171,7 +174,7 @@ const weekday = (day: string) => new Date(day).toLocaleDateString("en-GB", { wee
 
 const bookingLimits = ({ outcome, left, older }: Pick<Booking, "outcome" | "left" | "older">) => {
   const goesOn = ["callback_or_request_only", "document_request", "asks_questions_first", "other_list", "unknown_reason"].includes(outcome);
-  return [EMERGENCY, ...(outcome === "reasons" ? (older ? OLDER_NOTES : REASON_NOTES) : []), ...(outcome === "slots" ? (older ? OLDER_SLOT_NOTES : SLOT_NOTES) : []), ...(left || goesOn || outcome === "ready" ? [] : ["The tool could not leave the booking page by itself. It sent nothing. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
+  return [EMERGENCY, ...(outcome === "reasons" ? (older ? olderNotes(older) : REASON_NOTES) : []), ...(outcome === "slots" ? (older ? OLDER_SLOT_NOTES : SLOT_NOTES) : []), ...(older?.link === false ? [NO_LIST] : []), ...(left || goesOn || outcome === "ready" ? [] : ["The tool could not leave the booking page by itself. It sent nothing. Leave it in the Chrome window with \"Sortir\" or \"Salir\"."])];
 };
 
 /** In place of the visits on the older booking site, if an earlier booking was there. */
@@ -222,6 +225,7 @@ export function booking(result: Booking, asJson: boolean): string {
   if (others.length) out.push(`Other free days in ${new Date(others[0]!).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}`, ...(others.map((d) => `${weekday(d).slice(0, 3)} ${d}`).join("  ").match(/.{1,70}(?=  |$)/g) ?? []).map((l) => `   ${l.trim()}`), "");
   for (const notice of lmsNotices) out.push(`${older ? "The booking site" : "La Meva Salut"} says: ${block(notice, 4)}`);
   for (const limit of bookingLimits(result).slice(1)) out.push(`Note: ${limit}`);
+  if (older?.seen) out.push(`To help to fix that, report the lines below. ${REPORT}`, older.seen);
   return out.join("\n");
 }
 

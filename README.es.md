@@ -195,7 +195,8 @@ descubre por sí sola cuál de las dos usa tu centro. Lo que cambia allí:
 - **Funciona en una segunda pestaña.** La herramienta la abre con el botón "Acceder" ("Accedir") de la propia La Meva Salut, que también te inicia la sesión allí. Cuando ha terminado la cierra, salvo que tengas que hacer algo allí, y para el paso siguiente
   abre otra. Chrome puede ponerse delante cada vez: vuelve al terminal para la siguiente pregunta. La herramienta no lee ninguna pestaña más que esas dos.
 - La lista solo tiene los motivos que la herramienta sabe que llevan a un día y una hora: una visita de medicina, enfermería, pediatría, odontología o trabajo social, el seguimiento de una enfermedad crónica, la cura de una herida y las inyecciones.
-  La web ofrece más, como vacunas, llamadas, bajas laborales y el plan de medicación. Estas opciones envían una solicitud enseguida o antes preguntan algo: hazlo tú en la ventana de Chrome.
+  La web ofrece más, como vacunas, llamadas, bajas laborales y el plan de medicación. La herramienta solo dice cuáles son. Envían una solicitud enseguida o antes preguntan algo: hazlo tú en la ventana de Chrome.
+- Si la herramienta no encuentra la lista de citas de esa web, lo dice al mostrar los motivos y las horas libres. Entonces no pide ninguna cita allí, porque no podría comprobar el resultado (código de salida 40).
 - Muestra las horas libres de un día y los demás días libres de ese mes, de lunes a viernes, hasta dos meses después del mes del primer día libre.
 - **Tarda más.** Nada en esa web indica cuándo han llegado las horas de un día. Por eso la herramienta solo se fía de ellas cuando la página lleva 18 segundos sin cambiar, y vuelve a esperar con cada otro día o mes.
 - **Para la mayoría de las visitas, primero tienes que escribir por qué quieres la visita.** Hazlo en la ventana de Chrome antes de escribir `yes`. La herramienta nunca lo escribe por ti, y solo mira si el recuadro está vacío. Si lo está, dice NOT BOOKED YET (todavía no pedida) y te vuelve a preguntar.
@@ -208,7 +209,8 @@ descubre por sí sola cuál de las dos usa tu centro. Lo que cambia allí:
 - Un programa de IA no puede usarla: solo recibe `not_available_here`.
 - Si La Meva Salut abre una web que la herramienta no conoce, la herramienta se detiene y te deja esa pestaña a ti (código de salida 39).
 
-Esta parte se escribió a partir del manual público de esa web, y solo se ha probado en una copia inventada. Nadie la ha probado todavía en la web real. Si una página de allí es distinta, la herramienta se detiene (código de salida 8) y deja la pestaña abierta, para que puedas seguir tú.
+Esta parte se escribió a partir del manual público de esa web, y solo se ha probado en una copia inventada. En la web real todavía no ha funcionado: el primer intento se detuvo, muy probablemente en la primera página de esa web. Si una página de allí es distinta, la herramienta se detiene (código de salida 8) y deja la pestaña abierta, para que puedas seguir tú.
+Entonces escribe lo que ha visto, para que puedas informar de ello: el número de la comprobación, sí o no (`yes` o `no`) para cada cosa que busca y, si se detuvo en esa primera página, las líneas de la página que solo tienen palabras de una lista fija que está en el código de la herramienta, y más o menos cuántas líneas más hay. Ese texto no contiene ningún nombre ni ninguna fecha. No dice qué motivo has elegido, ni si tienes alguna cita.
 Hay dos cosas que allí no puede notar: una hora escrita de una forma que no conoce, al lado de otras que sí puede leer, y otra persona con el mismo nombre.
 
 ### Cuando algo va mal
@@ -223,7 +225,7 @@ Cada fallo tiene su propio mensaje en la salida de errores y su propio código d
 | 4 | La Meva Salut ha cerrado la sesión |
 | 5 / 6 | No está claro de quién es el historial abierto / el historial ha cambiado al de otra persona |
 | 7 | Una sala de espera virtual, una comprobación, un aviso, un rechazo, otro idioma o una página traducida por Chrome. La herramienta se detiene y lo deja en tus manos |
-| 8 | La página no es como la herramienta la conoce |
+| 8 | La página no es como la herramienta la conoce. El mensaje lleva el número de la comprobación que la detuvo |
 | 9 | Tu cuenta tiene la versión más antigua de esa página, que la herramienta todavía no puede leer |
 | 10 | Un fallo temporal, o la página ha tardado demasiado |
 | 11 / 13 | Se está ejecutando otro comando / ya hay una sesión abierta |
@@ -244,6 +246,7 @@ Cada fallo tiene su propio mensaje en la salida de errores y su propio código d
 | 37 | Puede que La Meva Salut todavía esté enviando una solicitud de cita u otra petición. Espera, o sal tú de esa página en la ventana de Chrome, o ciérrala si está en una segunda pestaña |
 | 38 | No se han podido borrar todos los datos temporales. Libera espacio en el disco y después ejecuta `salud status` |
 | 39 | La Meva Salut ha abierto en una pestaña nueva una web para pedir cita que la herramienta no conoce. Puedes seguir tú allí |
+| 40 | La herramienta no ha encontrado la lista de tus citas en la web más antigua para pedir cita, y por eso no pide ninguna allí |
 | 1, 2, 12, 14, 19 | Fallo interno, comando incorrecto, carpeta de sesión insegura, falta Chrome, no es macOS |
 
 `(not found on the page)` (no encontrado en la página) al lado de un campo significa que la página no lo mostraba, o que lo mostraba de una forma que la herramienta no
@@ -413,7 +416,7 @@ Sin `npm link`, escribe estas dos líneas en su lugar: `command = "/full/path/to
 `salud inspect meds` solo muestra nombres de etiquetas HTML, funciones, recuentos y rótulos de una lista fija que está en el código de la herramienta. Todo
 el resto del texto se convierte en `(text hidden)` (texto oculto). Aun así, los recuentos pueden mostrar cuántas recetas, citas o informes tienes,
 si la primera cita o receta tiene observaciones o una última dispensación, y qué informes tienen una imagen. Lee el resultado antes de compartirlo, y nunca compartas lo que escriben
-`meds`, `appointments`, `reports`, `notifications`, `slots` o `book`.
+`meds`, `appointments`, `reports`, `notifications`, `slots` o `book`. La única excepción son las líneas del final de `slots` y `book` de las que la propia herramienta te pide que informes. Empiezan por `check` y un número.
 
 Para `previous-meds`, `past-appointments`, `notifications` y `booking`, la herramienta pulsa el enlace de la propia La Meva Salut a esa
 página, y no abre nada en ella: pulsar una notificación, por ejemplo, la marcaría como leída. `salud inspect page` no pulsa
