@@ -95,6 +95,76 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
   }
   const mailbox = (root: HTMLElement) => root.replaceChildren(el("div", {}, el("iframe", { title: "eConsulta", src: `http://localhost:${location.port}/group/cps/missatges?stay&token=${S.token}`, width: "600", height: "400" })));
 
+  /** All of them come at once, and the page shows 10. Their number at the end is always in Catalan. */
+  const diagnoses = (past: boolean) => async (root: HTMLElement) => {
+    const trick = s.recordTrick;
+    root.replaceChildren(el("div", { role: "status", "aria-busy": "true" }));
+    if (s.laterSwap) sessionStorage.ward = "1";
+    await wait(s.delay);
+    if (!current()) return;
+    const [total, others] = past ? [s.pastDiagnoses, 0] : [s.diagnoses, trick === "past failed" ? 0 : s.pastDiagnoses];
+    const last = Math.ceil(total / 10);
+    const text = (ca: string, es: string) => t(ca, es);
+    const card = (i: number) => {
+      const name = trick === "no name" && i === 1 ? "" : nasty(`${past ? "Antiga " : ""}${S.illness} ${i + 1}`);
+      const since = `${past ? text("Inactiu des de", "Inactivo desde") : text("Actiu des de", "Activo desde")} ${i === 1 ? "" : `${String(28 - (i % 28)).padStart(2, "0")}-03-2030`}`;
+      const badge = trick === "no mark" && i === 1 ? null : el("div", { id: "binary-card-badge" }, el("div", { "aria-hidden": "true" }), el("p", {}, trick === "other mark" && i === 1 ? "En estudi" : since));
+      return el("button", { type: "button", "aria-label": `${since}. ${name}`, onclick: () => track(`OPEN DIAGNOSIS ${i + 1}`) }, badge,
+        el("div", {}, el("div", {}, el("h3", {}, name), trick === "two names" && i === 1 ? el("h3", {}, "Una altra") : null, trick === "more text" && i === 1 ? el("p", {}, "Greu") : null), el("div", { "aria-hidden": "true" }, el("span", {}))));
+    };
+    const draw = (at: number) => {
+      const go10 = (label: string, tracked: string, to: number, off: boolean) => { const b = el("button", { type: "button", "aria-label": label, onclick: () => { track(tracked); draw(to); } }) as HTMLButtonElement; b.disabled = off; return b; };
+      const failed = s.error || (past && trick === "past failed");
+      const none = text(past || others ? "Actualment no consta cap diagnòstic. Si creus que n’hi hauria d’haver algun, contacta amb el teu centre." : "No consta cap diagnòstic, ni actiu ni inactiu, a la teva història clínica.",
+        past || others ? "Actualmente no consta ningún diagnóstico. Si crees que debería haber alguno, contacta con tu centro." : "No consta ningún diagnóstico, ni activo ni inactivo, en tu historia clínica.");
+      const content = failed ? [el("div", { role: "alert", "aria-label": "error" }, el("div", {}, el("p", {}, text("S’ha produït un error en carregar els teus diagnòstics. Si us plau, torna-ho a provar més tard.", "Se ha producido un error al cargar tus diagnósticos. Por favor, inténtalo de nuevo más tarde."))))]
+        : !total ? [el("div", {}, el("h3", {}, s.emptyText ?? none), el("p", {}))]
+        : [el("div", {}, ...Array.from({ length: Math.min(10, total - (at - 1) * 10) + Number(trick === "one more" && at > 1) }, (_, k) => card((at - 1) * 10 + k))),
+          last > 1 ? el("div", {}, el("div", {}, go10("Primera pàgina", "first", 1, at === 1), go10("Pàgina anterior", "previous", at - 1, at === 1), el("p", {}, String(at)), go10("Pàgina següent", "next page", at + 1, at === last), go10("Última pàgina", "last", last, at === last)),
+            s.uncounted ? null : el("p", {}, `(Mostrant ${Math.min(at * 10, total)} de ${total})`)) : null];
+      const inactive = text("Diagnòstics inactius", "Diagnósticos inactivos");
+      root.replaceChildren(el("div", {}, past ? el("div", {}, back("/informacio-clinica/diagnostics")) : null,
+        el("div", {}, el("h1", {}, s.brokenTitle ? "Una altra cosa" : past ? inactive : text("Diagnòstics", "Diagnósticos")), el("p", {}, text("Consulta els diagnòstics.", "Consulta los diagnósticos."))),
+        el("section", {}, past ? null : el("h2", {}, trick === "other heading" ? "Diagnòstics en estudi" : text("Diagnòstics actius", "Diagnósticos activos")), ...content),
+        others ? el("section", {}, el("h2", {}, inactive), el("p", {}, text("Consulta els teus diagnòstics inactius.", "Consulta tus diagnósticos inactivos.")), el("button", { type: "button", "aria-label": text("Veure diagnòstics inactius", "Ver diagnósticos inactivos"), onclick: () => track("TO INACTIVE") }, text("Veure diagnòstics inactius", "Ver diagnósticos inactivos"))) : null,
+        s.pxm ? el("div", {}, el("h2", {}, text("Accions relacionades", "Acciones relacionadas")), el("a", { onclick: () => track("START REQUEST") }, text("Sol·licitar una cita sobre proves o resultats pendents", "Solicitar una cita sobre pruebas o resultados pendientes"))) : null));
+    };
+    draw(1);
+  };
+
+  /** Waiting lists. What is under a card is on the page from the start, but hidden. */
+  async function waitingLists(root: HTMLElement) {
+    const trick = s.recordTrick;
+    root.replaceChildren(el("div", { role: "status", "aria-busy": "true" }));
+    if (s.laterSwap) sessionStorage.ward = "1";
+    await wait(s.delay);
+    if (!current()) return;
+    const alert = (role: string, ...words: (string | Node)[]) => el("div", { role }, el("div", {}, el("p", {}, ...words)));
+    const cards = Array.from({ length: s.waiting }, (_, i) => {
+      const odd = i === 1;
+      const pair = (label: string, value: string) => el("div", {}, el("p", {}, label), el("p", {}, value));
+      const days = (n: number) => trick === "gaps" ? (odd ? "NaN dies" : "dies") : `${odd ? "undefined" : n} ${t("dies", "días")}`;
+      const body = el("div", { id: `body-${i}` }, el("div", {}, el("div", { role: "separator" }), el("div", {},
+        odd ? pair(t("Derivat del centre", "Derivado del centro"), trick === "gaps" ? "" : S.centre!) : null, pair(t("Inclusió en llista", "Inclusión en lista"), "03/02/2031"),
+        pair(t("Informació de referència", "Información de referencia"), t("Els terminis de referència s'apliquen en funció de la priorització.", "Los plazos de referencia se aplican en función de la priorización.")),
+        pair(t("Tipus d'intervenció", "Tipo de intervención"), nasty(S.operation!)), pair(t("Temps màxim d'espera establert pel CatSalut", "Tiempo máximo de espera establecido por el CatSalut"), days(180)), pair(t("Temps mitjà d'espera en aquest centre", "Tiempo medio de espera en este centro"), days(95)),
+        trick === "other row" ? pair("Risc", "Alt") : null, trick === "row twice" ? pair(t("Inclusió en llista", "Inclusión en lista"), "04/02/2031") : null, trick === "odd row" ? el("div", {}, el("p", {}, "Avís")) : null)));
+      body.hidden = true;
+      const button = el("button", { type: "button", "aria-labelledby": `list-${i}`, "aria-controls": `body-${i}`, "aria-expanded": "false" }, "›");
+      const head = el("div", { role: "none", onclick: () => { track("fold"); if (trick === "deaf button") return; body.hidden = !body.hidden; button.setAttribute("aria-expanded", String(!body.hidden)); } }, el("div", {},
+        el("div", {}, el("div", { "aria-hidden": "true" }), el("p", {}, trick === "gaps" ? "Estat {DD/MM/AAAA}" : t(odd ? "En derivació" : "En espera", odd ? "En derivación" : "En espera"))), odd ? null : el("p", {}, `${t("Data orientativa", "Fecha orientativa")}: 20/06/2031`), trick === "new state" ? el("p", {}, "Suspesa") : null,
+        el("h2", { id: `list-${i}` }, nasty(`${S.operation} ${i + 1}`)), el("p", {}, t("Intervenció quirúrgica", "Intervención quirúrgica")), el("p", {}, odd ? el("span", {}, `${S.pharmacy} - ${t("Centre de destinació", "Centro de destino")}`) : trick === "gaps" ? null : S.centre!), trick === "three lines" ? el("p", {}, "Una altra") : null), button);
+      return el("div", {}, head, body);
+    });
+    const link = (label: string) => el("a", { href: "#", onclick: () => track("OUTSIDE") }, label);
+    root.replaceChildren(el("div", {}, el("div", {}, el("h1", {}, s.brokenTitle ? "Una altra cosa" : t("Llistes d'espera", "Listas de espera")), el("p", {}, t("Consulta la informació.", "Consulta la información."))),
+      ...(s.error ? [alert("alert", t("Error de comunicació amb el sistema.", "Error de comunicación con el sistema."))] : [
+        alert("alert", ...(s.lang === "ca" ? ["Per a ", el("strong", {}, "més informació"), " sobre la teva intervenció, posa't en contacte amb el centre sanitari assignat. Troba les dades al ", link("cercador de centres"), "."]
+          : ["Para ", el("strong", {}, "más información"), " sobre tu intervención, ponte en contacto con el centro sanitario asignado. Encuentra los datos en el ", link("buscador de centros"), "."])),
+        ...(cards.length ? [...cards, trick === "other heading" ? el("h2", {}, "Proves en espera") : null, alert("status", t("En cas que es superi el temps de garantia establert per a una intervenció quirúrgica, es pot fer una ", "En caso de que se supere el tiempo de garantía establecido para una intervención quirúrgica, se puede hacer una "), link(t("reclamació", "reclamación")), ".")]
+          : [el("div", {}, el("h3", {}, s.emptyText ?? t("No s’han trobat dades.", "No se han encontrado datos.")), el("p", {}, t("Si en algun moment ets inclòs/a dins d'una llista d'espera, aquí trobaràs la informació relacionada.", "Si en algún momento estás incluido/a en una lista de espera, aquí encontrarás la información relacionada.")))])])));
+  }
+
   async function previousMeds(root: HTMLElement) {
     root.replaceChildren(spinner());
     await wait(s.laterDelay ?? s.delay);
@@ -379,6 +449,7 @@ export function screens({ S, s, t, nasty, el, wait, go, track, current }: Tools)
 
   return {
     "/llistat-notificacions": notifications, "/e-consulta": eConsulta, "/e-consulta/atencio-primaria": mailbox, "/medicacio/historial": previousMeds,
+    "/informacio-clinica/diagnostics": diagnoses(false), "/informacio-clinica/diagnostics-inactius": diagnoses(true), "/cites-agenda/llistes-espera": waitingLists,
     "/cites-agenda/agenda/cites-anteriors": pastVisits, "/cites-agenda": section, "/cites-agenda/solicitud": reasons, "/cites-agenda/solicitud/proposta": proposal, "/cites-agenda/solicitud/error-solicitud": refused, "/cites-agenda/solicitud/confirmada": confirmed, "/cites-agenda/solicitud/refinament-verola-mico": steps, "/pxm/cites/refinament-verola-mico": steps, "/gestions-tramits/baixa-medica": steps, "/cites-agenda/solicitud/proposta/modificar-data": calendar,
   };
 }

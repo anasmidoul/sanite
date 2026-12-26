@@ -10,6 +10,10 @@ const AGENDA_ERRORS = [
   "No se han podido cargar las citas por un error técnico. La disponibilidad de citas no se puede confirmar en este momento.",
   "Error de comunicació amb el sistema.", "Error de comunicación con el sistema.",
 ];
+const DIAGNOSES_ERRORS = [
+  "S'ha produït un error en carregar els teus diagnòstics. Si us plau, torna-ho a provar més tard.",
+  "Se ha producido un error al cargar tus diagnósticos. Por favor, inténtalo de nuevo más tarde.",
+];
 
 const UNREAD = ["Tens notificacions pendents de llegir.", "Tienes notificaciones pendientes de leer."];
 export const LABELS = {
@@ -156,6 +160,54 @@ export const LABELS = {
     markAll: ["Marcar totes com a llegides", "Marcar todas como leídas"],
     pending: ["pendent de llegir", "pendents de llegir", "pendiente de leer", "pendientes de leer"],
   },
+  diagnoses: {
+    path: "/informacio-clinica/diagnostics",
+    title: ["Diagnòstics", "Diagnósticos"],
+    sections: { active: ["Diagnòstics actius", "Diagnósticos activos"] },
+    otherSections: ["Diagnòstics inactius", "Diagnósticos inactivos", "Accions relacionades", "Acciones relacionadas"],
+    empty: [
+      "Actualment no consta cap diagnòstic. Si creus que n'hi hauria d'haver algun, contacta amb el teu centre.", "Actualmente no consta ningún diagnóstico. Si crees que debería haber alguno, contacta con tu centro.",
+      // It also says this when it could not load the inactive ones. So only the page of those speaks for them.
+      "No consta cap diagnòstic, ni actiu ni inactiu, a la teva història clínica.", "No consta ningún diagnóstico, ni activo ni inactivo, en tu historia clínica.",
+    ],
+    errors: DIAGNOSES_ERRORS,
+    notices: [] as string[],
+    dated: ["Actiu des de", "Activo desde"],
+  },
+  // By its own address: LMS leaves out its link to this page when the list behind it did not load.
+  "past-diagnoses": {
+    path: "/informacio-clinica/diagnostics-inactius",
+    title: ["Diagnòstics inactius", "Diagnósticos inactivos"],
+    // The title is the only heading above the cards.
+    sections: { inactive: ["Diagnòstics inactius", "Diagnósticos inactivos"] },
+    otherSections: ["Accions relacionades", "Acciones relacionadas"],
+    empty: ["Actualment no consta cap diagnòstic. Si creus que n'hi hauria d'haver algun, contacta amb el teu centre.", "Actualmente no consta ningún diagnóstico. Si crees que debería haber alguno, contacta con tu centro."],
+    errors: DIAGNOSES_ERRORS,
+    notices: [] as string[],
+    dated: ["Inactiu des de", "Inactivo desde"],
+  },
+  "waiting-lists": {
+    path: "/cites-agenda/llistes-espera",
+    title: ["Llistes d'espera", "Listas de espera"],
+    empty: ["No s'han trobat dades.", "No se han encontrado datos."],
+    errors: ["Error de comunicació amb el sistema.", "Error de comunicación con el sistema."],
+    notices: [
+      "Per a més informació sobre la teva intervenció, posa't en contacte amb el centre sanitari assignat. Troba les dades al cercador de centres.",
+      "Para más información sobre tu intervención, ponte en contacto con el centro sanitario asignado. Encuentra los datos en el buscador de centros.",
+      "En cas que es superi el temps de garantia establert per a una intervenció quirúrgica, es pot fer una reclamació.",
+      "En caso de que se supere el tiempo de garantía establecido para una intervención quirúrgica, se puede hacer una reclamación.",
+    ],
+    guideDate: ["Data orientativa", "Fecha orientativa"],
+    rows: {
+      includedOn: ["Inclusió en llista", "Inclusión en lista"],
+      intervention: ["Tipus d'intervenció", "Tipo de intervención"],
+      longestWait: ["Temps màxim d'espera establert pel CatSalut", "Tiempo máximo de espera establecido por el CatSalut"],
+      averageWait: ["Temps mitjà d'espera en aquest centre", "Tiempo medio de espera en este centro"],
+      sentFrom: ["Derivat del centre", "Derivado del centro"],
+    },
+    /** The same general text for everybody. */
+    otherRows: ["Informació de referència", "Información de referencia"],
+  },
   appointmentActions: ["Accions relacionades amb aquesta cita", "Acciones relacionadas con esta cita"],
   reportDocument: ["Document", "Documento"],
   reportImage: ["Imatge", "Imagen"],
@@ -295,6 +347,7 @@ export type Labels = typeof LABELS;
 /** Every list the tool can read, by the command that asks for it. */
 export const LISTS = {
   meds: "meds", "meds --previous": "previous-meds", appointments: "appointments", "appointments --past": "past-appointments", reports: "reports", notifications: "notifications",
+  diagnoses: "diagnoses", "diagnoses --past": "past-diagnoses", "waiting-lists": "waiting-lists",
 } as const;
 export type Screen = (typeof LISTS)[keyof typeof LISTS];
 /** Screens whose items the tool opens, each on a page of its own. */
@@ -330,6 +383,8 @@ export const PLAIN_LABELS: string[] = [
   "Notificacions", "Notificaciones", "Llistat de notificacions", "Listado de notificaciones",
   "Gestions relacionades", "Gestiones relacionadas", "Preferències de notificacions", "Preferencias de notificaciones",
   "Llistat de cites anteriors", "Listado de citas anteriores", "Lista de navegación",
+  // Diagnoses and waiting lists. Not whether there are any: the page of the active ones has "Diagnòstics inactius" on it only if there are some.
+  ...LABELS.diagnoses.title, ...LABELS.diagnoses.sections.active, ...LABELS["waiting-lists"].title,
   // The date filter of the reports.
   "Navegació del mes", "Mes anterior", "Mes següent",
   "Dades personals", "Datos personales", "Inici", "Inicio", "Informació clínica", "Información clínica", "Cites i agenda", "Citas y agenda",

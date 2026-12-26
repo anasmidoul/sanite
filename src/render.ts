@@ -1,6 +1,6 @@
 import type { Shape } from "./agent.ts";
 import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Screen } from "./labels.ts";
-import type { Appointment, Booking, Finished, Medication, Notification, OpenedReport, Outcome, PastVisit, Person, ReadResult, Reason, Report } from "./lms.ts";
+import type { Appointment, Booking, Diagnosis, Finished, Medication, Notification, OpenedReport, Outcome, PastVisit, Person, ReadResult, Reason, Report, Waiting } from "./lms.ts";
 import type { PdfPage } from "./pdf.ts";
 
 /** Page text is untrusted: drops terminal control characters, and characters that reorder or hide text. Keeps line breaks. */
@@ -14,6 +14,7 @@ export const deepClean = (value: unknown): unknown =>
 const HOSPITAL = "Medicines dispensed by a hospital are not shown in La Meva Salut.";
 const SOURCE = "Some appointments may be missing without any warning: La Meva Salut hides a source that fails to load. If your health centre (CAP) does not use its new booking system, visits there can be missing too.";
 const TITLE = "La Meva Salut picks some titles itself, and a title can name another speciality than the visit has. Trust the service more.";
+const DIAGNOSES = "Only the name and one date are read. The centre, the professional and related reports are on the page of each one, in the Chrome window. Only a health professional can say what a diagnosis means for you now.";
 // Facts about LMS itself, from its public pages and code, that a list on its own would not reveal.
 const LIMITS: Record<Screen, string[]> = {
   meds: [HOSPITAL, "A \"-\" or a missing last dispensing can also mean that La Meva Salut could not load it.",
@@ -28,11 +29,14 @@ const LIMITS: Record<Screen, string[]> = {
   "past-appointments": [SOURCE, TITLE, "Not in this list: a visit from earlier today, which is still among the upcoming ones, an eConsulta, and a video visit of more than a year ago."],
   reports: ["OLDER REPORTS MAY BE MISSING. La Meva Salut lists only the period above. For older ones, ask for an earlier first day."],
   notifications: ["The tool opened no notification. As far as La Meva Salut's public page code shows, listing them marks none as read. Some may have a link that the list does not show."],
+  diagnoses: ["These are the ones that La Meva Salut calls active. The inactive ones are a list of their own.", DIAGNOSES],
+  "past-diagnoses": ["These are the ones that La Meva Salut calls inactive. It writes \"inactive since\" on them, but its page code puts the first day of the diagnosis there. So do not take that date for the day it ended.", DIAGNOSES],
+  "waiting-lists": ["Only operations: a visit or a test that you are waiting for is not here. La Meva Salut says that a new one takes some time to appear.", "The guide date is not an appointment. The longest wait is a general rule and the average is of that centre: neither says when it is your turn."],
 };
 const KINDS: Record<Screen, [json: string, words: string]> = {
   meds: ["activePrescriptions", "active prescriptions"], "previous-meds": ["previousPrescriptions", "finished prescriptions"],
   appointments: ["upcomingAppointments", "upcoming appointments"], "past-appointments": ["pastAppointments", "past appointments"], reports: ["reports", "reports"],
-  notifications: ["notifications", "notifications"],
+  notifications: ["notifications", "notifications"], diagnoses: ["activeDiagnoses", "active diagnoses"], "past-diagnoses": ["inactiveDiagnoses", "inactive diagnoses"], "waiting-lists": ["surgeryWaitingLists", "surgery waiting lists"],
 };
 const MORE = "Where moreInWindow is true, La Meva Salut shows more on that item than is given here, for example an attached document or further notes. It can matter, such as how to prepare for a visit. See it in the Chrome window.";
 const EMPTY = "If you expected something here, look at the Chrome window before you rely on this.";
@@ -41,7 +45,7 @@ const NO_PAST = "La Meva Salut shows the same when they did not load, or when al
 const ifEmpty = (screen: Screen) => (screen === "past-appointments" ? [NO_PAST, EMPTY] : [EMPTY]);
 const PARTIAL = "This list has more pages than the tool can read. It is PARTIAL. See the rest in the Chrome window.";
 const MISCOUNT = "The number of items read does not match La Meva Salut's own count, or it gave none. This list may be PARTIAL. Check it in the Chrome window.";
-const partial = (screen: Screen) => (screen === "reports" || screen === "notifications" ? MISCOUNT : PARTIAL);
+const partial = (screen: Screen) => (["reports", "notifications", "diagnoses", "past-diagnoses"].includes(screen) ? MISCOUNT : PARTIAL);
 
 /** Everything but the person's name. */
 export const envelope = ({ screen, readAt, items, allPagesRead, lmsNotices, period }: Omit<ReadResult, "person">) =>
@@ -71,8 +75,8 @@ export function human(result: ReadResult): string {
   out.push("");
   const what = KINDS[screen][1];
   if (!allPagesRead) out.push(`WARNING: ${partial(screen)}`, "");
-  out.push(items.length ? `${items.length} ${items.length === 1 ? what.slice(0, -1) : what}` : `La Meva Salut shows no ${what}${period ? ` between ${period.from} and ${period.to}` : ""}.${screen === "past-appointments" ? " This does NOT mean that you have had none." : ""}`, "");
-  for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : "number" in item ? report(item) : "endDate" in item ? finished(item, i + 1) : "lines" in item ? pastVisit(item, i + 1) : "unread" in item ? notification(item, i + 1) : appointment(item, i + 1)), "");
+  out.push(items.length ? `${items.length} ${items.length === 1 ? what.replace(/es$|s$/, (end) => (end === "es" ? "is" : "")) : what}` : `La Meva Salut shows no ${what}${period ? ` between ${period.from} and ${period.to}` : ""}.${screen === "past-appointments" ? " This does NOT mean that you have had none." : ""}`, "");
+  for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : "number" in item ? report(item) : "active" in item ? diagnosis(item, i + 1) : "guideDate" in item ? waiting(item, i + 1) : "endDate" in item ? finished(item, i + 1) : "lines" in item ? pastVisit(item, i + 1) : "unread" in item ? notification(item, i + 1) : appointment(item, i + 1)), "");
   for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
   for (const limit of [...(items.length ? [] : ifEmpty(screen)), ...LIMITS[screen]]) out.push(`Note: ${limit}`);
   return out.join("\n");
@@ -259,6 +263,14 @@ function medication(m: Medication, n: number): string[] {
 }
 
 const finished = (m: Finished, n: number) => [`${n}. ${line(m.name ?? "(name not found on the page)")}`, field("Finished on", m.endDate)];
+
+const diagnosis = (d: Diagnosis, n: number) => [`${n}. ${line(d.name ?? "(name not found on the page)")}`, field(d.active ? "Active since" : "Date shown", d.date)];
+
+const waiting = (w: Waiting, n: number) => [
+  `${n}. ${line(w.name ?? "(name not found on the page)")}`,
+  field("State", w.status), ...(w.about.length ? [...w.about, ...(w.about.length === 1 ? ["(La Meva Salut shows only one of the two)"] : [])] : [null]).map((l, i) => field(i ? "" : "Kind and centre", l)), ...(w.sentFrom === null && !w.notFound.includes("sentFrom") ? [] : [field("Sent from", w.sentFrom)]), field("On the list since", w.includedOn), field("Operation", w.intervention),
+  ...(w.guideDate === null ? [] : [field("Guide date", `${w.guideDate} (not an appointment)`)]), field("Longest wait set", w.longestWait), field("Average wait there", w.averageWait),
+];
 
 const when = (a: { date: string | null; time: string | null }, n: number) => `${n}. ${line(a.date ?? "(date not found on the page)")}, ${line(a.time ?? "(time not found on the page)")}`;
 

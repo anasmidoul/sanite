@@ -46,6 +46,16 @@ export interface Report {
   pdf: boolean; image: boolean; notFound: string[];
 }
 
+/** As its list shows it. "date": of an inactive one LMS writes "inactive since", but its page code puts the first day there. */
+export interface Diagnosis { name: string | null; active: boolean; date: string | null; notFound: string[] }
+
+/** A place on a waiting list for an operation. */
+export interface Waiting {
+  name: string | null; status: string | null; /** Only a guide, never an appointment. */ guideDate: string | null;
+  /** The kind of list and the centre, either of which can be missing. LMS puts no label on them. */ about: string[];
+  includedOn: string | null; intervention: string | null; longestWait: string | null; averageWait: string | null; sentFrom: string | null; notFound: string[];
+}
+
 /** Who asked. */
 export type Reader = "person" | "ai";
 
@@ -90,7 +100,7 @@ class Ended extends Error {
 export interface OpenedReport { readAt: string; person: Person; report: Report; /** The PDF in base64, or null if it was opened in the window. */ pdf: string | null }
 
 export interface ReadResult {
-  screen: Screen; readAt: string; person: Person; items: (Medication | Finished | Appointment | PastVisit | Report | Notification)[]; allPagesRead: boolean; lmsNotices: string[];
+  screen: Screen; readAt: string; person: Person; items: (Medication | Finished | Appointment | PastVisit | Report | Notification | Diagnosis | Waiting)[]; allPagesRead: boolean; lmsNotices: string[];
   /** Reports only: the dates LMS says it searched. */
   period?: { from: string; to: string } | null;
   /** Reports only: names this list, in this session. */
@@ -415,7 +425,7 @@ export class Lms {
   async #list(screen: Screen, { page = 1, old, passing = false, after }: { page?: number; old?: Card[]; passing?: boolean; after?: { day: string; old: string } } = {}): Promise<ListState> {
     const unchanged = steady();
     // These come all at once, after a loading sign.
-    const paged = screen === "reports" || screen === "notifications";
+    const paged = !["meds", "previous-meds", "appointments", "past-appointments"].includes(screen);
     // LMS shows the medication title once its requests are on their way. No request running after that means they all ended.
     const loaded = () => (this.#chrome.idle.get(this.#document) ?? 0) > (this.#opened ?? Infinity);
     const needed = (s: ListState) => {
@@ -457,6 +467,7 @@ export class Lms {
   async read(screen: Screen, expected: Person, reader: Reader, from?: string): Promise<ReadResult> {
     if (screen === "reports") return this.#reports(expected, reader, from);
     if (screen === "notifications") return this.#notifications(expected);
+    if (screen === "diagnoses" || screen === "past-diagnoses") return this.#diagnoses(screen, expected);
     let list: ListState;
     let items: ReadResult["items"] = [];
     if (screen === "previous-meds" || screen === "past-appointments") {
@@ -469,6 +480,14 @@ export class Lms {
         list = await this.#list(screen);
       }
       items = list.cards.map((card) => (screen === "previous-meds" ? toFinished(card) : toPastVisit(card)));
+    } else if (screen === "waiting-lists") {
+      await this.#visit(screen, expected);
+      list = await this.#list(screen);
+      if (list.cards.length) {
+        await this.#until<{ closed: number }>({ op: "unfold" }, (r) => !r.closed, () => new SaludError("page_changed", 57), 10_000);
+        list = await this.#list(screen);
+      }
+      items = list.cards.map(toWaiting);
     } else {
       await this.#visit(screen, expected);
       list = await this.#list(screen);
@@ -543,6 +562,16 @@ export class Lms {
     return { screen: "notifications", readAt: new Date().toISOString(), person: expected, items, allPagesRead: !first.pager || first.page?.total === items.length, lmsNotices: first.notices };
   }
 
+  /** None is opened: the list has the name and one date. */
+  async #diagnoses(screen: "diagnoses" | "past-diagnoses", expected: Person): Promise<ReadResult> {
+    await this.#visit(screen, expected);
+    const first = await this.#list(screen);
+    const cards: Card[] = [];
+    for await (const page of this.#pages(screen, first)) cards.push(...page);
+    await this.#check(expected);
+    return { screen, readAt: new Date().toISOString(), person: expected, items: cards.map((card) => toDiagnosis(card, screen)), allPagesRead: !first.pager || first.page?.total === cards.length, lmsNotices: first.notices };
+  }
+
   /** The first page of reports, from LMS's own first day or from the day asked for. */
   async #firstReports(expected: Person, from: string | undefined): Promise<ListState> {
     await this.#visit("reports", expected);
@@ -560,7 +589,7 @@ export class Lms {
   }
 
   /** Every page of a list. Only while a page is in use is it also the one on screen. */
-  async *#pages(screen: "reports" | "notifications", first: ListState): AsyncGenerator<Card[]> {
+  async *#pages(screen: Screen, first: ListState): AsyncGenerator<Card[]> {
     yield first.cards;
     for (let list = first; list.page?.next; ) {
       const { number, total } = list.page;
@@ -1482,6 +1511,29 @@ function toPastVisit(card: Card): PastVisit {
   if (more.length || card.before.length > 1 || card.titles!.length > 1) throw new SaludError("page_changed", 47);
   const visit = { date: date || null, time: time || null, type: card.titles![0] || null, modality: card.before[0] || null, lines: card.after.filter(Boolean) };
   return { ...visit, notFound: Object.entries(visit).flatMap(([field, value]) => (value?.length ? [] : [field])) };
+}
+
+function toDiagnosis(card: Card, screen: "diagnoses" | "past-diagnoses"): Diagnosis {
+  const mark = LABELS[screen].dated.find((l) => card.before[0]?.startsWith(l));
+  if (!mark || card.before.length !== 1 || card.after.length) throw new SaludError("page_changed", 58);
+  const date = card.before[0]!.slice(mark.length).trim() || null;
+  return { name: card.name || null, active: screen === "diagnoses", date, notFound: [...(card.name ? [] : ["name"]), ...(date ? [] : ["date"])] };
+}
+
+function toWaiting(card: Card): Waiting {
+  const L = LABELS["waiting-lists"];
+  const guide = card.before.flatMap((l) => L.guideDate.filter((g) => l.startsWith(`${g}:`)).map((g) => l.slice(g.length + 1).trim()));
+  const others = card.before.filter((l) => !L.guideDate.some((g) => l.startsWith(`${g}:`)));
+  const rows = (card.rows ?? []).filter(([label]) => !L.otherRows.some((l) => same(l, label)));
+  const keys = Object.keys(L.rows) as (keyof typeof L.rows)[];
+  const found = rows.map(([label, value]) => [keys.find((key) => L.rows[key].some((l) => same(l, label.replace(/[‘’]/g, "'")))), value] as const);
+  if (!card.rows || guide.length > 1 || others.length > 1 || card.after.length > 2 || found.some(([key]) => !key) || new Set(found.map(([key]) => key)).size !== found.length) throw new SaludError("page_changed", 59);
+  const value = (key: keyof typeof L.rows) => found.find(([k]) => k === key)?.[1] || null;
+  // For a number or a state that it does not have, LMS's page writes "undefined dies", "NaN dies", "dies" or "Estat {DD/MM/AAAA}".
+  const counted = (key: keyof typeof L.rows) => { const text = value(key); return text && /^\d/.test(text) ? text : null; };
+  const waiting = { name: card.name || null, status: others[0]?.includes("{") ? null : others[0] || null, guideDate: guide[0] || null, about: card.after.filter(Boolean), includedOn: counted("includedOn"), intervention: value("intervention"), longestWait: counted("longestWait"), averageWait: counted("averageWait"), sentFrom: value("sentFrom") };
+  // Most lists have no guide date, and most people are not sent on from another centre: then there is no such row at all. Of the kind and the centre, LMS leaves out the one that it does not have.
+  return { ...waiting, notFound: Object.entries(waiting).flatMap(([field, v]) => ((field === "about" ? v?.length === 2 : v) || field === "guideDate" || (field === "sentFrom" && !found.some(([key]) => key === "sentFrom")) ? [] : [field])) };
 }
 
 function toNotification(card: Card): Notification {

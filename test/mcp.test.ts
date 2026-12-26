@@ -42,7 +42,7 @@ const read = (answer: Answer) => {
 /** Every list an AI can ask for, with the command that shows the person the same. */
 const LISTS = {
   list_prescriptions: ["meds"], list_finished_prescriptions: ["meds", "--previous"], list_appointments: ["appointments"], list_past_appointments: ["appointments", "--past"],
-  list_reports: ["reports"], list_notifications: ["notifications"],
+  list_reports: ["reports"], list_notifications: ["notifications"], list_diagnoses: ["diagnoses"], list_past_diagnoses: ["diagnoses", "--past"], list_surgery_waiting_lists: ["waiting-lists"],
 };
 const NAMES = Object.keys(LISTS);
 /** An id of the right form, but of no list. */

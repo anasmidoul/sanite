@@ -33,7 +33,7 @@ export class World {
     const { port, origin } = world.portal;
     world.options = {
       ...PRODUCTION, origin, startUrl: `http://localhost:${port}/login`, loginHosts: [`localhost:${port}`], queueHosts: [`queue.localhost:${port}`], bookingSite: `http://citasalut.localhost:${port}/PPM/`,
-      base: world.base, daemon: [here("daemon-entry.ts"), world.config], loadMs: 6_000, agendaMs: scenario.older ? 12_000 : 6_000, detourMs: 1_500, settleMs: 1_500, emptyMs: { meds: 2_500, "previous-meds": 800, appointments: 800, "past-appointments": 800, reports: 800, notifications: 800 },
+      base: world.base, daemon: [here("daemon-entry.ts"), world.config], loadMs: 6_000, agendaMs: scenario.older ? 12_000 : 6_000, detourMs: 1_500, settleMs: 1_500, emptyMs: { meds: 2_500, "previous-meds": 800, appointments: 800, "past-appointments": 800, reports: 800, notifications: 800, diagnoses: 800, "past-diagnoses": 800, "waiting-lists": 800 },
       chromeArgs: [...(process.env.SALUD_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"], ...options,
     };
     writeFileSync(world.config, JSON.stringify(world.options));
@@ -79,7 +79,7 @@ export class World {
     await login.type("");
     await login.sees("right person?");
     await login.type("y");
-    if (ai !== undefined) { await login.sees("Type yes to allow it"); if (!/a report and notifications\.\nIt can also look for free slots, [^]*- Everything it reads goes to the company that runs that AI[^]*- THE AI CAN REALLY BOOK A VISIT FOR YOU/.test(login.text)) throw new Error("no notice"); await login.type(ai); }
+    if (ai !== undefined) { await login.sees("Type yes to allow it"); if (!/a report, diagnoses, waiting lists and notifications\.\nIt can also look for free slots, [^]*- Everything it reads goes to the company that runs that AI[^]*- THE AI CAN REALLY BOOK A VISIT FOR YOU/.test(login.text)) throw new Error("no notice"); await login.type(ai); }
     const { code } = await login.done;
     if (code !== 0) throw new Error(`login failed: ${login.text}`);
   }

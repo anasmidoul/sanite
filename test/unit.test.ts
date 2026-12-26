@@ -204,7 +204,7 @@ test("cleanup removes only folders this tool marked, whose process is gone", asy
 });
 
 test("an unfinished login ends after 15 minutes, and a session after a day", () => {
-  assert.deepEqual([PRODUCTION.idleMs, PRODUCTION.totalMs, PRODUCTION.copyMs, PRODUCTION.chromeArgs, PRODUCTION.agendaMs, PRODUCTION.emptyMs], [900_000, 86_400_000, 360_000, [], 90_000, { meds: 30_000, "previous-meds": 3_000, appointments: 3_000, "past-appointments": 3_000, reports: 3_000, notifications: 3_000 }]);
+  assert.deepEqual([PRODUCTION.idleMs, PRODUCTION.totalMs, PRODUCTION.copyMs, PRODUCTION.chromeArgs, PRODUCTION.agendaMs, PRODUCTION.emptyMs], [900_000, 86_400_000, 360_000, [], 90_000, { meds: 30_000, "previous-meds": 3_000, appointments: 3_000, "past-appointments": 3_000, reports: 3_000, notifications: 3_000, diagnoses: 3_000, "past-diagnoses": 3_000, "waiting-lists": 3_000 }]);
 });
 
 test("when the tab leaves LMS the tool lets go of it, and runs nothing in a login page", async () => {
