@@ -58,6 +58,7 @@ salud meds
 salud reports
 salud reports 1
 salud slots
+salud book
 salud logout
 ```
 
@@ -87,10 +88,10 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 | `salud reports --from 2020-01-31` | La misma lista, pero desde ese día: cualquier día desde 1990-01-01 hasta hoy. También puedes escribir `31/01/2020`. Los números pueden cambiar: usa los de la última lista que has visto |
 | `salud notifications` | Los mensajes que te ha enviado La Meva Salut: fecha, título, texto entero, si los muestra como no leídos, y el texto de su enlace. No abre ninguno |
 | `salud notifications --window` | Muestra la página de esos mensajes en la ventana de Chrome. Si tu cuenta tiene la página más antigua de La Meva Salut, no se sabe si eso los marca como leídos |
-| `salud slots` | **Pide una cita paso a paso.** Muestra para qué puede ser una visita, y tú escribes un número. Muestra el primer hueco y las horas libres de ese día, y tú escribes una hora u otro día. Después muestra exactamente esa cita, y tú escribes "yes" (sí) o "no". Más información [abajo](#pedir-cita) |
+| `salud slots` | **Busca horas libres. Nunca pide una cita.** Muestra para qué puede ser una visita, y tú escribes un número. Muestra el primer hueco y las horas libres de ese día, y puedes escribir otro día. Debajo de las horas sale el comando que pide una de ellas. Más información [abajo](#huecos-libres) |
 | `salud slots 4` | Sin preguntas: el primer hueco para el motivo número 4 de esa lista, y las horas libres de ese día. Con un día al final, como en `salud slots 4 2033-01-05`, muestra las horas libres de ese otro día, de lunes a viernes. Antes, ejecuta `salud slots` una vez después de cada inicio de sesión, para ver la lista. No reserva nada. Más información [abajo](#huecos-libres) |
 | `salud book 4 2033-01-05 09:30` | Sin las primeras preguntas: te muestra exactamente ese hueco, y pide la cita si escribes "yes" |
-| `salud book` | Lo mismo que `salud slots`. Pero si la herramienta no pudo saber si se llegó a pedir una cita que preparaste antes, primero muestra tus próximas citas y te lo pregunta |
+| `salud book` | **Pide una cita paso a paso.** Eliges para qué es la visita, el día y la hora. Después muestra exactamente esa cita, y tú escribes "yes" (sí) o "no". Si la herramienta no pudo saber si se llegó a pedir una cita que preparaste antes, primero muestra tus próximas citas y te lo pregunta. Más información [abajo](#pedir-cita) |
 | `salud login --ai` | Lo mismo que `login`, y además un programa de IA puede leer tu historial y pedir una cita durante esta sesión. Más información [abajo](#uso-con-un-asistente-de-ia) |
 | `salud inspect meds` | La estructura de una página sin tus datos, para [informar de un problema](#informar-de-un-problema). También para `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` y `booking` |
 | `salud inspect page` | Lo mismo para la página de La Meva Salut que tengas abierta, por ejemplo eConsulta. No pulsa nada |
@@ -160,7 +161,7 @@ Esto no es para urgencias. Llama al 112, o al 061 Salut Respon.
 
 ### Pedir cita
 
-`salud slots` te lleva paso a paso: para qué es la visita, después el día y la hora, y después sí o no. Si ya sabes las dos primeras cosas, `salud book 4 2033-01-05 09:30` va
+`salud book` te lleva paso a paso: para qué es la visita, después el día y la hora, y después sí o no. Si ya sabes las dos primeras cosas, por ejemplo por `salud slots`, `salud book 4 2033-01-05 09:30` va
 directamente al último paso. Usa los números de la última lista de motivos.
 El día se puede escribir `2033-01-05` o `5/1/2033`, y la hora `09:30` o `9:30`.
 
@@ -177,7 +178,7 @@ Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la
   no aparecer enseguida. Vuelve a mirar más tarde o llama a tu centro. La herramienta nunca lo intenta de nuevo por sí sola.
 - Solo dice NOT BOOKED si ese hueco sigue en pantalla y la página no ha anotado que nadie haya pulsado el último botón desde que la herramienta eligió el motivo. Después de NOT BOOKED, ese botón ya no hace nada en esa página. Si mientras tanto has
   ido a otra página de La Meva Salut, o la tienes abierta en una segunda pestaña, el resultado es UNKNOWN. La herramienta no se da cuenta si ya has cerrado esa segunda pestaña o si ya muestra otra web.
-- Después de UNKNOWN, o si cierras el terminal antes de la respuesta, el siguiente `salud book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes. `salud slots` lo hace en el último paso.
+- Después de UNKNOWN, o si cierras el terminal antes de la respuesta, el siguiente `salud book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes.
   Cuando sepas qué pasó con ella, escribe `settled` (aclarada). Si era para otra persona, abre primero el historial de esa persona. Para recordarlo, la herramienta
   guarda un archivo pequeño, `~/Library/Caches/salud-cli/booking`. Solo contiene una fecha y una hora, y si la solicitud era en la web más antigua. Se conserva después de cerrar la sesión, hasta que la cuestión quede aclarada.
 - Si pulsas tú el botón, hazlo solo cuando la herramienta haya dicho que el hueco está listo. Si el comando se detiene antes, la herramienta abre tu agenda, salvo que ya lo hayas pulsado. Después del código de salida 7, la página también se queda abierta.
@@ -285,7 +286,7 @@ En `salud login --ai`, confirma la persona, lee el aviso y escribe yes. `salud l
 - La IA puede pedir el estado de la sesión, cualquier lista que `salud` te pueda mostrar a ti, el texto de un informe y los huecos libres. En la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita) no puede ver huecos ni pedir cita.
 - **Puede pedir de verdad una cita de atención primaria por ti**, en dos pasos: pone el hueco en pantalla y después pulsa el último botón. Se le indica que lo haga solo si le pides esa cita, pero la herramienta no puede comprobarlo.
   Normalmente, los programas de IA te preguntan antes de un paso así: lee esa pregunta, y no elijas nunca que `send_booking` esté siempre permitido. Un programa de IA solo puede enviar lo que ha preparado un programa de IA, una vez, y solo si vuelve a nombrar exactamente ese motivo, ese día y esa hora. Nunca puede enviar una solicitud que hayas preparado tú. Mientras haya en pantalla una solicitud de cita o una
-  petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book` o `salud slots`, hayas pulsado Intro en el terminal. En ese caso, el límite de 15 minutos sigue contando, salvo mientras la herramienta espera tu "yes" o "no" en el terminal. La herramienta no detecta otras
+  petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book`, hayas pulsado Intro en el terminal. En ese caso, el límite de 15 minutos sigue contando, salvo mientras la herramienta espera tu "yes" o "no" en el terminal. La herramienta no detecta otras
   páginas en las que sigues a mano, como las preguntas de La Meva Salut sobre un motivo: no le pidas nada a la IA hasta que hayas terminado allí. Después de UNKNOWN, solo tú puedes permitir una nueva solicitud de cita, en el terminal: `salud book`.
 - Un programa de IA tiene como máximo unos tres minutos para cada respuesta. Con unas 20 próximas citas o más, o con menos si La Meva Salut va lenta, la lista no llega a terminar y
   la IA recibe un error. `salud appointments` en el terminal no tiene ese límite.

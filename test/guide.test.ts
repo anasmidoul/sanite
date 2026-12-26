@@ -30,7 +30,7 @@ async function talk(scenario: Partial<Scenario>, command: string, answers: [ques
 
 describe("booking step by step", { concurrency: 3 }, () => {
   for (const lang of ["ca", "es"] as const) test(`the reason, the day and the hour, and a yes book exactly that visit, in ${lang}`, async () => {
-    const { text, code, w } = await talk({ lang, booking: lang === "ca" }, "slots", [[REASON, "99"], [REASON, "2"], [DAY, "5/1/2033"], [DAY, "9 i mitja"], [DAY, "9:30"], [DAY, "11.10"], [LAST, "y"], [LAST, "yes"]], "that was not there before.");
+    const { text, code, w } = await talk({ lang, booking: lang === "ca" }, "book", [[REASON, "99"], [REASON, "2"], [DAY, "5/1/2033"], [DAY, "9 i mitja"], [DAY, "9:30"], [DAY, "11.10"], [LAST, "y"], [LAST, "yes"]], "that was not there before.");
     assert.equal(code, 0, text);
     for (const said of ["This is not for emergencies.", "La Meva Salut will receive the reason you chose."]) assert.equal(text.split(said).length, 2, said); // Once.
     // What the person types is on screen once too, also at the later questions.
@@ -39,8 +39,21 @@ describe("booking step by step", { concurrency: 3 }, () => {
     assert.deepEqual([w.portal.scenario.booked, w.portal.clicks.filter((c) => c === "BOOK").length], [[["2033-01-05", "11:10"]], 1]);
   });
 
+  for (const older of [false, true]) test(`"slots" only looks, and says how to book the hour that was typed, on the ${older ? "older" : "new"} booking page`, async () => {
+    const [reason, day, hour] = older ? ["6", "2033-02-02", "16:45"] : ["2", "2033-01-05", "11:10"];
+    const { text, code, w } = await talk({ older }, "slots", [[REASON, reason], [DAY, day], [DAY, hour], [DAY, "x"], [DAY, ""], [REASON, ""]], STOPPED);
+    assert.equal(code, 0, text);
+    assert.match(text, /Looking for free hours\. This books nothing\.\n[^]*STEP 1 OF 2: WHAT IS THE VISIT FOR\?\n[^]*STEP 2 OF 2: WHICH DAY\?\n[^]*did not understand that\. Type a day from Monday/);
+    // The first free hour of a day, until one is typed.
+    const lines = [...text.matchAll(/\nTo book (\S+) on (\S+), stop here and type the line below\.[^\n]*\n {3}node \S+ book (.+)\n/g)].map((m) => m.slice(1));
+    const first = older ? "11:20" : "11:00";
+    assert.deepEqual(lines.slice(1), [[first, day, `${reason} ${day} ${first}`], [hour, day, `${reason} ${day} ${hour}`], [first, day, `${reason} ${day} ${first}`]]);
+    assert.equal(lines.length, 4);
+    assert.doesNotMatch(text, /STEP 3|Type the whole word yes|Preparing the booking/);
+    assert.deepEqual([w.portal.clicks.filter((c) => /BOOK|SEND/.test(c)), existsSync(`${w.base}/booking`)], [[], false]);
+  });
+
   test("going back shows the reasons again, and a no books nothing", async () => {
-    // "salud book" alone does the same.
     const { text, code, w } = await talk({}, "book", [[REASON, "2"], [DAY, ""], [REASON, "2"], [DAY, "10:15"], [LAST, "no"]], "NOT BOOKED.");
     assert.equal(code, 15, text);
     assert.equal(text.match(/STEP 1 OF 3: WHAT IS THE VISIT FOR\?\n[^]*?\n {4}1\. Símptomes gripals\n/g)?.length, 2);
@@ -51,7 +64,7 @@ describe("booking step by step", { concurrency: 3 }, () => {
   test("without slots another reason can be chosen, and what only the person can do ends it", async () => {
     const none = await talk({ proposal: "none" }, "slots", [[REASON, "2"], [REASON, ""]], STOPPED);
     assert.equal(none.code, 0, none.text);
-    assert.match(none.text, /STEP 2 OF 3[^]*no appointments online for this reason[^]*STEP 1 OF 3[^]*\nFor number 2, no free slot was shown: see the answer above this list\. You can try another number\.\nType the number/);
+    assert.match(none.text, /STEP 2 OF 2[^]*no appointments online for this reason[^]*STEP 1 OF 2[^]*\nFor number 2, no free slot was shown: see the answer above this list\. You can try another number\.\nType the number/);
     const other = await talk({}, "slots", [[REASON, "8"]], STOPPED);
     assert.equal(other.code, 0, other.text);
     assert.match(other.text, / 8\. Vacunes i altres immunitzacions {2}\[only in the window: opens another list\][^]*This reason opens another list of reasons, which this tool does not open[^]*go on there yourself/);
@@ -66,18 +79,18 @@ describe("booking step by step", { concurrency: 3 }, () => {
   });
 
   test("the older booking site asks the same three things, and waits for the patient's own words", async () => {
-    const { text, code, w } = await talk({ older: true, siteUser: "writes" }, "slots", [[REASON, "6"], [DAY, "2/2/2033"], [DAY, "16:45"], [LAST, "yes"]], "that was not there before.");
+    const { text, code, w } = await talk({ older: true, siteUser: "writes" }, "book", [[REASON, "6"], [DAY, "2/2/2033"], [DAY, "16:45"], [LAST, "yes"]], "that was not there before.");
     assert.equal(code, 0, text);
     assert.match(text, /STEP 1 OF 3[^]*\n {4}6\. Visita presencial amb el\/la metge\/ssa de família\n[^]*second tab, and closes that tab[^]*STEP 2 OF 3[^]*\nFree hours on 2033-01-04 \(Tuesday\)\n {3}09:30 {2}10:10\n[^]*another day, like 2033-01-07, to see its hours[^]*\nFree hours on 2033-02-02 \(Wednesday\)\n {3}11:20 {2}16:45\n[^]*STEP 3 OF 3[^]*NOTHING IS BOOKED YET\.\n- FIRST write why you want the visit: in the Chrome window[^]*Booking it, if that box is filled in[^]*\nBOOKED: the booking site now lists a visit on 2033-02-02 at 16:45/);
     assert.deepEqual([w.portal.scenario.siteVisits.length, w.portal.clicks.filter((c) => c.startsWith("SITE"))], [1, ["SITE SEND"]]);
-    const none = await talk({ older: true }, "slots", [[REASON, "6"], [DAY, "10:10"], [LAST, "yes"], [LAST, "no"]], "NOT BOOKED.");
+    const none = await talk({ older: true }, "book", [[REASON, "6"], [DAY, "10:10"], [LAST, "yes"], [LAST, "no"]], "NOT BOOKED.");
     assert.equal(none.code, 15, none.text);
     assert.match(none.text, /NOT BOOKED YET\. The box in the Chrome window[^]*Write it there\. Then type yes again, or no\./);
     assert.deepEqual([none.w.portal.scenario.siteVisits, none.w.portal.clicks.filter((c) => c.startsWith("SITE")), existsSync(`${none.w.base}/booking`)], [[], [], false]);
   });
 
   test("where the tool could not check a booking it still shows the hours, and does not ask for one", async () => {
-    const { text, code, w } = await talk({ older: true, siteTrick: "no visits button" }, "slots", [[REASON, "4"], [DAY, "10:10"], [DAY, "7/1/2033"], [DAY, "x"], [DAY, ""], [REASON, ""]], STOPPED);
+    const { text, code, w } = await talk({ older: true, siteTrick: "no visits button" }, "book", [[REASON, "4"], [DAY, "10:10"], [DAY, "7/1/2033"], [DAY, "x"], [DAY, ""], [REASON, ""]], STOPPED);
     assert.equal(code, 0, text);
     assert.match(text, /\nFree hours on 2033-01-04 \(Tuesday\)\n {3}09:30 {2}10:10\n[^]*\nType another day, like 2033-01-07, to see its hours[^]*The tool did not find the list of your visits on your centre's older booking site\. So it books nothing there[^]*\nFree hours on 2033-01-07 \(Friday\)\n {3}12:00\n[^]*did not understand that\. Type a day from Monday to Friday/);
     assert.doesNotMatch(text, /one of these hours|STEP 3 OF 3/);

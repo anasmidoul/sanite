@@ -126,7 +126,7 @@ const OUTCOMES: Record<Outcome, string> = {
   callback_or_request_only: "There are no slots to choose for this reason. La Meva Salut only takes a written request, and your centre then contacts you. The tool writes and sends nothing: go on in the Chrome window yourself.",
   document_request: "This reason is a request for a document, not an appointment. The tool sends nothing: go on in the Chrome window yourself.",
   too_many_pending: "La Meva Salut takes no new request now, because you already have too many appointments or requests waiting. Its page code sets the limit at 7.",
-  not_available_here: "This account's centre still uses La Meva Salut's older booking site, and there only the patient can book with this tool, not an AI: salud slots in the terminal. This does NOT mean there are no slots.",
+  not_available_here: "This account's centre still uses La Meva Salut's older booking site, and there only the patient can book with this tool, not an AI: salud book in the terminal. This does NOT mean there are no slots.",
   has_visit: `The booking site shows no hours for this, because you already have a visit of this kind. It takes only one at a time with each professional. To change that visit, call your centre, or ${BY_LMS}.`,
   asks_questions_first: `La Meva Salut asks you questions before it proposes anything for this reason, and the tool never answers for you. ${BY_HAND}`,
   other_list: `This reason opens another list of reasons, which this tool does not open. ${BY_HAND}`,
