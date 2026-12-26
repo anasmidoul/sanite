@@ -184,11 +184,13 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
 
   /** Whatever finds a control: only "older.send" may press what sends, and nothing here may press what cancels, saves or ends something. */
   const FINAL = /submit|envia|confirm|accept|acept|an[ul]+.?l?a(r|\b)|cancel|descarreg|descarg|descon|sortir|salir|esborr|elimin|borrar/;
-  const opensList = q.op === "older.visits" && SEE_OR_CANCEL.test(fold(said(visitsLink))); // Its id can speak of cancelling too.
+  /** Those words, if they are what is to be pressed. Its id can speak of cancelling too. */
+  const opensList = q.op === "older.visits" && SEE_OR_CANCEL.exec(fold(said(visitsLink)))?.[0];
   const isFinal = (el: Element): boolean => {
     const around = el.parentElement?.closest('a,button,label,[role="button"],[role="link"],[role="option"],[role="menuitem"]');
     return [el, ...el.querySelectorAll("*")].some((e) => {
-      const words = [said(e), e.getAttribute("aria-label") ?? "", e.getAttribute("title") ?? ""].map((w) => (opensList ? fold(w).replace(SEE_OR_CANCEL, "") : fold(w))).join(" ");
+      const part = opensList && e !== visitsLink && visitsLink!.contains(e) && opensList.includes(fold(said(e))); // Such as "anul·la" in bold.
+      const words = [part ? "" : said(e), e.getAttribute("aria-label") ?? "", e.getAttribute("title") ?? ""].map((w) => (opensList ? fold(w).replace(opensList, "") : fold(w))).join(" ");
       return FINAL.test(opensList ? words : `${words} ${e.id.toLowerCase()}`) || /sol.?licit|solicit/.test(words); // In an id, "solicitar" can stand for any part of asking for a visit.
     }) || (around ? isFinal(around) : false);
   };

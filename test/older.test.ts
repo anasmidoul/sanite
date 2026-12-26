@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { describe, test } from "node:test";
 import { type Scenario, SECRET } from "./portal.ts";
-import { failed, Login, raw, session, sleep, World } from "./harness.ts";
+import { failed, Login, raw, session, sleep, until, World } from "./harness.ts";
 
 const older = { older: true } as const;
 const ENTER = "Type the whole word yes to book it, or no to stop:";
@@ -227,6 +227,21 @@ describe("the older booking site", { concurrency: 3 }, () => {
     assert.equal(await away(), true); // The last page of that site it was on.
     clean(w, 1);
   }));
+
+  test("an AI does not take the window away from the patient", async () => {
+    const w = await World.create({ ...older, siteTrick: "no visits button" });
+    try {
+      await w.login("yes");
+      await w.run("slots");
+      failed(await w.run("book", "4", "2033-01-07", "12:00"), 40); // "You can book that visit there yourself, in the Chrome window."
+      const away = async () => { w.portal.left = -1; await until(() => w.portal.left !== -1); return w.portal.left > 500; };
+      assert.equal(await away(), false);
+      // Refused before it opens anything, so that page stays in front and tells where it is.
+      assert.match(await raw(w, `ai reports 1-${"0".repeat(16)}`), /"list_changed"/);
+      await sleep(500);
+      assert.equal(await away(), false);
+    } finally { await w.close(); }
+  });
 
   test("two reasons for the same professional are not taken for one another", () => session(async (go, w) => {
     assert.match((await go({ siteTrick: "wrong alike" }, "slots")).out, /\n +4\. Cita amb infermeria\n[^]*\n +7\. Visita presencial amb el\/la infermer\/a\n/);

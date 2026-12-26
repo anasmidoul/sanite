@@ -180,7 +180,7 @@ const bookingLimits = ({ outcome, left, older }: Pick<Booking, "outcome" | "left
 /** In place of the visits on the older booking site, if an earlier booking was there. */
 export const SITE = {
   empty: "The tool found no visit there. That is not certain: look at that list, which is now open in the Chrome window.",
-  unread: `The tool could not read the list there now. That is where you started the booking, so the visit can be booked even if you do not see it above. To look yourself, ${BY_LMS}, if that button is still there, and then «Veure les teves cites» («Ver tus citas»).`,
+  unread: `The tool could not read the list there now. That is where you started the booking, so the visit can be booked even if you do not see it above. To look yourself, ${BY_LMS}, if that button is still there, and then «Veure les teves cites» or «Consulta o anul·la les teves cites» («Ver tus citas» in Spanish).`,
 };
 
 /** What became of the tool's press when the agenda does not show the visit. */

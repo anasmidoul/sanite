@@ -8,11 +8,12 @@ import { type ErrorCode, SaludError } from "./errors.ts";
 const KEEP_KEYBOARD = `ObjC.import("AppKit");
 function run([chrome]) {
   const front = () => $.NSWorkspace.sharedWorkspace.frontmostApplication;
-  const before = front();
+  let before = front();
   $.NSFileHandle.fileHandleWithStandardOutput.writeData($("ready").dataUsingEncoding($.NSUTF8StringEncoding));
   for (const end = Date.now() + 10000; before.processIdentifier !== Number(chrome) && Date.now() < end;) {
     $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.05));
     if (front().processIdentifier === Number(chrome)) return before.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
+    before = front(); // The person can have gone on somewhere else.
   }
 }`;
 

@@ -119,7 +119,8 @@ export async function runDaemon(options: Options): Promise<void> {
       }));
       if (unsent && reader === "ai" && !sends) throw new SaludError(handed?.sent ? "still_sending" : "booking_waiting"); // Only the person takes it away.
       try {
-        if (state === "open") await active.hideWindow(); // Also after the person had it.
+        // Also after the person had it. An AI does not take it away from them.
+        if (state === "open" && reader === "person") await active.hideWindow();
         return await job(active, unsent);
       } finally {
         // Once an unsent slot is taken away, a visit at that hour is another one.
@@ -129,7 +130,8 @@ export async function runDaemon(options: Options): Promise<void> {
     try {
       return await (running as Promise<T>);
     } catch (error) {
-      if (["blocked", "page_changed", "person_unclear", "person_changed", "still_sending", "no_list"].includes(codeOf(error))) await active.showWindow();
+      const sends = state === "waiting for login" || reader === "ai" ? [] : ["still_sending", "no_list", "several_tabs", "login_unfinished"]; // These send the person to the window.
+      if (["blocked", "page_changed", "person_unclear", "person_changed", ...sends].includes(codeOf(error))) await active.showWindow();
       throw error;
     } finally {
       await active.release().catch(() => {});
@@ -195,6 +197,7 @@ export async function runDaemon(options: Options): Promise<void> {
           if (page !== "confirmed" && page !== "refused") throw error;
           return null; // What LMS already said must not get lost.
         });
+        if (!found && page === "other") await l.showWindow(); // "Look there."
         return unsent && !slot.sent ? null : found; // Nobody sent it.
       }, reader, sends);
       if (visit) {

@@ -159,6 +159,7 @@ export class Lms {
   #ready: string | undefined;
   /** Where the window was before the tool moved it out of the way. Undefined: it is where the person has it. */
   #shownAt: { left: number; top: number } | undefined;
+  #moving = Promise.resolve();
   cancelled = false;
 
   constructor(chrome: Chrome, options: Options) {
@@ -196,19 +197,22 @@ export class Lms {
    * Moves the window to the corner of the screen, where only a strip of it stays: macOS does not let a window leave the screen.
    * Minimised or hidden, its pages would nearly stand still. Without this the tool works all the same, so nothing here is an error.
    */
-  async hideWindow(): Promise<void> {
-    if (this.#shownAt) return;
-    try {
+  hideWindow(): Promise<void> {
+    return this.#move(async () => {
       const { windowId, bounds } = await this.#chrome.send("Browser.getWindowForTarget", { targetId: this.#home });
       const set = (to: object) => this.#chrome.send("Browser.setWindowBounds", { windowId, bounds: to });
       if (bounds.windowState !== "normal") {
+        await this.#chrome.keepKeyboard();
         await set({ windowState: "normal" });
         await sleep(1_500); // Leaving the full screen takes a moment, and until then it cannot be moved.
       }
+      this.#shownAt ??= { left: bounds.left, top: bounds.top };
       await set({ left: 9_000, top: 9_000 });
-      this.#shownAt = { left: bounds.left, top: bounds.top };
-    } catch { /* It stays where it is. */ }
+    });
   }
+
+  /** One move after the other, or the corner could be taken for the place where the person had it. If it fails, the window stays where it is. */
+  #move(job: () => Promise<unknown>): Promise<void> { return (this.#moving = this.#moving.then(job).then(() => {}, () => {})); }
 
   /** Calls a tab to the front of its window. While the window is out of the way, the person goes on typing where they are. */
   async #toFront(tab: string | undefined): Promise<void> {
@@ -218,10 +222,14 @@ export class Lms {
 
   /** For the person: where it was before, and in front of everything. */
   async showWindow(tab = this.#tab): Promise<void> {
+    await this.#move(async () => {
+      const back = this.#shownAt;
+      this.#shownAt = undefined;
+      if (!back) return;
+      const { windowId } = await this.#chrome.send("Browser.getWindowForTarget", { targetId: this.#home });
+      await this.#chrome.send("Browser.setWindowBounds", { windowId, bounds: back });
+    });
     this.#chrome.letKeyboard();
-    const back = this.#shownAt;
-    this.#shownAt = undefined;
-    if (back) await this.#chrome.send("Browser.getWindowForTarget", { targetId: this.#home }).then(({ windowId }) => this.#chrome.send("Browser.setWindowBounds", { windowId, bounds: back })).catch(() => {});
     if (tab) await this.#chrome.send("Target.activateTarget", { targetId: tab }).catch(() => {});
   }
 
@@ -236,7 +244,10 @@ export class Lms {
   }
 
   /** For the person who asks for the window: the booking that waits there comes before La Meva Salut's own tab. */
-  async showAnyway(): Promise<void> { await this.showWindow(this.#site ?? this.#home); }
+  async showAnyway(): Promise<void> {
+    const open = (await this.#tabs()).some((t) => t.id === this.#site);
+    await this.showWindow(open ? this.#site : this.#home);
+  }
 
   /** Lets go of the tab. Between commands the tool is never attached. */
   async release(): Promise<void> {
@@ -587,7 +598,11 @@ export class Lms {
       try {
         if (inWindow) {
           this.#second = true;
+          const known = (await this.#tabs()).map((t) => t.id);
           if (!(await on("return Boolean(open(URL.createObjectURL(this)))", { userGesture: true })).result.value) throw new SaludError("temporary");
+          let tab: string | undefined;
+          for (let i = 0; i < 20 && !tab; i++) { tab = (await this.#tabs()).find((t) => !known.includes(t.id))?.id; if (!tab) await sleep(100); }
+          await this.showWindow(tab);
         } else {
           pdf = (await on(`return new Promise((done)=>{const r=new FileReader();r.onload=()=>done(String(r.result).split(",")[1]||"");r.onerror=()=>done("");this.size>${MAX_PDF}?done(""):r.readAsDataURL(this)})`, { awaitPromise: true })).result.value;
           if (!pdf) throw new SaludError("pdf_broken");

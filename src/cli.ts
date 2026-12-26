@@ -111,6 +111,8 @@ const tell = (text: string) => process.stderr.write(`${text}\n`);
 /** What is enough to read once, also where one command asks several things. */
 const told = new Set<string>();
 const once = (text: string) => (told.has(text) ? "" : (told.add(text), `${text}\n`));
+/** An answer that can send the person to the window, which is out of the way. */
+const sayWindow = (text: string) => { say(text); if (text.includes("Chrome window")) process.stderr.write(once(named("To see the Chrome window: salud window"))); };
 
 export async function main(typedArgs: string[], options: Options): Promise<number> {
   const args = typedArgs.map(tidy);
@@ -141,7 +143,7 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     if (seen) tell(`If the tool keeps stopping there, report the lines below: they help to fix it. ${REPORT}\n${seen}`);
     // The lines of its first page mostly have words. For any other page its structure helps more.
     if (/^(page_changed|no_list)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !/\nwords: (?!left out)/.test(seen || "")) tell(named(seen ? "To help more, report also what this prints: salud inspect page" : "You can go on there yourself. To help to fix this, report the check number and what this prints: salud inspect page"));
-    if (codeOf(error) === "old_screen") tell(named(args[0] === "notifications" ? "To see it in the Chrome window: salud notifications --window\nNobody knows whether opening that older page marks your notifications as read." : "You can read that page yourself in the Chrome window. To help to add it here, report what this prints: salud inspect meds (or appointments, or reports)"));
+    if (codeOf(error) === "old_screen") tell(named(args[0] === "notifications" ? "To see it in the Chrome window: salud notifications --window\nNobody knows whether opening that older page marks your notifications as read." : "You can read that page yourself in the Chrome window: salud window. To help to add it here, report what this prints: salud inspect meds (or appointments, or reports)"));
     return ERRORS[codeOf(error)][0];
   }
 }
@@ -171,7 +173,7 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     say(`${heading(data as Person)}\n\nThe page with the notifications is open in the Chrome window.`);
   } else if (isList(name)) {
     const { items } = data as ReadResult;
-    say((asJson ? json : human)(data as ReadResult));
+    if (asJson) say(json(data as ReadResult)); else sayWindow(human(data as ReadResult));
     if (name.startsWith("reports") && !asJson) say(named(`${items.length ? "\nTo open one, type its number. For number 1:\n   salud reports 1            prints its text here\n   salud reports 1 --window   shows the original in the Chrome window\n" : ""}\nFor older ones, type an earlier first day, for example:\n   salud reports --from 2020-01-31`));
   } else {
     const { menu, list, detail } = data as Outline;
@@ -204,7 +206,7 @@ async function report(name: Command, options: Options): Promise<number> {
 async function slots(name: Command, options: Options, asJson = false): Promise<Booking> {
   tell(`${once(EMERGENCY)}${name === "slots" ? "" : once(SENDS)}Reading La Meva Salut. This can take two minutes or more. Nothing is reserved or booked. Please leave the Chrome window alone.`);
   const result = (await ask(name, options)) as Booking;
-  say(booking(result, asJson));
+  (asJson ? say : sayWindow)(booking(result, asJson));
   return result;
 }
 
@@ -230,7 +232,7 @@ async function guide(options: Options): Promise<number> {
       }
       const other = `slots ${number} ${answer}`;
       if (isSlots(other)) found = await slots(other as Command, options);
-      else if (hours.includes(answer)) say(messageOf(new SaludError("no_list")));
+      else if (hours.includes(answer)) sayWindow(messageOf(new SaludError("no_list")));
       else say(/^\d\d:\d\d$/.test(answer) ? `${answer} is not one of the free hours in this list.` : `The tool did not understand that. Type ${offered.length ? `an hour of this list, for example ${offered[0]}, or ` : ""}a day from Monday to Friday, from today on, for example ${example}.`);
     }
     if (!found.left) break; // The window shows a page that is now the person's.
@@ -245,8 +247,8 @@ async function guide(options: Options): Promise<number> {
 async function settle(options: Options): Promise<void> {
   const { person, visits, whole, site } = (await ask("book agenda", options)) as Agenda;
   const list = (all: string[][]) => all.map((v) => `\n   ${v.map(line).join("\n   ")}\n`).join("");
-  say(`Upcoming appointments of ${line(person.name)}${whole ? "" : " (PARTIAL: see the rest in the Chrome window)"}\n${list(visits) || "\n   La Meva Salut shows none.\n"}`);
-  if (site) say(`On your centre's older booking site\n${site === "unread" ? `\n${SITE.unread}\n` : site.length ? `(the same visit can be in both lists)\n${list(site)}` : `\n${SITE.empty}\n`}`);
+  sayWindow(`Upcoming appointments of ${line(person.name)}${whole ? "" : " (PARTIAL: see the rest in the Chrome window)"}\n${list(visits) || "\n   La Meva Salut shows none.\n"}`);
+  if (site) sayWindow(`On your centre's older booking site\n${site === "unread" ? `\n${SITE.unread}\n` : site.length ? `(the same visit can be in both lists)\n${list(site)}` : `\n${SITE.empty}\n`}`);
   const prepared = new Date(readQuestion(options.base).time).toLocaleString("en-GB");
   const answer = await prompt(`You started a booking on ${prepared}, which is not the day of the visit, and the tool does not know whether it went through. If it was for another person, open that person's record first.
 La Meva Salut can go on showing an older list for about five minutes, and can leave out appointments without a word.
@@ -279,7 +281,7 @@ async function book(name: Command, options: Options): Promise<number> {
     await settle(options);
     result = await prepare();
   }
-  say(booking(result, false));
+  sayWindow(booking(result, false));
   if (result.outcome !== "ready") return ERRORS.slot_gone[0];
   const { older } = result;
   const agenda = older ? "the booking site's list of your visits" : "your agenda";

@@ -250,6 +250,11 @@ describe("what may never be pressed", () => {
     for (const words of ["Veure les teves cites", "Verure las teves cites", "Ver todas tus citas", "Les teves cites", "Tus citas", "Cites programades", "Cites", "Gestiona les teves cites", "Gestió de cites", "Llistat de cites", "Mis próximas citas", "Consultar cites", "Consulta o anul·la les teves cites", "Consulta o anula tus citas"]) assert.equal(await link(words), true, words);
     // Behind some of these a page could pass for a list without visits.
     for (const words of ["Demana cites", "Pedir citas", "Reservar cites", "Reprogramar cites", "Sol·licitud de cites", "Noves cites", "Cites, consultes i gestions", "Citas y gestiones", "Motius de cites", "Cites anteriors", "Historial de citas", "Anul·la cites", "Anul·lar cites", "Anul·la les teves cites", "Consulta o anul·la la teva cita del dia 5", "Consulta, canvia o anul·la les teves cites", "Cancelar citas", "Canvia les teves cites", "Modificar citas", "Torna a les cites", "Ajuda amb les cites", "Informació sobre cites", "Recordatoris de cites", "Cites amb especialistes", "Veure com demanar cites", "Cita prèvia", "Vacunació"]) assert.equal(await link(words), false, words);
+    // The same words in the forms that a page can give them. Whatever else speaks of cancelling beside them stops the press.
+    const [see, both] = ["Consulta o anul·la les teves cites", `<a href="#">${DENTIST}</a>`];
+    const pressed = async (html: string) => (await press({ op: "older.visits", person }, "/x", start(both, html))).pressed;
+    for (const html of [`<a href="#"><span>${see}</span><span>›</span></a>`, `<a href="#">Consulta o <b>anul·la</b> les teves cites</a>`, `<a href="#" id="anulacio" title="${see} (s'obre aquí)">${see}</a>`, `<div><p>${see}</p><a href="#" aria-label="${see}">›</a></div>`]) assert.equal(await pressed(html), true, html);
+    for (const html of [`<a href="#"><span>${see}</span><span>Anul·la</span></a>`, `<a href="#" title="Anul·la">${see}</a>`, `<a href="#">${see}<i aria-label="Cancel·la la cita"></i></a>`]) assert.equal(await pressed(html), false, html);
     // Of several, only the one in the words of the manual.
     assert.deepEqual([await link("Les teves cites", "Cites programades"), await link("Les teves cites", "Veure les teves cites")], [false, true]);
     // Words that cannot be pressed are a title or a sentence.
