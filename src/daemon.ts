@@ -9,7 +9,7 @@ import { type Booking, Lms, type OpenedReport, type Person, type Reader, type Re
 
 /** The only things the socket accepts, written as the user types them. */
 type ListCommand = keyof typeof LISTS | `reports --from ${string}`;
-export type Command = "status" | "logout" | ListCommand | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} --window` | "slots" | `slots ${number}` | `slots ${number} ${string}` | `book ${number} ${string}`;
+export type Command = "status" | "logout" | ListCommand | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} --window` | "notifications --window" | "slots" | `slots ${number}` | `slots ${number} ${string}` | `book ${number} ${string}`;
 const REPORT = /^reports ([1-9]\d{0,3})( --window)?$/;
 /** An AI names a report or a reason by its number and the name of the list it saw. */
 const AI_ID = /^(reports|slots|book) ([1-9]\d{0,3})-([0-9a-f]{16})(?= |$)/;
@@ -26,14 +26,14 @@ const isAhead = (text: string) => exists(text) && text >= today() && new Date(te
 export const isList = (text: string): text is ListCommand => Object.hasOwn(LISTS, text) || isDay(FROM.exec(text)?.[1] ?? "");
 export const isSlots = (text: string) => { const [found, , day] = SLOTS.exec(text) ?? []; return found !== undefined && (day === undefined || isAhead(day)); };
 export const isBook = (text: string) => isAhead(BOOK.exec(text)?.[2] ?? "");
-export const isCommand = (text: string): text is Command => text === "status" || text === "logout" || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text) || isSlots(text) || isBook(text);
+export const isCommand = (text: string): text is Command => ["status", "logout", "notifications --window"].includes(text) || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text) || isSlots(text) || isBook(text);
 /**
  * What "salud book" sends by itself after it handed over the window: it is still waiting for the person; the person said yes, so
- * send it and look at the agenda; only look at the agenda; the person settled an earlier booking. Nobody can type them as a command.
+ * send it and look at the agenda; the person said no; only look at the agenda; the person settled an earlier booking. Nobody can type them as a command.
  * Of these, an AI can only have the agenda looked at, and send what it prepared. Who sends must name the prepared slot again.
  */
-export type BookStep = "book hold" | `book send ${string}` | "book check" | "book agenda" | "book settled";
-const isBookStep = (text: string): text is BookStep => ["book hold", "book check", "book agenda", "book settled"].includes(text) || (text.startsWith("book send ") && isBook(text.replace(" send", "")));
+export type BookStep = "book hold" | `book send ${string}` | "book drop" | "book check" | "book agenda" | "book settled";
+const isBookStep = (text: string): text is BookStep => ["book hold", "book drop", "book check", "book agenda", "book settled"].includes(text) || (text.startsWith("book send ") && isBook(text.replace(" send", "")));
 /** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report or reason of a list it got, one booking, and the status. */
 export type AiCommand = `ai ${"status" | ListCommand | "slots" | `${"reports" | "slots" | "book" | "book send"} ${number}-${string}` | "book check"}`;
 const isAiCommand = (text: string): text is AiCommand => {
@@ -156,7 +156,7 @@ export async function runDaemon(options: Options): Promise<void> {
     if (state === "waiting for login") throw new SaludError("login_unfinished");
     // Any other command would take the page away while the person is about to send it.
     const wantsToSend = command.startsWith("book send ");
-    if (waiting.size && !wantsToSend && command !== "book check") throw new SaludError("busy");
+    if (waiting.size && !wantsToSend && command !== "book check" && command !== "book drop") throw new SaludError("busy");
     const inspected = INSPECTIONS.find((s) => command === `inspect ${s}`);
     if (inspected) return exclusive((l) => l.inspect(inspected));
     const confirmed = person;
@@ -170,6 +170,14 @@ export async function runDaemon(options: Options): Promise<void> {
       if (!agendaSeen) throw new SaludError("booking_open");
       handed = undefined;
       return closeQuestion(options.base);
+    }
+    if (command === "book drop") {
+      const dropped = handed !== undefined && !handed.sent && (await exclusive((l) => l.drop()));
+      if (dropped) {
+        closeQuestion(options.base);
+        handed = undefined;
+      }
+      return dropped;
     }
     if (wantsToSend || command === "book check") {
       if (!handed) throw new SaludError(hasQuestion(options.base) ? "booking_unknown" : "no_booking");
@@ -206,6 +214,7 @@ export async function runDaemon(options: Options): Promise<void> {
         return booking;
       }, reader);
     }
+    if (command === "notifications --window") return exclusive(async (l) => { await l.showNotifications(confirmed); return confirmed; });
     const report = REPORT.exec(command);
     if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed, list), reader);
     const slots = SLOTS.exec(command);

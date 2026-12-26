@@ -180,7 +180,7 @@ describe("AI access", { concurrency: 3 }, () => {
       for (const name of ["list_prescriptions", "list_appointments", "list_reports"]) { // The others have their failures on a page further on.
         const failed = await call(name);
         assert.ok(failed.isError);
-        assert.match(failed.content[0]!.text, /does NOT mean the list is empty/);
+        assert.match(failed.content[0]!.text, /does NOT mean that there is nothing/);
         for (const secret of Object.values(SECRET)) assert.ok(!failed.content[0]!.text.includes(secret));
       }
     });
@@ -223,7 +223,6 @@ describe("AI access", { concurrency: 3 }, () => {
       await refused(NO_ID);
       // A new login: the same number, date and title can now be of somebody else. Nothing is opened to find out.
       assert.equal((await w.run("logout")).code, 0);
-      w.portal.ready = 0;
       await w.login("yes");
       assert.equal(read(await call("list_reports", { from: "2020-01-31" })).items[2].title, third.title);
       await refused(id);
@@ -295,7 +294,7 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.equal(await raw(w, "book settled"), '{"ok":false,"error":"booking_open"}');
 
       const settling = new Login(w, w.spawn("book"));
-      await settling.sees("Type settled to go on");
+      await settling.sees("type the word settled");
       await settling.type("settled");
       assert.equal((await settling.done).code, 0);
       assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
@@ -379,7 +378,7 @@ describe("AI access", { concurrency: 3 }, () => {
     await w.login("yes");
     await w.run("slots");
     const b = new Login(w, w.spawn("book", "2", SLOT.day, SLOT.time));
-    await b.sees("Type yes to book it.");
+    await b.sees("Type the whole word yes to book it, or no to stop:");
     const hits = w.portal.hits.length;
     for (const line of [`ai book send 2-${"0".repeat(16)} ${SLOT.day} ${SLOT.time}`, "ai book check", "ai meds"]) assert.equal(await raw(w, line), '{"ok":false,"error":"booking_waiting"}');
     b.child.kill("SIGKILL");

@@ -86,10 +86,11 @@ describe("lifecycle", { concurrency: 3 }, () => {
   inWorld("a session whose folder was deleted ends, and leaves a newer session alone", async (w) => {
     await w.login();
     const [old] = daemons(w);
+    const held = [old!, ...w.chromes()];
+    for (const pid of held) process.kill(pid, "SIGSTOP"); // It notices only once the new one is there, and its Chrome cannot put the folder back.
     rmSync(`${w.base}/session`, { recursive: true, force: true, maxRetries: 5 });
-    process.kill(old!, "SIGSTOP"); // It notices only once the new one is there.
     await w.login();
-    process.kill(old!, "SIGCONT");
+    for (const pid of held) process.kill(pid, "SIGCONT");
     await until(() => !daemons(w).includes(old!));
     assert.equal((await w.run("meds")).code, 0);
     assert.equal(daemons(w).length, 1);
@@ -134,7 +135,7 @@ describe("lifecycle", { concurrency: 3 }, () => {
     const [a, b] = [w.spawn("login"), w.spawn("login")];
     const texts = ["", ""];
     [a, b].forEach((c, i) => { c.stdout!.on("data", (d) => { texts[i] += d; }); c.stderr!.on("data", (d) => { texts[i] += d; }); });
-    await until(() => texts.some((t) => t.includes("Press Enter")) && texts.some((t) => t.includes("already open")), 15_000, () => texts.join("\n---\n"));
+    await until(() => texts.some((t) => t.includes("Press Enter")) && texts.some((t) => t.includes("already have a session open")), 15_000, () => texts.join("\n---\n"));
     a.kill(); b.kill();
     await gone(w);
   });

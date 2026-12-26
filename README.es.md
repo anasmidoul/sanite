@@ -55,21 +55,15 @@ repite todos los pasos de la instalación en la carpeta nueva, también `npm lin
 ```sh
 salud login
 salud meds
-salud meds --previous
-salud appointments
-salud appointments --past
 salud reports
-salud reports --from 2020-01-31
-salud reports 3
-salud notifications
+salud reports 1
 salud slots
-salud slots 4
-salud slots 4 YYYY-MM-DD
-salud book 4 YYYY-MM-DD 09:30
 salud logout
 ```
 
-Después de `salud login`, inicia sesión en la ventana de Chrome, espera a ver la página de inicio, vuelve al terminal y pulsa Intro.
+1. `salud login` abre una ventana de Chrome. Inicia sesión allí, espera a ver la página de inicio, vuelve al terminal y pulsa Intro.
+2. Después escribe los comandos de uno en uno. Cada uno escribe su respuesta en el terminal. `salud help` los muestra todos.
+3. `salud logout` cuando termines.
 
 La Meva Salut tiene que estar en **catalán o castellano**. Si muestra el aviso de cookies, respóndelo antes de pulsar Intro: Chrome
 empieza vacío, así que el aviso vuelve a salir cada vez que inicias sesión.
@@ -79,25 +73,29 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 
 | Comando | Qué hace |
 |---|---|
-| `salud login` | Abre una ventana nueva de Chrome y empieza una sesión |
-| `salud meds [--json]` | Nombre, principio activo, dosis, vía de administración, duración, vigencia, comentarios, quién lo ha recetado, última dispensación, disponibilidad |
-| `salud meds --previous [--json]` | Medicación anterior (recetas terminadas): solo el nombre y la fecha de fin. No abre ninguna |
-| `salud appointments [--json]` | Fecha, hora, tipo, centro, lugar, servicio, profesional, observaciones |
-| `salud appointments --past [--json]` | Las citas anteriores tal como las muestra la lista: fecha, hora, título, tipo de visita y las líneas de debajo, como el servicio y el lugar. No abre ninguna |
-| `salud reports [--json]` | Número, fecha, título, centro y servicio de cada informe o resultado de análisis, si tiene un PDF o una imagen, y el periodo de la búsqueda. No abre ninguno |
-| `salud reports --from 2020-01-31 [--json]` | Lo mismo, desde ese día. El día se tiene que escribir así, y puede ser cualquiera desde 1990-01-01 hasta hoy |
-| `salud reports 3` | El texto del informe número 3, colocado como en sus páginas. Si no se puede leer con certeza, no muestra ningún valor y dice por qué |
-| `salud reports 3 --window` | Abre el original del informe número 3 en una pestaña nueva de la ventana de Chrome |
-| `salud notifications [--json]` | Fecha, título y texto de cada notificación, si La Meva Salut la muestra como no leída, y el texto de su enlace si muestra alguno. No abre ninguna |
-| `salud slots [--json]` | Los motivos de visita de atención primaria que La Meva Salut ofrece en su lista, numerados y por secciones, y si cada uno lleva a huecos. No abre ninguno |
-| `salud slots 4 [YYYY-MM-DD] [--json]` | El primer hueco libre que La Meva Salut propone para el motivo número 4, y las horas que muestra para ese día o para el día que indiques, de lunes a viernes. No reserva nada. Más información [abajo](#huecos-libres) |
-| `salud book 4 YYYY-MM-DD 09:30` | Te muestra exactamente ese hueco y espera. Si escribes "yes", pide la cita. Después mira tu agenda. Más información [abajo](#pedir-cita) |
-| `salud book` | Si todavía no se sabe qué pasó con una solicitud de cita que preparaste antes: muestra tus próximas citas y te deja darla por aclarada |
+| `salud login` | Abre una ventana nueva de Chrome, donde inicias sesión tú. Todos los demás comandos necesitan esto primero |
+| `salud status` | Dice si tienes la sesión abierta y cuántos minutos quedan. No muestra datos de salud |
+| `salud logout` | Pulsa "Cerrar sesión" ("Tancar sessió") en la propia La Meva Salut y acepta su pregunta, cierra Chrome y borra sus datos |
+| `salud meds` | Los medicamentos que tienes recetados ahora: nombre, principio activo, dosis, vía de administración, duración, vigencia, comentarios, quién los ha recetado, última dispensación, disponibilidad |
+| `salud meds --previous` | Las recetas que ya han terminado: solo el nombre y la fecha de fin. No abre ninguna |
+| `salud appointments` | Tus próximas citas: fecha, hora, tipo, centro, lugar, servicio, profesional, observaciones |
+| `salud appointments --past` | Las visitas que ya has tenido, tal como las muestra la lista: fecha, hora, título, tipo de visita y las líneas de debajo, como el servicio y el lugar. No abre ninguna |
+| `salud reports` | La lista de tus informes y resultados de análisis de los últimos dos años: fecha, título, centro y servicio, y si cada uno tiene un PDF o una imagen. **Cada uno lleva un número delante: 1, 2, 3...** No abre ninguno |
+| `salud reports 1` | Escribe el texto del informe número 1 de esa lista. Para otro informe, escribe su número en lugar del 1. Si la herramienta no tiene la certeza de cómo se lee, no muestra ningún valor, dice por qué y abre el original en la ventana de Chrome |
+| `salud reports 1 --window` | Muestra el original del informe número 1 en una pestaña nueva de la ventana de Chrome |
+| `salud reports --from 2020-01-31` | La misma lista, pero desde ese día: cualquier día desde 1990-01-01 hasta hoy. También puedes escribir `31/01/2020`. Los números pueden cambiar: usa los de la última lista que has visto |
+| `salud notifications` | Los mensajes que te ha enviado La Meva Salut: fecha, título, texto entero, si los muestra como no leídos, y el texto de su enlace. No abre ninguno |
+| `salud notifications --window` | Muestra la página de esos mensajes en la ventana de Chrome. Si tu cuenta tiene la página más antigua de La Meva Salut, no se sabe si eso los marca como leídos |
+| `salud slots` | **Pide una cita paso a paso.** Muestra para qué puede ser una visita, y tú escribes un número. Muestra el primer hueco y las horas libres de ese día, y tú escribes una hora u otro día. Después muestra exactamente esa cita, y tú escribes "yes" (sí) o "no". Más información [abajo](#pedir-cita) |
+| `salud slots 4 [YYYY-MM-DD]` | Sin preguntas: el primer hueco para el motivo número 4 de esa lista, y las horas libres de ese día, o del día que indiques, de lunes a viernes. Antes, ejecuta `salud slots` una vez después de cada inicio de sesión, para ver la lista. No reserva nada. Más información [abajo](#huecos-libres) |
+| `salud book 4 YYYY-MM-DD 09:30` | Sin las primeras preguntas: te muestra exactamente ese hueco, y pide la cita si escribes "yes" |
+| `salud book` | Lo mismo que `salud slots`. Pero si la herramienta no pudo saber si una cita anterior quedó pedida, primero muestra tus próximas citas y te lo pregunta |
 | `salud login --ai` | Lo mismo que `login`, y además un programa de IA puede leer tu historial y pedir una cita durante esta sesión. Más información [abajo](#uso-con-un-asistente-de-ia) |
-| `salud status` | Si hay una sesión abierta. No muestra datos de salud |
-| `salud logout` | Pulsa "Cerrar sesión" ("Tancar sessió") en la propia La Meva Salut y acepta su pregunta, cierra Chrome y borra el perfil |
 | `salud inspect meds` | La estructura de una página sin tus datos, para [informar de un problema](#informar-de-un-problema). También para `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` y `booking` |
 | `salud inspect page` | Lo mismo para la página de La Meva Salut que tengas abierta, por ejemplo eConsulta. No pulsa nada |
+
+Pon `--json` al final de un comando que muestra una lista, o de `salud slots 4`, para obtener un formato que otros programas pueden leer. `salud slots` solo hace sus preguntas
+en un terminal: con `--json`, o dentro de un script, muestra la lista de motivos y termina.
 
 Mientras se ejecuta un comando, no toques la ventana de Chrome. La sesión se cierra sola después de 15 minutos sin
 comandos, o de 60 minutos en total, o unos segundos después de que cierres la ventana. Entonces tienes que volver a iniciar sesión. La herramienta nunca inicia sesión por ti ni mantiene viva una sesión.
@@ -108,7 +106,7 @@ traduces allí una página, la herramienta se detiene (código de salida 7), por
 
 ### Leer un informe
 
-`salud reports 3` pulsa el botón "Descargar" ("Descarregar") de la propia La Meva Salut para ese informe. Normalmente, ese botón guarda un archivo. La herramienta toma
+`salud reports 1` pulsa el botón "Descargar" ("Descarregar") de la propia La Meva Salut para ese informe. Normalmente, ese botón guarda un archivo. La herramienta toma
 el PDF de la memoria de la página e impide que se guarde, así que no hay ningún archivo que descargar, buscar o borrar.
 
 El texto se escribe tal como está. No se convierte, corrige ni explica nada. Cada valor se queda en la línea de su
@@ -127,23 +125,26 @@ herramienta **no muestra ningún valor** cuando
   campo de formulario rellenado, una capa oculta o texto invisible (24),
 - el archivo está dañado, incompleto, protegido con contraseña o pesa más de 20 MB (25).
 
-Entonces, `--window` te muestra el original. Haz lo mismo antes de fiarte de un valor: los colores, los dibujos, las casillas marcadas y
+Entonces se abre el original en la ventana de Chrome. Con el código de salida 24, el mensaje termina con el número de la comprobación que ha detenido la herramienta, por ejemplo `(check 12)`. No dice
+nada de tu informe: escríbelo cuando informes del problema.
+
+`salud reports 1 --window` abre el original directamente. Hazlo también antes de fiarte de un valor: los colores, los dibujos, las casillas marcadas y
 las imágenes no se escriben. El texto que la página esconde detrás de una forma o de una imagen, con letra blanca o recortándolo, **sí** se escribe entero,
 y también un informe con un sello que es una imagen o un texto inclinado, por ejemplo "anulado". La herramienta no puede darse cuenta.
 
 ### Huecos libres
 
 `salud slots` muestra los motivos que aparecen en la página de La Meva Salut. No son una lista de lo que ofrece tu centro: solo se sabe si hay un hueco libre
-después de consultar un motivo concreto. Cada motivo es de un tipo:
+después de consultar un motivo concreto.
 
-- **slots** (huecos): La Meva Salut propone un día y una hora. `salud slots` con un número solo funciona con estos.
-- **asks questions first** (antes hace preguntas), **request only** (solo solicitud), **other list** (otra lista): la herramienta no abre ninguno de ellos. Pone delante la ventana de Chrome y sigues tú.
-  Nunca responde a una pregunta ni escribe un texto por ti.
+- Para la mayoría de los motivos, La Meva Salut propone un día y una hora. En la lista no llevan ninguna marca.
+- Los demás llevan la marca `[only in the window: ...]` (solo en la ventana), porque La Meva Salut antes te hace preguntas, solo admite una solicitud escrita o abre otra lista. La herramienta no abre ninguno de ellos. Pone
+  delante la ventana de Chrome y sigues tú. Nunca responde a una pregunta ni escribe un texto por ti.
 
 Qué debes saber antes de consultar un motivo:
 
 - **La Meva Salut recibe el motivo**, junto con lo que ya sabe de ti, como tu edad y tu sexo. Su página también registra el nombre del motivo que pulsas.
-- Un comando hace una sola búsqueda. La herramienta nunca vuelve a buscar por sí sola. Después sale de la página con los botones de la propia La Meva Salut.
+- Cada motivo, día u hora que escribes hace una búsqueda nueva, y La Meva Salut vuelve a recibir el motivo. La herramienta nunca busca por sí sola. Después sale de la página con los botones de la propia La Meva Salut.
   Si una búsqueda falla o la detienes, la herramienta abre tu agenda, para que no quede en pantalla ningún hueco que no hayas elegido. Después del código de salida 7, la página se queda abierta, porque
   te necesita a ti: no envíes desde allí un hueco que no hayas elegido.
 - **Que se muestre un hueco no significa que esté reservado.** No se ha encontrado ninguna reserva en el código público de la página de La Meva Salut. El hueco puede desaparecer un minuto después.
@@ -158,24 +159,31 @@ Esto no es para urgencias. Llama al 112, o al 061 Salut Respon.
 
 ### Pedir cita
 
-`salud book 4 YYYY-MM-DD 09:30` usa los números del último `salud slots`. Vuelve a buscar ese hueco, elige exactamente ese día y esa hora, comprueba que La Meva Salut
+`salud slots` te lleva paso a paso: para qué es la visita, después el día y la hora, y después sí o no. Si ya sabes las dos primeras cosas, `salud book 4 YYYY-MM-DD 09:30` va
+directamente al último paso. Usa los números de la última lista de motivos.
+El día se puede escribir `2033-01-05` o `5/1/2033`, y la hora `09:30` o `9:30`.
+
+En ese último paso, la herramienta vuelve a buscar ese hueco, elige exactamente ese día y esa hora, comprueba que La Meva Salut
 propone ahora lo mismo, y escribe la persona, el profesional, el servicio, el centro, el lugar y el tipo de visita. **En ese momento todavía no se ha pedido ninguna cita.** Compruébalo y escribe `yes` para pedirla.
 Entonces la herramienta pulsa el último botón de La Meva Salut, "Enviar solicitud" ("Enviar sol·licitud"). También puedes pulsarlo tú en la ventana de Chrome, por ejemplo para añadir antes un comentario, y después pulsar Intro en el terminal.
+Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la herramienta dice **NOT BOOKED** (cita no pedida; código de salida 15) y sale de esa página.
 
 - **Esto pide la cita de verdad, y la herramienta no puede anularla.** Pulsa ese botón una vez como máximo, y nunca vuelve a hacerlo por sí sola. Justo antes, comprueba que está abierto el historial de la misma
   persona y que la página sigue mostrando exactamente lo que ha escrito. Si no, no lo pulsa. Si ya lo has pulsado tú, la herramienta lo ve y no vuelve a pulsarlo.
 - El código que pulsa botones rechaza cualquier otro control que pueda enviar, pedir cita, anular, marcar como leído o subir archivos. Una prueba automática se lo pide de todas las formas que puede. No escribe ningún comentario ni responde a ninguna pregunta. Si La Meva Salut hace una, la herramienta se detiene.
 - Después vuelve a leer tu agenda. Solo dice **BOOKED** (cita concertada) si ahora hay una cita con ese día y esa hora que antes no estaba.
 - Si no, dice **UNKNOWN** (no se sabe; código de salida 34), nunca "no concertada". La Meva Salut puede conservar una copia antigua de la agenda durante unos cinco minutos, así que una cita nueva puede
-  no aparecer enseguida. Vuelve a mirar más tarde o llama a tu centro. La herramienta nunca lo intenta de nuevo por sí sola. También recibes UNKNOWN si decidiste no enviarla.
-- Después de UNKNOWN, o si te vas antes de la respuesta, el siguiente `salud book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes.
-  Tienes que escribir que está aclarada ("settled"). Si era para otra persona, abre primero el historial de esa persona. Para recordarlo, la herramienta
+  no aparecer enseguida. Vuelve a mirar más tarde o llama a tu centro. La herramienta nunca lo intenta de nuevo por sí sola.
+- Solo dice NOT BOOKED si ese hueco sigue en pantalla y la página no ha anotado que nadie haya pulsado el último botón desde que la herramienta eligió el motivo. Después de NOT BOOKED, ese botón ya no hace nada en esa página. Si mientras tanto habías
+  ido a otra página de La Meva Salut, o la tenías abierta en una segunda pestaña, el resultado es UNKNOWN.
+- Después de UNKNOWN, o si cierras el terminal antes de la respuesta, el siguiente `salud book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes. `salud slots` lo hace en el último paso.
+  Cuando sepas qué pasó con ella, escribe `settled` (aclarada). Si era para otra persona, abre primero el historial de esa persona. Para recordarlo, la herramienta
   guarda un archivo pequeño que solo contiene una fecha y hora, `~/Library/Caches/salud-cli/booking`. Se conserva después de cerrar la sesión, hasta que la cuestión quede aclarada.
 - Si pulsas tú el botón, hazlo solo cuando la herramienta haya dicho que el hueco está listo. Si el comando se detiene antes, la herramienta abre tu agenda, salvo que ya lo hayas pulsado. Después del código de salida 7, la página también se queda abierta.
 - Después de pulsar el botón, deja la página abierta hasta que La Meva Salut haya respondido. La herramienta también lo espera, y pasado un minuto y medio se detiene y no toca esa página. Anota en la página que el botón se ha pulsado, tanto si lo has hecho tú como si lo ha hecho ella.
   En una página de citas que hayas abierto tú no puede anotarlo, y no se sabe qué aspecto tiene la página real mientras envía: si no mostrara ningún cambio durante más de seis segundos, la herramienta podría salir demasiado pronto.
 - Un comando posterior de `salud` que abra una página quita de la pantalla un hueco que no hayas enviado, o una petición que estés escribiendo en esa ventana.
-- Mientras te espera, el límite de 15 minutos no cuenta, y los demás comandos se rechazan, salvo `salud status` y `salud logout`. El límite de 60 minutos sí sigue contando. Si la sesión termina mientras tanto, el
+- Mientras espera tu "yes" o "no", el límite de 15 minutos no cuenta, y los demás comandos se rechazan, salvo `salud status` y `salud logout`. El límite de 60 minutos sí sigue contando. Si la sesión termina mientras tanto, el
   resultado es UNKNOWN.
 - Si ya tienes una cita ese día a esa hora, o el hueco ya no está, no empieza nada (33, 31).
 
@@ -185,26 +193,26 @@ Para cambiar o anular una cita, usa La Meva Salut o llama a tu centro.
 
 ### Cuando algo va mal
 
-"No active prescriptions" (no hay medicación vigente), "no past appointments" (no hay citas anteriores) y mensajes parecidos se escriben **solo** cuando lo dice la propia La Meva Salut.
+"No active prescriptions" (no hay medicación vigente) y mensajes parecidos se escriben **solo** cuando lo dice la propia La Meva Salut. La única excepción es "no past appointments" (no hay citas anteriores): mira los [límites conocidos](#límites-conocidos).
 Cada fallo tiene su propio mensaje en la salida de errores y su propio código de salida, y no escribe ninguna lista.
 
 | Código de salida | Significado |
 |---|---|
 | 0 | Hecho |
 | 3 | No hay ninguna sesión abierta |
-| 4 | La Meva Salut ha terminado la sesión |
+| 4 | La Meva Salut ha cerrado la sesión |
 | 5 / 6 | No está claro de quién es el historial abierto / el historial ha cambiado al de otra persona |
 | 7 | Una sala de espera virtual, una comprobación, un aviso, un rechazo, otro idioma o una página traducida por Chrome. La herramienta se detiene y lo deja en tus manos |
 | 8 | La página no es como la herramienta la conoce |
-| 9 | Tu cuenta tiene la versión antigua de esa pantalla, que todavía no se puede leer |
+| 9 | Tu cuenta tiene la versión más antigua de esa página, que la herramienta todavía no puede leer |
 | 10 | Un fallo temporal, o la página ha tardado demasiado |
 | 11 / 13 | Se está ejecutando otro comando / ya hay una sesión abierta |
-| 15 | Se ha detenido antes de terminar |
+| 15 | Se ha detenido antes de terminar, o has dicho que no a una cita |
 | 16 / 17 | El inicio de sesión no ha terminado / hay más de una pestaña abierta |
 | 18 | Se ha cerrado la ventana de Chrome, o se ha acabado el tiempo |
 | 20 / 21 / 22 | No hay ningún informe con ese número / no tiene ningún documento / la lista de informes o de motivos no es la última que viste, así que el número puede referirse a otra cosa |
-| 23 / 24 / 25 | El informe es una imagen / no se puede leer con certeza / está dañado, protegido o es demasiado grande. No se muestra ningún valor |
-| 26 | La Meva Salut no muestra ningún enlace a esa página. No significa que no haya nada que ver. En el caso de `slots`, puede que tu centro no ofrezca la cita en línea |
+| 23 / 24 / 25 | El informe es una imagen / no se puede leer con certeza / está dañado, protegido o es demasiado grande. No se muestra ningún valor, y el original se abre en la ventana de Chrome |
+| 26 | La herramienta no ha encontrado cómo llegar a esa página. No significa que no haya nada que ver. En el caso de `slots`, puede que tu centro no ofrezca la cita en línea |
 | 27 / 28 | Solo para programas de IA: no has permitido el acceso en esta sesión / la respuesta es demasiado larga |
 | 29 | Solo `inspect page`: la estructura de esta página podría revelar el motivo de tu visita |
 | 30 | No hay ningún motivo con ese número |
@@ -249,7 +257,7 @@ En `salud login --ai`, confirma la persona, lee el aviso y escribe yes. `salud l
 - La IA puede pedir el estado de la sesión, cualquier lista que `salud` te pueda mostrar a ti, el texto de un informe y los huecos libres.
 - **Puede pedir de verdad una cita de atención primaria por ti**, en dos pasos: pone el hueco en pantalla y después pulsa el último botón. Se le indica que lo haga solo si le pides esa cita, pero la herramienta no puede comprobarlo.
   Normalmente, los programas de IA te preguntan antes de un paso así: lee esa pregunta, y no elijas nunca que `send_booking` esté siempre permitido. Un programa de IA solo puede enviar lo que ha preparado un programa de IA, una vez, y solo si vuelve a nombrar exactamente ese motivo, ese día y esa hora. Nunca puede enviar una solicitud que hayas preparado tú. Mientras haya en pantalla una solicitud de cita o una
-  petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book`, hayas pulsado Intro en el terminal. En ese caso, el límite de 15 minutos sigue contando, salvo mientras `salud book` espera en el terminal. La herramienta no detecta otras
+  petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book` o `salud slots`, hayas pulsado Intro en el terminal. En ese caso, el límite de 15 minutos sigue contando, salvo mientras la herramienta espera tu "yes" o "no" en el terminal. La herramienta no detecta otras
   páginas en las que sigues a mano, como las preguntas de La Meva Salut sobre un motivo: no le pidas nada a la IA hasta que hayas terminado allí. Después de UNKNOWN, solo tú puedes permitir una nueva solicitud de cita, en el terminal: `salud book`.
 - Un programa de IA tiene como máximo unos tres minutos para cada respuesta. Con unas 20 próximas citas o más, o con menos si La Meva Salut va lenta, la lista no llega a terminar y
   la IA recibe un error. `salud appointments` en el terminal no tiene ese límite.
@@ -296,7 +304,8 @@ Sin `npm link`, escribe estas dos líneas en su lugar: `command = "/full/path/to
 ## Límites conocidos
 
 - Puede que La Meva Salut no lo muestre todo. Algunos centros no están conectados a su agenda, y si una fuente de citas, anteriores
-  o próximas, no se carga, puede ocultarla sin avisar. Los medicamentos que dispensa un hospital no aparecen.
+  o próximas, no se carga, puede ocultarla sin avisar. Si tu centro de salud (CAP) no usa el sistema nuevo de citas de La Meva Salut, también pueden faltar las visitas de allí.
+  Los medicamentos que dispensa un hospital no aparecen.
 - La Meva Salut puede mostrar su mensaje de que no hay nada recetado mientras la medicación todavía se está cargando. La herramienta solo lo da por bueno
   cuando la página ha dejado de cargar y el mensaje se ha mantenido 30 segundos. Si la página no termina nunca de cargar,
   recibes un fallo temporal (código de salida 10), no una lista vacía. Aun así, si esperabas ver algo, mira la ventana.
@@ -316,8 +325,8 @@ Sin `npm link`, escribe estas dos líneas en su lugar: `command = "/full/path/to
 - Un bloque o una fila que la herramienta no conoce en una receta abierta, y una línea de más en su ficha o en la ficha de una cita, no se escriben: una línea te avisa de que hay más en la
   ventana de Chrome (`moreInWindow`). Un texto que La Meva Salut pusiera en otro sitio de una receta abierta o de una ficha pasaría desapercibido. También pasaría desapercibida una línea de más en la ficha de una cita que no muestra ahí ningún lugar.
 - **Nunca se lee**: el formato, el tipo de tratamiento y el número de una receta, el grupo y el código del profesional, cómo contactar con el centro de una cita, ni qué se puede hacer con una cita, como cambiarla.
-- A la medicación anterior y a las citas anteriores se llega con los enlaces de la propia La Meva Salut. Si la agenda no muestra ningún enlace a las citas anteriores, recibes el código de salida 26, que
-  no significa que no haya ninguna.
+- A la medicación anterior y a las citas anteriores se llega con los enlaces de la propia La Meva Salut. Cuando no tiene citas anteriores que mostrar, La Meva Salut quita ese apartado de la agenda y no dice nada. Entonces la herramienta
+  dice que no muestra ninguna. Pasa lo mismo si no se han podido cargar, o si todas eran por vídeo, así que una nota debajo de la respuesta lo dice cada vez.
 - La Meva Salut escribe el centro y el servicio de un informe en un solo texto, y llama al informe por su descripción o, si
   no tiene, por su tipo. La herramienta escribe las dos cosas tal como están, sin separarlas ni ordenarlas.
 - **Los mensajes de eConsulta no se leen.** La Meva Salut los muestra dentro de un marco que pertenece a otra aplicación. Según su código público, si la carga
@@ -327,7 +336,7 @@ Sin `npm link`, escribe estas dos líneas en su lugar: `command = "/full/path/to
   con el total que da la propia La Meva Salut.
 - Un número se refiere al informe que está en ese puesto de la última lista que viste, con o sin `--from`. La herramienta vuelve a poner el mismo primer día antes de abrir uno. Si la lista ha cambiado, la herramienta no abre nada. Dos
   informes con la misma fecha, el mismo título y el mismo centro solo se distinguen por su puesto.
-- `salud reports 3` no tiene `--json`. Un nombre que ocupa varias líneas, con su valor a media altura entre dos de ellas,
+- `salud reports 1` no tiene `--json`. Un nombre que ocupa varias líneas, con su valor a media altura entre dos de ellas,
   solo se muestra si el espacio o las líneas de tabla que lo rodean dejan claro que es una sola fila. Entonces el valor va en una línea propia,
   entre las líneas de su nombre, con una línea en blanco antes y otra después de la fila. Si no, el informe se rechaza, aunque una persona
   lo entendería.
@@ -341,15 +350,16 @@ Sin `npm link`, escribe estas dos líneas en su lugar: `command = "/full/path/to
   salir más cerca del encabezado de al lado que del suyo.
 - Un PDF que ocupa cientos de megabytes al descomprimirse puede terminar el comando con un error de Node.js en lugar de un mensaje claro. En ese caso no se muestra ningún valor.
 - La página de La Meva Salut no tiene nada que marque un informe como leído. No se sabe si su servidor anota que has abierto uno; da por hecho que sí.
-- **Huecos libres**: solo los motivos que llevan directamente a una propuesta, y solo la página nueva de La Meva Salut para pedir cita. La antigua abre otra aplicación, que la herramienta
-  no puede leer. La página puede ser lenta: una búsqueda puede tardar dos minutos o más. El asistente de IA de La Meva Salut no se abre nunca, porque puede pedir cita por sí solo.
+- **Huecos libres**: solo los motivos que llevan directamente a una propuesta, y solo la página nueva de La Meva Salut para pedir cita. En otras cuentas, la página más antigua abre otra aplicación, que la herramienta
+  no puede leer, y lo dice. La página puede ser lenta: una búsqueda puede tardar dos minutos o más. El asistente de IA de La Meva Salut no se abre nunca, porque puede pedir cita por sí solo.
 - **Notificaciones**: mostrar la lista no marca nada como leído, según lo que se ve en el código público de la página de La Meva Salut. Allí, una notificación
   solo se marca cuando se pulsa, o con el botón que las marca todas. La herramienta no pulsa ninguna de las dos cosas: en el contenido de esa página, su código solo puede pulsar el botón de
   la página siguiente. No se sabe qué anota de la visita el servidor de La Meva Salut, aparte de su registro de accesos habitual.
 - La lista de notificaciones da el día, pero no la hora. Solo muestra un enlace si lleva fuera de La Meva Salut, y
   escribe el texto que La Meva Salut le pone, no adónde lleva.
   No se sabe desde cuándo hay notificaciones. La herramienta abre primero tu agenda y desde allí sigue con la campana, así que La Meva Salut también puede
-  registrar una visita a tu agenda. Si no hay campana (código de salida 26), puede que tu cuenta tenga la página antigua, que no se lee, o que La Meva Salut no la haya cargado: vuelve a intentarlo.
+  registrar una visita a tu agenda. Algunas cuentas tienen una página más antigua de notificaciones, y una línea en el menú del perfil en lugar de la campana. La herramienta no puede leer esa página (código de salida 9) y
+  no la abre por sí sola, porque no se sabe qué marca como leído. `salud notifications --window` te la abre.
 - La Meva Salut registra lo que lees como una visita tuya, igual que cualquier otra.
 
 ## Tu privacidad
@@ -368,8 +378,8 @@ Sin `npm link`, escribe estas dos líneas en su lugar: `command = "/full/path/to
   guarda una caché dentro del perfil temporal, en `~/Library/Caches/salud-cli`, que se borra cuando termina la
   sesión. Después de un cierre inesperado o un corte de luz, la borra el siguiente comando de `salud`. Si no se puede borrar, la herramienta lo dice (código de salida 38).
 - Tu terminal puede conservar lo que se ha escrito, y se puede ver desplazándose hacia arriba.
-  También guarda los comandos que escribes, en `~/.zsh_history` y `~/.zsh_sessions`. Después de `salud slots` o `salud book`, eso incluye el número del
-  motivo, y el día y la hora si los has indicado. `salud logout` no borra eso.
+  También guarda los comandos que escribes, en `~/.zsh_history` y `~/.zsh_sessions`. Si los escribes en el comando, como en
+  `salud book 4 YYYY-MM-DD 09:30`, eso incluye el número del motivo, el día y la hora. `salud logout` no borra eso.
 - Si la sesión termina porque se acaba el tiempo o porque se cierra Chrome, la herramienta no pulsa "Cerrar sesión" ("Tancar sessió"). Los datos del inicio de sesión se borran
   con el perfil, pero no se sabe cuándo da La Meva Salut por terminada la sesión por su lado. Usa `salud logout` siempre que puedas.
 - **Otros programas que se ejecutan con tu usuario de macOS pueden usar una sesión abierta.** Podrían pedir a la herramienta las mismas
@@ -411,7 +421,8 @@ Si `login` se detiene en una página de La Meva Salut y te lo ofrece, escribe `i
 | Pedir una cita, y encontrarla en la agenda | sí, enviada por la herramienta, por un programa de IA y por una persona inventada | **todavía no**. Nunca pidas una cita solo para probarlo |
 | `salud mcp`, con un cliente MCP real | sí | **todavía no**, y no se ha probado dentro de Claude Code, Claude Desktop ni Codex |
 | Cerrar la sesión, con la pregunta de la propia web | sí | sí, el mismo día |
-| Sesión caducada, sala de espera virtual, pantallas antiguas, castellano | sí | **todavía no** |
+| Sesión caducada, sala de espera virtual, castellano | sí | **todavía no** |
+| Cuentas que todavía tienen las páginas más antiguas de La Meva Salut (agenda, cita, notificaciones) | sí | **todavía no** |
 
 Las partes que leen una receta o una cita concreta, los informes, las notificaciones, los huecos libres y la solicitud de cita se escribieron a partir del código público de las páginas de La Meva
 Salut. Hasta que alguien las haya comparado con un historial real, comprueba en la web lo que escribe la herramienta.

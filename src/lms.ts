@@ -153,12 +153,8 @@ export class Lms {
 
   /** First contact with the browser, only after the user pressed Enter. */
   async findTab(): Promise<void> {
-    let tabs: { id: string; place: Place }[] = [];
-    for (let i = 0; i === 0 || (i < 20 && tabs.some((t) => t.place === "moving")); i++) {
-      if (i) await sleep(100);
-      const { targetInfos } = await this.#chrome.send("Target.getTargets");
-      tabs = (targetInfos as { targetId: string; type: string; url: string }[]).filter((t) => t.type === "page").map((t) => ({ id: t.targetId, place: placeOf(t.url, this.#options) }));
-    }
+    let tabs = await this.#tabs();
+    for (let i = 0; i < 20 && tabs.some((t) => t.place === "moving"); i++) { await sleep(100); tabs = await this.#tabs(); }
     if (!tabs.length) throw new SaludError("session_closed");
     if (tabs.length > 1) throw new SaludError("several_tabs");
     const { id, place } = tabs[0]!;
@@ -167,6 +163,12 @@ export class Lms {
       throw new SaludError(place === "queue" || place === "other" ? "blocked" : place === "chooser" ? "person_unclear" : "login_unfinished");
     }
     this.#tab = id;
+  }
+
+  /** Every tab of that window. */
+  async #tabs(): Promise<{ id: string; place: Place }[]> {
+    const { targetInfos } = await this.#chrome.send("Target.getTargets");
+    return (targetInfos as { targetId: string; type: string; url: string }[]).filter((t) => t.type === "page").map((t) => ({ id: t.targetId, place: placeOf(t.url, this.#options) }));
   }
 
   async showWindow(tab = this.#tab): Promise<void> {
@@ -276,8 +278,8 @@ export class Lms {
     await this.#until<{ pressed: boolean }>(query, (r) => r.pressed, () => new SaludError(failure), 10_000);
   }
 
-  /** Whose record is open, as LMS's own profile menu says. */
-  async person(): Promise<Person> {
+  /** Opens LMS's own profile menu, which says whose record is open. "old": it also leads to the older page of notifications. */
+  async #menu(): Promise<{ found: Person; old: boolean }> {
     // A finished page without LMS's profile button is not a normal LMS page: a refusal, a notice or something new.
     let notice: number | undefined;
     await this.#until<{ pressed: boolean; loaded?: boolean; dialog?: boolean }>({ op: "person.open" }, (r) => {
@@ -285,9 +287,14 @@ export class Lms {
       if (notice && Date.now() - notice > 1500) throw new SaludError("blocked");
       return r.pressed;
     }, (last) => new SaludError(last?.loaded || last?.dialog ? "blocked" : "temporary"));
-    const { found } = await this.#until<{ found: Person | null }>({ op: "person.read" }, (r) => r.found !== null, () => new SaludError("person_unclear"), 10_000);
+    const { found, old } = await this.#until<{ found: Person | null; old: boolean }>({ op: "person.read" }, (r) => r.found !== null, () => new SaludError("person_unclear"), 10_000);
+    return { found: found!, old };
+  }
+
+  async person(): Promise<Person> {
+    const { found } = await this.#menu();
     await this.#press({ op: "person.close" }, "person_unclear");
-    return found!;
+    return found;
   }
 
   async #check(expected: Person): Promise<void> {
@@ -357,10 +364,11 @@ export class Lms {
       // Through LMS's own link: see "links" in labels.ts. The items are not opened: LMS would fetch the document of a past visit by itself.
       const parent = LABELS.links[screen].from;
       await this.#visit(parent, expected);
-      await this.#list(parent, { passing: true });
-      await this.#follow(screen);
-      this.#opened = undefined;
-      list = await this.#list(screen);
+      list = { ...(await this.#list(parent, { passing: true })), cards: [], pager: false };
+      if (await this.#follow(screen)) {
+        this.#opened = undefined;
+        list = await this.#list(screen);
+      }
       items = list.cards.map((card) => (screen === "previous-meds" ? toFinished(card) : toPastVisit(card)));
     } else {
       await this.#visit(screen, expected);
@@ -377,19 +385,56 @@ export class Lms {
     return { screen, readAt: new Date().toISOString(), person: expected, items, allPagesRead: !list.pager, lmsNotices: list.notices };
   }
 
-  /** Presses LMS's own link to another page. */
-  async #follow(to: LinkedPage): Promise<void> {
-    const { dialog } = await this.#until<{ pressed: boolean; dialog?: boolean }>({ op: "follow", to }, (r) => r.pressed || r.dialog === true,
-      (last) => new SaludError(last ? "no_link" : "temporary"), this.#options.detourMs);
+  /** Presses LMS's own link to another page. False only for the past visits, if LMS leaves out that section because it has loaded none. */
+  async #follow(to: LinkedPage): Promise<boolean> {
+    const unchanged = steady();
+    const { pressed, dialog } = await this.#until<{ pressed: boolean; dialog?: boolean; missing?: boolean }>({ op: "follow", to },
+      (r) => r.pressed || r.dialog === true || (to === "past-appointments" && r.missing === true && unchanged(r) >= this.#options.emptyMs[to]),
+      (last) => new SaludError(last ? "no_link" : "temporary"), to === "request" ? this.#options.loadMs : this.#options.detourMs); // That one is on a page that is only just opening.
     if (dialog) throw new SaludError("blocked");
+    return pressed;
+  }
+
+  /** Where LMS lets people ask for a visit. The agenda has a button for it only on accounts with its new booking. */
+  async #toBooking(): Promise<void> {
+    try {
+      await this.#follow("booking");
+    } catch (error) {
+      if (codeOf(error) !== "no_link") throw error;
+      await this.#follow("visits");
+      await this.#follow("request");
+    }
+  }
+
+  /** By the bell, never by address: that can load LMS's older page. Nobody knows what that one marks as read, so it is only opened if the person asks for it. */
+  async #toNotifications(alsoOld = false): Promise<void> {
+    try {
+      await this.#follow("notifications");
+    } catch (error) {
+      if (codeOf(error) !== "no_link") throw error;
+      const { old } = await this.#menu();
+      if (old && alsoOld) return void (await this.#follow("old-notifications"));
+      await this.#press({ op: "person.close" }, "person_unclear");
+      throw old ? new SaludError("old_screen") : error;
+    }
+  }
+
+  /** Opens LMS's page of notifications for the person to read in the window. */
+  async showNotifications(expected: Person): Promise<void> {
+    await this.#visit(LABELS.links.notifications.from, expected);
+    await this.#toNotifications(true);
+    await this.#settle({ from: LABELS.appointments.path });
+    const { onPath, error } = await this.#until<ListState>({ op: "list", screen: "notifications" }, () => true, () => new SaludError("temporary"));
+    if (!onPath || error) throw new SaludError(error ? "temporary" : "page_changed");
+    await this.#check(expected);
+    await this.showWindow();
   }
 
   /** The list has the whole text, so none is opened: that would mark it as read. */
   async #notifications(expected: Person): Promise<ReadResult> {
-    // By the bell, never by address: that can load LMS's old page, and what that one marks as read is not known.
-    // The page it is on may still be loading, or may fail.
+    // The page with the bell may still be loading, or may fail.
     await this.#visit(LABELS.links.notifications.from, expected);
-    await this.#follow("notifications");
+    await this.#toNotifications();
     const first = await this.#list("notifications");
     const cards: Card[] = [];
     for await (const page of this.#pages("notifications", first)) cards.push(...page);
@@ -524,7 +569,7 @@ export class Lms {
       if (agenda.pager) throw new SaludError("page_changed");
       if (agenda.cards.some((card) => visitTime(card.name) === `${day} ${time}`)) return this.#refuse(expected, new SaludError("visit_exists"));
     }
-    await this.#follow("booking");
+    await this.#toBooking();
     const isOld = (s: BookingState) => LABELS.booking.oldTitle.some((l) => same(l, s.title));
     const list = await this.#bookingPage("list", (s) => s.reasons.length > 0 || s.said.includes("error") || isOld(s));
     await this.#check(expected);
@@ -687,6 +732,16 @@ export class Lms {
       return !s.busy && !s.dialog && still >= this.#options.settleMs && (s.where !== "proposal" || s.said.includes("error"));
     }, () => new SaludError("still_sending"), this.#options.agendaMs);
     return where === "confirmed" || where === "refused" ? where : null;
+  }
+
+  /** The person decided against the slot that "booking" left on screen. True only if nobody has pressed LMS's last button. Then nobody can any more, and the page is left. */
+  async drop(): Promise<boolean> {
+    const shown = this.#ready;
+    // The same slot can have been sent from another tab of LMS. A report that the tool opened there is no page of LMS.
+    const alone = (await this.#tabs()).every((t) => t.id === this.#tab || t.place === "other");
+    const dropped = alone && shown !== undefined && (await this.#once<{ dropped?: boolean }>({ op: "drop", shown }))?.dropped === true;
+    if (dropped) await this.#away(undefined);
+    return dropped;
   }
 
   /** What the agenda shows at that day and hour, after the person had the window. Null: nothing, which does not mean that nothing is booked. */
@@ -856,7 +911,9 @@ export class Lms {
     await this.#goTo(path);
     await this.#settle();
     if (linked) {
-      await this.#follow(linked);
+      if (linked === "booking") await this.#toBooking();
+      else if (linked === "notifications") await this.#toNotifications();
+      else if (!(await this.#follow(linked))) throw new SaludError("no_link");
       await this.#settle({ from: path });
     }
     // The new screens are shown as they open. Pressing a notification would mark it as read.

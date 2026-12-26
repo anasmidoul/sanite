@@ -66,6 +66,7 @@ export class World {
 
   /** Starts "salud login" and leaves it at its first question. */
   async openLogin(...more: string[]): Promise<Login> {
+    this.portal.ready = 0; // A new window: the tabs of an earlier login do not count.
     const login = new Login(this, this.spawn("login", ...more));
     await login.sees("Press Enter when you are logged in");
     return login;

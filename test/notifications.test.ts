@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { NORMAL, SECRET } from "./portal.ts";
-import { CONTROL, failed, session, World } from "./harness.ts";
+import { CONTROL, failed, raw, session, World } from "./harness.ts";
 
 const N = ["notifications"];
 const JSON_ = ["notifications", "--json"];
@@ -15,6 +15,8 @@ const steps = (run: Parameters<typeof session>[0], first: Parameters<typeof sess
   const result = await go(change, ...args);
   assert.deepEqual(w.portal.clicks.filter((c) => c !== "next page"), [], JSON.stringify(change));
   assert.ok(!w.portal.hits.some((h) => h.includes("/v2/llistat-notificacions")));
+  assert.equal(w.portal.hits.some((h) => h.includes("/group/cps/")), Boolean(change.noticeTrick?.startsWith("old")) || args.includes("--window"), JSON.stringify(change));
+  w.portal.hits.length = 0;
   return result;
 }, w), first);
 
@@ -91,6 +93,13 @@ describe("notifications", { concurrency: 3 }, () => {
     failed(await go({ laterDelay: 60_000 }, ...N), 10);
     failed(await go({ noticeTrick: "old page" }, ...N), 9);
     failed(await go({ bell: false }, ...N), 26);
+    // Its menu says that LMS uses the older page. Nobody knows what that one marks as read, so it is not even opened.
+    for (const lang of ["ca", "es"] as const) {
+      const older = await go({ lang, older: true }, ...N);
+      failed(older, 9);
+      assert.match(older.err, /older version of this page[^]*does NOT mean that it is empty[^]* notifications --window\n.*marks your notifications as read/);
+      assert.equal((await go({ lang, older: true }, "inspect", "notifications")).code, 9);
+    }
     failed(await go({ dialog: true }, ...N), 7);
     failed(await go({ captcha: true }, ...N), 7);
     failed(await go({ screen: "refused" }, ...N), 7);
@@ -100,6 +109,29 @@ describe("notifications", { concurrency: 3 }, () => {
       assert.equal(r.code, 0, r.err);
       assert.match(r.out, /\n2 notifications\n/);
     }
+  }));
+
+  test("the page opens in the window when the person asks for it, on older accounts too, and nothing in it is pressed", () => session(async (go, w) => {
+    const window = [...N, "--window"];
+    for (const lang of ["ca", "es"] as const) for (const older of [false, true]) {
+      w.portal.hits.length = 0;
+      const r = await go({ lang, older }, ...window);
+      assert.equal(r.code, 0, r.err);
+      assert.equal(r.out, `Person: ${SECRET.person}\n\nThe page with the notifications is open in the Chrome window.\n`);
+      assert.deepEqual([w.portal.clicks, w.portal.hits.some((h) => h.endsWith("/group/cps/llistat-notificacions"))], [[], older]);
+      // Then its structure can be reported, without a word of the page.
+      const page = await go({ lang, older }, "inspect", "page");
+      assert.match(page.out, older ? /iframe \[frame, same site\]\n +body\n +h1 \(text hidden\)/ : /"Llistat de notificacions"|"Listado de notificaciones"/);
+      assert.ok(![SECRET.heading, SECRET.notice, SECRET.noticeBody, SECRET.medA].some((x) => page.out.includes(x)));
+    }
+    failed(await go({ bell: false }, ...window), 26);
+    assert.doesNotMatch((await go({ bell: false }, "inspect", "page")).out, /dialog/); // The profile menu is closed again.
+    failed(await go({ dialog: true }, ...window), 7);
+    failed(await go({ laterError: true }, ...window), 10);
+    failed(await go({ noticeTrick: "elsewhere" }, ...window), 8);
+    failed(await go({ older: true, laterSwap: true }, ...window), 6);
+    assert.equal(await raw(w, "ai notifications --window"), "");
+    assert.equal((await go({}, ...window, "--json")).code, 2);
   }));
 
   test("a list that changes between two pages is not shown, and a wrong count is said", () => steps(async (go) => {

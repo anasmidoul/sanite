@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { ERRORS } from "../src/errors.ts";
 import { SECRET } from "./portal.ts";
 import { CONTROL, failed, session, sleep, until } from "./harness.ts";
 
@@ -34,7 +35,7 @@ describe("free slots", { concurrency: 3 }, () => {
       assert.deepEqual(w.portal.clicks, ["request"]);
     }
     const { out: text } = await go({}, "slots");
-    assert.match(text, /\n\nThis is not for emergencies\.[^]*\nSímptomes i cures\n {4}1\. Símptomes gripals {2}\[slots\]\n[^]*\nMedicació i vacunes\n {4}8\. Vacunes i altres immunitzacions {2}\[other list\]\n[^]*\n {3}15\. Atenció de la salut sexual i reproductiva {2}\[request only\]\n[^]*La Meva Salut says: Recorda que aquest canal no és per a urgències/);
+    assert.match(text, /\nSímptomes i cures\n {4}1\. Símptomes gripals\n[^]*\nMedicació i vacunes\n {4}8\. Vacunes i altres immunitzacions {2}\[only in the window: opens another list\]\n[^]*\n {3}15\. Atenció de la salut sexual i reproductiva {2}\[only in the window: a written request, no hours\]\n[^]*La Meva Salut says: Recorda que aquest canal no és per a urgències/);
     assert.doesNotMatch(text, /agenda/);
     // LMS's assistant is never listed. It takes the place of "Altres motius".
     const helped = JSON.parse((await go({ assistant: true }, "slots", "--json")).out);
@@ -65,7 +66,7 @@ describe("free slots", { concurrency: 3 }, () => {
     }
     await go({}, "slots");
     const { out: text } = await go({}, "slots", "2");
-    assert.match(text, /\nReason 2: Febre\n\nLa Meva Salut proposes a free slot\. Nothing is reserved or booked\.\n\nFirst slot proposed\n {3}Date +2032-12-29 \(Dimecres 29 de desembre, 2032\)\n {3}Time +09:30\n[^]*\nHours shown for 2032-12-29\n {3}09:30 {2}10:15 {2}12:00\n/);
+    assert.match(text, /\nReason 2: Febre\n\nLa Meva Salut proposes a free slot\. Nothing is reserved or booked\.\n\nFirst free slot\n {3}Date +2032-12-29 \(Dimecres 29 de desembre, 2032\)\n {3}Time +09:30\n[^]*\nFree hours on 2032-12-29\n {3}09:30 {2}10:15 {2}12:00\n/);
   }));
 
   test("a visit by phone or at home: no place is missing, and the phone number is printed nowhere", () => steps(async (go) => {
@@ -120,7 +121,7 @@ describe("free slots", { concurrency: 3 }, () => {
     const slow = await go({ weekDelay: 2_600 }, "slots", "2", "2033-01-14");
     assert.equal(slow.code, 0, slow.err);
     assert.ok(w.portal.clicks.includes("day 2033-01-14"));
-    assert.match(slow.out, /\nHours shown for 2033-01-14\n {3}La Meva Salut shows no hours for this day\. La Meva Salut shows the same when something fails on its side/);
+    assert.match(slow.out, /\nHours on 2033-01-14\n {3}La Meva Salut shows no hours for this day\. La Meva Salut shows the same when something fails on its side/);
     assert.doesNotMatch(slow.out, /no free|11:00|is full/);
     assert.equal((await go({ hourDelay: 2_600, proposalDelay: 2_600 }, "slots", "2")).code, 0);
     await go({ lang: "es" }, "slots");
@@ -148,7 +149,7 @@ describe("free slots", { concurrency: 3 }, () => {
           assert.deepEqual([got, none, day], [outcome, null, null]);
           assert.match([meaning, ...lmsNotices.map((n: string) => `says: ${n}`)].join(" "), said);
         }
-        assert.doesNotMatch(r.out, /proposes a free slot|could not leave|First slot/);
+        assert.doesNotMatch(r.out, /proposes a free slot|could not leave|First free slot/);
         assert.equal(w.portal.clicks.at(-1) === words(lang).leave, left, proposal);
       }
     }
@@ -168,6 +169,22 @@ describe("free slots", { concurrency: 3 }, () => {
     const old = await go({ bookingTrick: "old page" }, "slots", "2");
     assert.match(old.out, /old booking page now[^]*does NOT mean there are no slots/);
     assert.match((await go({ bookingTrick: "old page" }, "slots")).out, /old booking page now/);
+  }));
+
+  test("without its button in the agenda, LMS's own menu and card lead to the same page", () => steps(async (go, w) => {
+    for (const lang of ["ca", "es"] as const) {
+      const r = await go({ lang, booking: false }, "slots", "--json");
+      assert.equal(r.code, 0, r.err);
+      assert.equal(JSON.parse(r.out).items.length, 16);
+      const day = await go({ lang, booking: false }, "slots", "2");
+      assert.match(day.out, /\nFirst free slot\n[^]*\nFree hours on 2032-12-29\n/);
+      assert.deepEqual(w.portal.clicks.slice(0, 2), ["request", `reason ${FEVER[lang]}`]);
+      // On an older account, that page belongs to another application.
+      const older = await go({ lang, older: true }, "slots");
+      assert.equal(older.code, 0, older.err);
+      assert.match(older.out, /old booking page now[^]*does NOT mean there are no slots/);
+      assert.deepEqual(w.portal.clicks, ["request"]);
+    }
   }));
 
   test("a number belongs to the list last shown", () => steps(async (go, w) => {
@@ -197,7 +214,7 @@ describe("free slots", { concurrency: 3 }, () => {
     failed(await go({ bookingTrick: "check" }, "slots", "2"), 7);
     const stopped = await go({ bookingTrick: "strange message" }, "slots", "2");
     assert.match(stopped.err, /112/);
-    assert.match(stopped.err, /a slot is on screen that you did not choose, do not send it/);
+    assert.match(stopped.err, /a visit there that you did not choose, do not send it: leave that page/);
     failed(await go({ bookingTrick: "calendar error" }, "slots", "2"), 10);
     failed(await go({ bookingTrick: "other failure", proposal: "too many" }, "slots", "2"), 10);
     failed(await go({ dialog: true }, "slots"), 7);
@@ -232,7 +249,7 @@ describe("free slots", { concurrency: 3 }, () => {
     failed(await go({ proposal: "error" }, "slots", "2"), 10);
     failed(await go({ error: true }, "slots"), 10);
     failed(await go({ proposalDelay: 60_000 }, "slots", "2"), 10);
-    const none = await go({ booking: false }, "slots");
+    const none = await go({ booking: false, bookingTrick: "no card" }, "slots");
     failed(none, 26);
     assert.match(none.err, /may not offer online booking/);
     // Also when LMS does not answer: the way back to the agenda must not wait for it.
@@ -263,7 +280,7 @@ describe("free slots", { concurrency: 3 }, () => {
   test("only a working day from today on is accepted", () => session(async (go, w) => {
     const before = w.portal.hits.length;
     for (const args of [["0"], ["2", "2033-02-29"], ["2", "2020-01-31"], ["2", "2033-01-01"], ["2", "2033-01-02"], ["2", "2033-1-3"], ["2", "2033-01-03", "09:30"], ["2", "3"], ["100"], ["--from", "2033-01-03"]])
-      assert.deepEqual(await go({}, "slots", ...args), { code: 2, out: "", err: "salud: Unknown command, or a day that is not accepted. Write a day as YYYY-MM-DD: Monday to Friday from today on for slots and book, 1990-01-01 up to today for reports. Run: node test/cli-entry.ts help\n" }, args.join(" "));
+      assert.deepEqual(await go({}, "slots", ...args), { code: 2, out: "", err: `salud: ${ERRORS.usage[1].replace("salud help", "node test/cli-entry.ts help")}\n` }, args.join(" "));
     assert.equal(w.portal.hits.length, before);
   }));
 });

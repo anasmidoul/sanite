@@ -246,7 +246,7 @@ describe("reading", { concurrency: 3 }, () => {
 
   test("inspect says why it cannot get to a page", () => session(async (go) => {
     // A link that is missing says nothing about what the page would show.
-    for (const [change, page] of [[{ booking: false }, "booking"], [{ pastLink: false }, "past-appointments"], [{ bell: false }, "notifications"], [{ screen: "framed" }, "previous-meds"]] as const) failed(await go(change, "inspect", page), 26);
+    for (const [change, page] of [[{ booking: false, bookingTrick: "no card" }, "booking"], [{ pastLink: false }, "past-appointments"], [{ older: true }, "past-appointments"], [{ bell: false }, "notifications"], [{ screen: "framed" }, "previous-meds"]] as const) failed(await go(change, "inspect", page), 26);
     failed(await go({ dialog: true }, "inspect", "past-appointments"), 7);
     failed(await go({ expiredBanner: true, byHand: "/medicacio/medicacio-detall" }, "inspect", "appointments"), 4);
   }));
@@ -262,7 +262,9 @@ describe("reading", { concurrency: 3 }, () => {
       [`${booking}/refinament-verola-mico`, null],
       ["/pxm/cites/refinament-verola-mico", null],
       ["/gestions-tramits/baixa-medica", null],
-      ["/llistat-notificacions", /iframe \[frame, same site, not shown\]\n(?!\s+body)/, "framed"],
+      [booking, /iframe \[frame, same site, not shown\]\n(?!\s+body)/, "framed"],
+      // Nothing else tells how LMS's older page of notifications is built.
+      ["/llistat-notificacions", /iframe \[frame, same site\]\n +body\n +h1 \(text hidden\)\n +table\n/, "framed"],
     ] as const) {
       await go({ byHand, screen, title: "Imatge" }, "inspect", "reports");
       const r = await go({ byHand, screen, extraSecrets: true, watchMenu: true }, "inspect", "page");

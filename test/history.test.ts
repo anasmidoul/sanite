@@ -50,14 +50,28 @@ describe("finished prescriptions and past appointments", { concurrency: 3 }, () 
     assert.match(JSON.parse((await go({ appointments: 0 }, "appointments", "--json")).out).limits.join(), /Some appointments may be missing/);
   }));
 
-  test("none is said only when LMS says it", () => session(async (go) => {
+  test("none is said only when LMS says it", () => session(async (go, w) => {
     for (const lang of ["ca", "es"] as const) {
       const meds = await go({ lang, finished: 0, pxm: true }, ...PREVIOUS);
       assert.equal(meds.code, 0, meds.err);
       assert.match(meds.out, /\nLa Meva Salut shows no finished prescriptions\.\n[^]*last 3 years/);
       const visits = await go({ lang, past: 0 }, ...PAST);
       assert.match(visits.out, /\nLa Meva Salut shows no past appointments\.\n[^]*may be missing without any warning/);
+      // Without past visits, the agenda has no section for them. An older account has none of LMS's newer things either.
+      for (const appointments of [0, 2]) {
+        const older = await go({ lang, older: true, appointments }, ...PAST);
+        assert.equal(older.code, 0, older.err);
+        assert.match(older.out, new RegExp(`^Person: ${SECRET.person}\\n[^]*\\nLa Meva Salut shows no past appointments\\.\\n[^]*Note: La Meva Salut shows the same when they did not load, or when all of them were by video\\.\\n`));
+        assert.deepEqual(w.portal.clicks, []);
+      }
     }
+    assert.deepEqual((({ status, items, limits }) => [status, items, /did not load/.test(limits[0])])(JSON.parse((await go({ older: true }, ...PAST, "--json")).out)), ["empty", [], true]);
+    // It could have that section under another name. And an agenda that failed says nothing about it.
+    failed(await go({ older: true, unknownSection: true }, ...PAST), 26);
+    for (const pastTrick of ["bare link", "message"] as const) failed(await go({ older: true, pastTrick }, ...PAST), 26);
+    failed(await go({ older: true, error: true }, ...PAST), 10);
+    failed(await go({ older: true, screen: "unknown" }, ...PAST), 8);
+    failed(await go({ older: true, screen: "framed" }, ...PAST), 9);
     assert.equal(JSON.parse((await go({ past: 0 }, ...PAST, "--json")).out).status, "empty");
     // The text of the other screen, or a new one, is not the word of LMS about this list.
     failed(await go({ finished: 0, laterText: "Ara mateix no consta cap medicament." }, ...PREVIOUS), 8);
@@ -92,6 +106,7 @@ describe("finished prescriptions and past appointments", { concurrency: 3 }, () 
     for (const args of [PREVIOUS, PAST]) assert.equal((await go({ laterDelay: 2_500, delay: 1_000 }, ...args)).code, 0);
     for (const change of [{ unknownSection: true }, { meds: 0, asNeeded: 0 }]) assert.equal((await go(change, ...PREVIOUS)).code, 0);
     assert.equal((await go({ appointments: 0 }, ...PAST)).code, 0);
+    assert.match((await go({ pastLate: 1_100 }, ...PAST)).out, /\n2 past appointments\n/);
   }));
 
   test("the agenda gets more time than other pages", async () => {
@@ -115,6 +130,7 @@ describe("finished prescriptions and past appointments", { concurrency: 3 }, () 
     }
     failed(await go({ hostile: true, laterSwap: true }, ...PREVIOUS), 6);
     failed(await go({ hostile: true, laterSwap: true }, ...PAST), 6);
+    failed(await go({ hostile: true, older: true, lateSwap: true }, ...PAST), 6);
   }, { hostile: true }));
 });
 
@@ -194,14 +210,15 @@ describe("reports from an earlier day", { concurrency: 3 }, () => {
       await w.login();
       const before = w.portal.hits.length;
       const madrid = (ms: number) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
-      const bad = ["2020-02-30", "2021-02-29", "2020-13-01", "2020-1-31", "31/01/2020", "1989-12-31", madrid(Date.now() + 864e5), "2020-01-31T00:00", "+2020-01-31", "2020-01-31\n", "today", ""];
+      const bad = ["2020-02-30", "2021-02-29", "2020-13-01", "2020-1-31", "31/02/2020", "1989-12-31", madrid(Date.now() + 864e5), "2020-01-31T00:00", "+2020-01-31", "2020-01-31\n", "today", ""];
       for (const args of [...bad.map(from), ["reports", "--from"], ["reports", "--from", "2020-01-31", "--window"], ["reports", "--from", "2020-01-31", "3"], ["meds", "--past"], ["appointments", "--previous"], ["meds", "--previous", "--from", "2020-01-31"], ["reports", "from", "2020-01-31"]]) {
         const r = await w.run(...args);
         assert.deepEqual([r.code, r.out], [2, ""], args.join(" "));
       }
       for (const command of ["reports --from 2020-02-30", "reports --from 2020-01-31 --window", "previous-meds", "meds --previous x"]) assert.equal(await raw(w, command), "", command);
       assert.equal(w.portal.hits.length, before);
-      assert.equal((await w.run(...from(madrid(Date.now())))).code, 0);
+      // As people write it here.
+      assert.equal((await w.run(...from(madrid(Date.now()).split("-").reverse().join("/")))).code, 0);
     } finally { await w.close(); }
   });
 });

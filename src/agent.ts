@@ -12,7 +12,7 @@ export type Query =
   | { op: "expand" }
   | { op: "follow"; to: LinkedPage }
   | { op: "booking" | "change" | "leave" }
-  | { op: "send"; shown: string }
+  | { op: "send" | "drop"; shown: string }
   | { op: "reason"; index: number; signature: string }
   | { op: "week"; after: string }
   | { op: "day"; day: string }
@@ -321,8 +321,10 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
   function watchLastButton() {
     const mark = document.documentElement.dataset;
     mark.salud = "not pressed";
-    addEventListener("click", ({ target }) => {
+    addEventListener("click", (event) => {
+      const { target } = event;
       if (!(target instanceof Element) || !L.never.ids.some((id) => target.closest(`#${id}`))) return;
+      if (mark.salud === "dropped") return event.preventDefault(), event.stopImmediatePropagation();
       mark.salud = "pressed";
       for (const el of failures(document)) el.dataset.salud = "old"; // It says nothing about this press.
     }, true);
@@ -447,7 +449,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
   // Pages whose title names a medicine, a visit or the reason for one.
   const personalTitle = [L.meds.detailPath, L.appointments.detailPath, "/cites-agenda/solicitud/proposta/modificar-data"].some(onPath);
   // The older versions of these pages, in a frame, could show the same things that are kept back outside it.
-  const hiddenFrames = /^\/v2\/(cites-agenda\/solicitud|gestions-tramits|llistat-notificacions)\b/.test(location.pathname);
+  const hiddenFrames = /^\/v2\/(cites-agenda\/solicitud|gestions-tramits)\b/.test(location.pathname);
 
   /** "labels" is what may be printed here; positions count in this list. */
   function shape(el: Element, labels: string[], tags: string[], roles: string[]): Shape {
@@ -483,7 +485,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       if (menu) return { pressed: true };
       return { ...press(all(document, "button,a,[role=button]").find((el) => is(el.getAttribute("aria-label"), L.profileButton))), loaded: document.readyState === "complete" };
     case "person.read":
-      return person();
+      return { ...person(), old: all(menu ?? null, "a,button,[role=button]").some((el) => labelled(el, L.links["old-notifications"].link)) };
     case "person.close":
       return menu ? press(all(menu, "button,a,[role=button]").find((el) => labelled(el, L.profileMenuClose))) : { pressed: true };
     case "logout":
@@ -508,8 +510,17 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     }
     case "follow": {
       const { under, link } = L.links[q.to];
-      const place = under === null ? main : under.length ? all(main, "h2").find((h) => is(text(h), under))?.parentElement : document;
-      return otherDialog() ? { pressed: false, dialog: true } : press(all(place ?? null, 'a,button,[role="button"],[role="link"]').find((el) => labelled(el, link)));
+      const heading = under?.length ? all(main, "h2").find((h) => is(text(h), under)) : undefined;
+      const place = under === null ? main : under.length ? heading?.parentElement : document;
+      if (otherDialog()) return { pressed: false, dialog: true };
+      // A card can say more than its title, so there the title itself is pressed.
+      const controls = 'a,button,[role="button"],[role="link"]';
+      const found = q.to === "request" && main ? leaves(main) : all(place ?? null, controls);
+      // LMS leaves out the section of past visits when it has loaded none. A heading that is not known here could be that section under another name, and a message can say that something did not load.
+      const A = L.appointments;
+      const headings = all(main, "h1,h2").map(text);
+      const missing = onPath(A.path) && !heading && !alerts().length && !all(main, controls).some((el) => labelled(el, link)) && headings.some((h) => is(h, A.title)) && headings.every((h) => is(h, [...A.title, ...A.sections.upcoming, ...A.otherSections]));
+      return { ...press(found.find((el) => labelled(el, link))), missing };
     }
     case "booking":
       return booking();
@@ -536,12 +547,18 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     }
     case "leave":
       return press(booking().pressed ? undefined : wayOut()); // LMS may be sending what is on screen.
-    case "send": {
-      // The one press that changes something. Only LMS's own last button, under exactly the slot that was prepared, with nothing else open or asked.
+    case "send":
+    case "drop": {
+      // "send" is the one press that changes something. Only LMS's own last button, under exactly the slot that was prepared, with nothing else open or asked.
       const s = booking();
       if (s.pressed) return { pressed: true }; // By the person, a moment ago. LMS can have gone on already. Never twice.
+      const mark = document.documentElement.dataset;
       const buttons = (all(main, "button") as HTMLButtonElement[]).filter((b) => L.never.ids.includes(b.id) && labelled(b, L.booking.send) && !b.disabled);
-      return press(document.documentElement.dataset.salud === "not pressed" && buttons.length === 1 && s.kind === "slot" && !s.busy && !s.dialog && !s.strange && !s.odd && !s.captcha && !s.expired && !s.said.includes("error") && JSON.stringify([s.title, s.rows]) === q.shown ? buttons[0] : undefined, true);
+      const button = mark.salud === "not pressed" && buttons.length === 1 && s.kind === "slot" && !s.busy && !s.dialog && !s.strange && !s.odd && !s.captcha && !s.expired && !s.said.includes("error") && JSON.stringify([s.title, s.rows]) === q.shown ? buttons[0] : undefined;
+      if (q.op === "send") return press(button, true);
+      // Nobody has pressed it, and from this moment on it does nothing.
+      if (button) mark.salud = "dropped";
+      return { pressed: false, dropped: button !== undefined };
     }
     case "since": {
       // The field cannot be typed in. This takes one step towards the wanted day, from whatever is on screen now.

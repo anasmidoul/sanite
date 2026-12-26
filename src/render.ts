@@ -12,7 +12,7 @@ export const deepClean = (value: unknown): unknown =>
   typeof value === "string" ? clean(value) : Array.isArray(value) ? value.map(deepClean) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, deepClean(v)])) : value;
 
 const HOSPITAL = "Medicines dispensed by a hospital are not shown in La Meva Salut.";
-const SOURCE = "Some appointments may be missing without any warning: La Meva Salut hides a source that fails to load.";
+const SOURCE = "Some appointments may be missing without any warning: La Meva Salut hides a source that fails to load. If your health centre (CAP) does not use its new booking system, visits there can be missing too.";
 const TITLE = "La Meva Salut picks some titles itself, and a title can name another speciality than the visit has. Trust the service more.";
 // Facts about LMS itself, from its public pages and code, that a list on its own would not reveal.
 const LIMITS: Record<Screen, string[]> = {
@@ -26,7 +26,7 @@ const LIMITS: Record<Screen, string[]> = {
   appointments: [SOURCE, TITLE, "A \"-\", a field that was not found, or no word about an attached document can also mean that La Meva Salut could not load it, or not in time.",
     "Not read here: how to contact the centre, and what can be done with a visit, such as changing it. See the Chrome window."],
   "past-appointments": [SOURCE, TITLE, "Not in this list: a visit from earlier today, which is still among the upcoming ones, an eConsulta, and a video visit of more than a year ago."],
-  reports: ["OLDER REPORTS MAY BE MISSING. La Meva Salut lists only the period above. For older ones, ask for an earlier first day, for example: reports --from 2020-01-31"],
+  reports: ["OLDER REPORTS MAY BE MISSING. La Meva Salut lists only the period above. For older ones, ask for an earlier first day."],
   notifications: ["The tool opened no notification. As far as La Meva Salut's public page code shows, listing them marks none as read. Some may have a link that the list does not show."],
 };
 const KINDS: Record<Screen, [json: string, words: string]> = {
@@ -36,6 +36,9 @@ const KINDS: Record<Screen, [json: string, words: string]> = {
 };
 const MORE = "Where moreInWindow is true, La Meva Salut shows more on that item than is given here, for example an attached document or further notes. It can matter, such as how to prepare for a visit. See it in the Chrome window.";
 const EMPTY = "If you expected something here, look at the Chrome window before you rely on this.";
+/** Without past visits, LMS's agenda leaves out their section. It gives no reason. */
+const NO_PAST = "La Meva Salut shows the same when they did not load, or when all of them were by video.";
+const ifEmpty = (screen: Screen) => (screen === "past-appointments" ? [NO_PAST, EMPTY] : [EMPTY]);
 const PARTIAL = "This list has more pages than the tool can read. It is PARTIAL. See the rest in the Chrome window.";
 const MISCOUNT = "The number of items read does not match La Meva Salut's own count, or it gave none. This list may be PARTIAL. Check it in the Chrome window.";
 const partial = (screen: Screen) => (screen === "reports" || screen === "notifications" ? MISCOUNT : PARTIAL);
@@ -51,7 +54,7 @@ export const envelope = ({ screen, readAt, items, allPagesRead, lmsNotices, peri
     ...(period === undefined ? {} : { period }),
     allPagesRead,
     lmsNotices,
-    limits: [...(allPagesRead ? [] : [partial(screen)]), ...(items.length ? [] : [EMPTY]), ...(items.some((item) => "moreInWindow" in item && item.moreInWindow) ? [MORE] : []), ...LIMITS[screen]],
+    limits: [...(allPagesRead ? [] : [partial(screen)]), ...(items.length ? [] : ifEmpty(screen)), ...(items.some((item) => "moreInWindow" in item && item.moreInWindow) ? [MORE] : []), ...LIMITS[screen]],
     items,
   }) as { limits: string[]; items: object[]; [key: string]: unknown };
 
@@ -63,7 +66,7 @@ export function json(result: ReadResult): string {
 
 export function human(result: ReadResult): string {
   const { screen, person, items, allPagesRead, lmsNotices, period } = result;
-  const out = heading(person, result.readAt);
+  const out = [heading(person, result.readAt)];
   if (period !== undefined) out.push(`Period: ${period ? `${period.from} to ${period.to}` : "(not found on the page)"}`);
   out.push("");
   const what = KINDS[screen][1];
@@ -71,16 +74,15 @@ export function human(result: ReadResult): string {
   out.push(items.length ? `${items.length} ${items.length === 1 ? what.slice(0, -1) : what}` : `La Meva Salut shows no ${what}${period ? ` between ${period.from} and ${period.to}` : ""}.`, "");
   for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : "number" in item ? report(item) : "endDate" in item ? finished(item, i + 1) : "lines" in item ? pastVisit(item, i + 1) : "unread" in item ? notification(item, i + 1) : appointment(item, i + 1)), "");
   for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
-  for (const limit of [...(items.length ? [] : [EMPTY]), ...LIMITS[screen]]) out.push(`Note: ${limit}`);
+  for (const limit of [...(items.length ? [] : ifEmpty(screen)), ...LIMITS[screen]]) out.push(`Note: ${limit}`);
   return out.join("\n");
 }
 
-const heading = (person: Person, readAt: string) => [
-  `Person: ${line(person.name)}${person.representedBy === null ? "" : ` (opened from the account of ${line(person.representedBy)})`}`, `Read:   ${new Date(readAt).toLocaleString("en-GB")}`,
-];
+export const heading = (person: Person, readAt?: string) =>
+  `Person: ${line(person.name)}${person.representedBy === null ? "" : ` (opened from the account of ${line(person.representedBy)})`}${readAt ? `\nRead:   ${new Date(readAt).toLocaleString("en-GB")}` : ""}`;
 
 export const inWindow = ({ person, readAt, report: r }: OpenedReport) => [
-  ...heading(person, readAt), "", ...report(r), "",
+  heading(person, readAt), "", ...report(r), "",
   "This report is open in a new tab of the Chrome window. Close that tab when you finish. The tool saves no file.",
   "It also closes when the session does: after 15 minutes without a command.",
 ].join("\n");
@@ -95,7 +97,7 @@ export const REPORT_NOTES = [
 
 /** The text of one report. Every line of the page is set in, so it can never look like a line of this tool. */
 export function opened({ person, readAt, report: r }: OpenedReport, pages: PdfPage[], columns: number): string {
-  const out = [...heading(person, readAt), "", ...report(r), ""];
+  const out = [heading(person, readAt), "", ...report(r), ""];
   const width = Math.max(...pages.map((p) => p.width)) + 3;
   if (width > columns) out.push(`WARNING: make this window at least ${width} characters wide. In a narrower one, lines break and a value can end up under the wrong name.`, "");
   for (const [i, page] of pages.entries()) {
@@ -108,8 +110,9 @@ export function opened({ person, readAt, report: r }: OpenedReport, pages: PdfPa
   return out.join("\n");
 }
 
+/** Why the tool cannot look for hours. Only a reason without such a word can be asked for. */
 const REASON_KINDS: Record<NonNullable<Reason["kind"]>, string> = {
-  slots: "slots", asks_questions_first: "asks questions first", request_only: "request only", other_list: "other list",
+  slots: "", asks_questions_first: "asks you questions first", request_only: "a written request, no hours", other_list: "opens another list",
 };
 const BY_HAND = "The tool pressed nothing. The Chrome window shows the list: go on there yourself.";
 const SAID_OR_FAILED = "La Meva Salut shows the same when something fails on its side, so this is not certain.";
@@ -131,7 +134,7 @@ const OUTCOMES: Record<Outcome, string> = {
 export const EMERGENCY = "This is not for emergencies. If you need help now, call 112, or 061 Salut Respon.";
 const REASON_NOTES = [
   "These are the reasons that La Meva Salut's page lists, not what your centre offers. Only asking for one reason shows whether it has a free slot.",
-  "Asking for one sends the reason to La Meva Salut, which may record it. The tool asks only for reasons marked \"slots\". It never opens La Meva Salut's AI assistant, which can book by itself.",
+  "Asking for one sends the reason to La Meva Salut, which may record it. What is marked \"only in the window\" you must do yourself in the Chrome window. The tool never opens La Meva Salut's AI assistant, which can book by itself.",
 ];
 const SLOT_NOTES = [
   "A slot shown here is not reserved. It can be gone a minute later.",
@@ -166,22 +169,23 @@ export const bookingData = ({ readAt, outcome, reasons, reason, proposal, day, l
 export function booking(result: Booking, asJson: boolean): string {
   const { readAt, person, outcome, reasons, reason, proposal, day, lmsNotices } = result;
   if (asJson) return JSON.stringify({ ...bookingData(result), ...(deepClean({ person: person.name, representedBy: person.representedBy }) as object) }, null, 2);
-  const out = [...heading(person, readAt), "", EMERGENCY, ""];
+  const out = [heading(person, readAt), ""];
   if (reason) out.push(`Reason ${reason.number}: ${line(reason.title)}`, "");
   out.push(OUTCOMES[outcome], "");
   let section = "";
   for (const r of reasons) {
     if (r.section !== section) out.push(line(section = r.section));
-    out.push(`   ${String(r.number).padStart(2)}. ${line(r.title)}  [${r.kind ? REASON_KINDS[r.kind] : "not known to this tool"}]`);
+    const why = r.kind ? REASON_KINDS[r.kind] : "not known to this tool";
+    out.push(`   ${String(r.number).padStart(2)}. ${line(r.title)}${why && `  [only in the window: ${why}]`}`);
   }
   if (reasons.length) out.push("");
   if (proposal) {
     out.push(
-      outcome === "ready" ? "Ready in the Chrome window" : "First slot proposed", field("Date", `${proposal.date} (${line(proposal.dateText)})`), field("Time", proposal.time), field("How", proposal.modality), field("Professional", proposal.professional),
+      outcome === "ready" ? "Ready in the Chrome window" : "First free slot", field("Date", `${proposal.date} (${line(proposal.dateText)})`), field("Time", proposal.time), field("How", proposal.modality), field("Professional", proposal.professional),
       field("Service", proposal.service), field("Centre", proposal.centre), ...(proposal.place || proposal.notFound.includes("place") ? [field("Place", proposal.place)] : []), "",
     );
   }
-  if (day) out.push(`Hours shown for ${day.date}`, `   ${day.hours.length ? day.hours.map(line).join("  ") : DAY[day.shown]}`, "");
+  if (day) out.push(`${day.hours.length ? "Free hours" : "Hours"} on ${day.date}`, `   ${day.hours.length ? day.hours.map(line).join("  ") : DAY[day.shown]}`, "");
   for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
   for (const limit of bookingLimits(result).slice(1)) out.push(`Note: ${limit}`);
   return out.join("\n");
