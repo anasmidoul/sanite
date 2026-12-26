@@ -473,7 +473,7 @@ describe("booking", { concurrency: 3 }, () => {
       await b.type(answer);
       const r = await b.done;
       assert.equal(r.code, 15, r.err);
-      assert.match(r.out, /\nNOT BOOKED\. The last button was not pressed, and the tool has left that page\. To choose another visit: [^\n]* slots\n$/);
+      assert.match(r.out, /\nNOT BOOKED\. The last button was not pressed, and the tool has left that page\. To choose another visit: [^\n]* book\n$/);
       assert.doesNotMatch(r.err, /UNKNOWN/);
       assert.ok(!existsSync(mark(w)));
       assert.match((await w.run("inspect", "page")).out, /"Agenda"/);
