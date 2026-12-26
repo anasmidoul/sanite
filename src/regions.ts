@@ -38,6 +38,7 @@ export interface Region {
   /** Pressed first if an entry of the menu is not in sight. */ menu?: string[];
   sections: Partial<Record<Section, Way>>;
   /** Buttons that only lead to the next step of a form, as the region's own manual or public code shows. */ steps?: string[];
+  /** Buttons that need a yes here, although their words sound harmless. */ ask?: string[];
   /** Buttons that the tool never presses here, beside those that it presses nowhere. */ never?: string[];
   /** The same by their place in the page, for buttons without clear words. */ neverAt?: string;
   /** The same by the heading that they stand under. */ neverUnder?: string[];
@@ -46,6 +47,7 @@ export interface Region {
   /** The buttons that log out, one after the other, where the usual words are not enough. */ logOut?: string[];
   /** What this page makes a button without any sign of it. */ pressable?: string;
   /** What the patient must know when these words of the site are on the page. */ warn?: [words: string, warning: string][];
+  /** Buttons that only open what they show, by their place in the page: a visit or a report of a list, whose name is its own text. */ opensAt?: string;
   /** Only one question of a page may be answered before that part is opened again. */ oneQuestion?: boolean;
   /** What is known to be missing or special, for the patient. */ notes: string[];
 }
@@ -55,37 +57,47 @@ export const plainWords = (text: string) => text.normalize("NFD").replace(/\p{M}
 
 /** Never pressed, whoever asks: what it does is not about reading or a visit, and is hard to take back. In Spanish, Catalan, Galician and Basque. */
 const NEVER = new RegExp([
-  "\\b(des)?ocult(ar|a|o|os|acion)\\b", "\\bdon(ante|acion|ar)\\b", "\\bvoluntad(es)? anticipad", "\\bvontades? anticipad", "\\bultimas voluntades", "\\binstruccion(es)? previas?\\b", "\\btestamento vital",
+  "\\b(des)?ocult(ar|a|o|os|acion)\\b", "\\b(amagar|agochar|ezkutatu)\\b", "\\b(aldatu|canviar?|trocar) .*(mediku|sendagile|zentro|metge|centre|medico)", "\\bdon(ante|acion|ar)\\b", "\\bvoluntad(es)? anticipad", "\\bvontades? anticipad", "\\bvoluntats? anticipad", "\\bultimas voluntades", "\\binstruccion(es)? previas?\\b", "\\btestamento vital",
   "\\bcambi(o|ar|a) (de |tu |su |mi )*(medic|facultativ|pediatr|enfermer|profesional|centro|contrasena|clave|pin\\b|domicilio|direccion|telefono|correo|email|datos)", "\\bcanvi(ar)? (de |el |la )*(metge|centre|contrasenya|dades)", "\\bcambi(ar|o) de (medico|centro)",
-  "\\b(modificar|actualizar|editar) (los |tus |sus |mis |el |la )*(datos|telefono|correo|email|contacto|contrasena|domicilio|direccion)", "\\b(contrasena|contrasenya|contrasinal|pasahitza|password)\\b",
+  "\\b(modificar|actualizar|actualitzar|editar) (los |tus |sus |mis |el |la |les |meues |meves |os |meus )*(datos|dades|telefon|correo|correu|email|contact|contrasena|domicili|direccion|adreca)", "\\b(contrasena|contrasenya|contrasinal|pasahitza|password)\\b",
   "\\b(autoriz(ar|acion|aciones|o)|consentimientos?|representantes?|delegar|delegacion)\\b", "\\bfirm(ar|a|o)\\b", "\\bautofirma\\b", "\\b(encuesta|enquesta|valora(r|cion)? (la|esta|el)|sugerencias?|reclamacion(es)?|quejas?|incidencias?)\\b",
   "\\b(mantener|mantindre|continuar|prolongar|renovar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(dar(se|me)? de baja|baja laboral|incapacidad|parte de baja)\\b", "\\b(pagar|pago|abonar|tasas?)\\b", "\\b(cerrar|pechar|tancar|finalizar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(desconectar(se)?|saioa itxi|irten|salir|sair|sortir|logout|log out)\\b",
 ].join("|"));
+const MONTHS = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre|gener|febrer|marc|abril|maig|juny|juliol|agost|setembre|desembre|xaneiro|febreiro|maio|xuno|xullo|outubro|novembro|decembro";
+const DAYS = "lunes|martes|miercoles|jueves|viernes|sabado|domingo|dilluns|dimarts|dimecres|dijous|divendres|dissabte|diumenge|luns|mercores|xoves|venres";
 /** Choosing one of these says something in the patient's name. */
-const DECLARES = /\b(acept(o|a|ar)|accepto|consient|autoriz|declar|he leid|he llegit|lin e acepto|confirm)/;
-/** These only show something. */
-const SHOWS = /^(ver|veure|ikusi|consult(a|ar|e|es)|mostrar|muestra|detalles?|detall|xehetasun(ak)?|informacion|mas|mes|menos|volver|tornar|itzuli|atras|enrere|cerrar|tancar|pechar|itxi|buscar|cercar|bilatu|filtrar|filtros?|limpiar|ordenar|descargar?|descarregar|deskargatu|imprimir|inicio|inici|hasiera|menu|abrir|obrir|anterior(es)?|pagina|primera|ultima|siguiente pagina|\d{1,4})\b/;
-const CHANGES = /\b(anul|cancel|eliminar|borrar|esborrar|ezabatu|suprimir|confirm|baiezt|reserv|solicit|sol licit|eskatu|pedir|pide|demanar|enviar|bidali|guardar|desar|gorde|grabar|registrar|acept|accept|modific|cambi|canvi|renov|marcar|tramitar|proponer|finalizar)/;
-const CHANGES_AT = /(anula|crear|cancel|elimin|borra|delete|remove|baja|confirm|reserva\b|logout|salir|desconect)/i;
+const DECLARES = /\b(acept(o|a|ar)|accept(o|a|ar)|consent|consient|autoriz|autoritz|declar|he leid|he llegit|lin e acepto|confirm|de acuerdo|d acord|onartzen|ados nago)/;
+/** Whole names that only show something: a word for it, and then at most what it shows. */
+const SHOWS = new RegExp(`^((ver|veure|ikusi|consultar?|mostrar|muestra|visualizar|visualitzar|abrir|obrir|volver|tornar|itzuli|atras|enrere|cerrar|tancar|pechar|itxi|buscar|cercar|bilatu|filtrar|filtros?|limpiar|ordenar|descargar?|descarregar|deskargatu|imprimir|inicio|inici|hasiera|menu|detalles?|detall|xehetasun(ak)?|informacion|mas|mes|menos|anterior(es)?|primera|ultima|siguiente (pagina|mes|semana)|(mes|semana|pagina) (siguiente|anterior))( (a|al|el|la|los|las|els|les|de|del|en|mi|mis|mas|mes|todos?|todas?|tots|totes|cita|citas|cites|informes?|documentos?|document|pdf|web|detalles?|detall|listado|lista|llista|inicio|inici|menu|pagina|resultados?|resultats?|analiticas?|pruebas?|historial|medicacion|medicamentos?|vacunas?|receta|tratamiento|hoja|informacion|ventana|\\d{1,4}))*|(ver|veure|visualizar|visualitzar|mostrar|descargar|descarregar|imprimir)( (?!(y|i|e|o|eta)\\b)[^ ]+)+|(pagina )?\\d{1,4}|\\d{1,2}( (de|del|d|\\d{1,4}|${MONTHS}|${DAYS}))+)$`);
+const CHANGES = /\b(anul|cancel|elimin|borrar|esborra|ezabatu|baliogabetu|suprimi|confirm|baiezt|baieztatu|berrets|reserv|solicit|sol licit|eskatu|eskaera|pedir|pide|demana|enviar|enviament|bidali|guardar|desar|gorde|garda|grabar|registrar|acept|accept|onartu|modific|cambi|canvi|aldatu|renov|marcar|tramit|proponer|finaliz|firm|rechaz|rebutj|liberar|citar|recibid|si$|bai$|ok$)/;
+/** An hour can be booked by choosing it. */
+const HOUR = /(?<![\d.])\d{1,2}\s*[:.h]\s*\d{2}(?!\d|\.\d)/;
+/** On a link these say nothing about where it leads. */
+const VAGUE = /^(si|bai|ok|continuar|continua|jarraitu|seguir|finalizar|entendido|dacord|no words.*)$/;
 
 /**
  * "never": the tool does not press it. "yes": it can change something, so the patient says yes to exactly that button first. "free": it only shows something, or fills in a form that is not sent yet.
  * What nobody knows needs a yes.
  */
-export function risk(control: Control, region: Pick<Region, "steps" | "never" | "neverUnder">): "free" | "yes" | "never" {
+export function risk(control: Control, region: Pick<Region, "steps" | "ask" | "never" | "neverUnder">): "free" | "yes" | "never" {
   const name = plainWords(control.name);
   const is = (list: string[] = []) => list.some((w) => plainWords(w) === name);
   if (control.kind === "file" || control.outside || control.barred || is(region.never) || (control.under && region.neverUnder?.some((w) => plainWords(w) === plainWords(control.under))) || NEVER.test(name)) return "never";
   if (control.kind === "field") return "free";
   // A box to tick that says nothing about itself can do anything.
   if (control.kind === "choice" && name.startsWith("no words")) return "never";
+  if (is(region.ask)) return "yes";
+  if (is(region.steps) || control.opens) return "free";
+  const changes = CHANGES.test(name) || control.acts;
+  // What only opens a part of the page can name the hour of a visit.
+  if (control.toggle) return changes ? "yes" : "free";
+  if (changes || HOUR.test(control.name)) return "yes";
   if (control.kind === "choice") return DECLARES.test(name) ? "yes" : "free";
-  if (is(region.steps)) return "free";
-  if (control.kind === "link") return CHANGES_AT.test(control.at ?? "") || /^(anul|cancel|eliminar|borrar|confirm|reservar|acept)/.test(name) ? "yes" : "free";
-  // An hour can be booked by pressing it.
-  if (/\b\d{1,2}[:.]\d{2}\b/.test(control.name)) return "yes";
-  return !CHANGES.test(name) && (control.toggle || SHOWS.test(name)) ? "free" : "yes";
+  if (control.kind === "link") return VAGUE.test(name) ? "yes" : "free";
+  return SHOWS.test(name) ? "free" : "yes";
 }
+/** Choosing this entry of a list can do it at once. */
+export const riskyChoice = (value: string) => CHANGES.test(plainWords(value)) || DECLARES.test(plainWords(value)) || HOUR.test(value);
 
 /** By the word typed after "salud login". */
 export const REGIONS: Record<string, Region> = {

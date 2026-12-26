@@ -24,9 +24,11 @@ export class RegionWorld extends World {
   static async open(id: string, { home = "home.html", pages = {}, at = {}, change = {} }: { home?: string; pages?: Pages; at?: Record<string, string>; change?: Partial<Region> } = {}): Promise<RegionWorld> {
     const w = new RegionWorld();
     w.id = id;
-    w.#server = createServer((request, response) => {
-      const { pathname } = new URL(request.url!, "http://x");
+    w.#server = createServer(async (request, response) => {
+      const { pathname, searchParams } = new URL(request.url!, "http://x");
       w.hits.push(`${request.method} ${pathname}`);
+      // A slow answer.
+      await sleep(Number(searchParams.get("ms")));
       if (request.headers.host?.startsWith("clave.")) {
         if (w.loggedIn) return void response.writeHead(302, { location: `http://portal.localhost:${port}/${home}` }).end();
         return void response.writeHead(200, { "content-type": "text/html" }).end('<title>Login</title><input type="password"><script>setTimeout(() => location.reload(), 300)</script>');
@@ -48,7 +50,7 @@ export class RegionWorld extends World {
     });
     w.region = { ...(JSON.parse(text) as Region), start: `http://clave.localhost:${port}/`, http: true };
     w.options = {
-      ...PRODUCTION, regions: { ...REGIONS, [id]: w.region }, base: w.base, daemon: [fileURLToPath(new URL("daemon-entry.ts", import.meta.url)), w.config], loadMs: 8_000, detourMs: 1_500, quietMs: 600,
+      ...PRODUCTION, regions: { ...REGIONS, [id]: w.region }, base: w.base, daemon: [fileURLToPath(new URL("daemon-entry.ts", import.meta.url)), w.config], loadMs: 8_000, detourMs: 1_500, quietMs: 600, slowMs: 5_000,
       chromeArgs: [...(process.env.SALUD_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"],
     };
     writeFileSync(w.config, JSON.stringify(w.options));
@@ -73,7 +75,8 @@ export class RegionWorld extends World {
 
   /** The page after one command, its numbers by the name of the button. */
   async page(...args: string[]): Promise<Result & { stamp: string; number: (name: string, nth?: number) => string }> {
-    const result = await this.run(...args);
+    const raw = await this.run(...args);
+    const result = { ...raw, out: raw.out.replace(/^ {2}/gm, "") };
     const stamp = /^Page ([0-9a-f]{16}|pdf)$/m.exec(result.out)?.[1] ?? "";
     const number = (name: string, nth = 1) => {
       const found = [...result.out.matchAll(/\[(\d+): ([^\]]*)\]/g)].filter((m) => m[2]!.replace(/^(write|choose) /, "").startsWith(name));
@@ -90,4 +93,12 @@ export class RegionWorld extends World {
     this.portal = { close: () => new Promise<void>((r) => { this.#server.closeAllConnections(); this.#server.close(() => r()); }) } as World["portal"];
     await super.close();
   }
+}
+
+/** The engine for the other regions, on small invented pages that hold one difficulty each. */
+export async function small(pages: Pages, steps: (w: RegionWorld) => Promise<void>, change: Partial<Region> = {}, login = true, options: Partial<World["options"]> = {}) {
+  const sections = Object.fromEntries((["appointments", "reports", "labs", "book", "meds", "cancel"] as const).filter((s) => pages[`${s}.html`]).map((s) => [s, { url: `https://portal.test/${s}.html` }]));
+  const w = await RegionWorld.open("invented", { pages: { "home.html": "<h1>Inicio</h1><p>ANA INVENTADA</p>", ...pages }, change: { sections, ...change } });
+  writeFileSync(w.config, JSON.stringify(Object.assign(w.options, options)));
+  try { if (login) await w.login(); await steps(w); } finally { await w.close(); }
 }

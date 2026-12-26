@@ -14,9 +14,9 @@ export type PageQuery =
 /**
  * "link": only leads to another page. "field": takes text. "choice": one of a list, or a box to tick. "outside": leads to a site that is not the portal. "barred": one of those that the region's facts forbid.
  * "under": the heading of its column, or the words beside it, for a button that says too little by itself.
- * "toggle": opens or closes a part of the page. "at": where a link leads, without what comes after "?".
+ * "toggle": opens or closes a part of the page. "acts": its address speaks of cancelling, booking or the like. "opens": one of those that only show something, by the region's facts.
  */
-export interface Control { number: number; name: string; kind: "link" | "button" | "field" | "choice" | "file"; off: boolean; toggle: boolean; outside: boolean; barred: boolean; under: string; at: string | null }
+export interface Control { number: number; name: string; kind: "link" | "button" | "field" | "choice" | "file"; off: boolean; toggle: boolean; outside: boolean; barred: boolean; under: string; acts: boolean; opens: boolean }
 export interface Look {
   /** Names exactly this page as it is now. */
   stamp: string;
@@ -27,13 +27,13 @@ export interface Look {
   /** This tab shows a PDF, or has one inside its page. */ pdf: boolean;
   /** Parts that the tool does not read, by the name of their site. */ elsewhere: string[];
   /** A drawing or a document inside the page. */ pictures: number;
-  /** Something lies in front of the page, such as a question. */ front: boolean;
+  /** How many of the controls are in something that lies in front of the page, such as a question. Null: nothing does. */ front: number | null;
   /** There seem to be more pages of it, or it only holds what is in sight. */ more: boolean;
 }
 export type Pressed = { pressed: true } | { pressed: false; why: "changed" | "off" | "covered" | "missing" | "not a choice" | "refused" };
 
 /** What a page can say about itself that Node must decide on: only words of these lists. */
-export interface PageWords { /** Hosts of the portal. */ hosts: string[]; /** Login and public pages of the portal, as host and path. */ login: string; /** What only a login page has, for portals where the address does not say it. */ loginForm?: string; /** The same by words. */ loginWords?: string[]; /** Controls that are never pressed. */ barred?: string; /** More controls than the page itself shows. */ pressable?: string }
+export interface PageWords { /** Hosts of the portal. */ hosts: string[]; /** Login and public pages of the portal, as host and path. */ login: string; /** What only a login page has, for portals where the address does not say it. */ loginForm?: string; /** The same by words. */ loginWords?: string[]; /** Controls that are never pressed. */ barred?: string; /** Controls that only show something. */ opens?: string; /** More controls than the page itself shows. */ pressable?: string }
 
 /**
  * Runs inside a page of a region's portal, in a world of its own. It must not use anything from outside itself.
@@ -41,11 +41,35 @@ export interface PageWords { /** Hosts of the portal. */ hosts: string[]; /** Lo
  */
 export function page(q: PageQuery, words: PageWords): unknown {
   // Must stay first: this code can only ever look at a page of the portal that is not a login page.
-  const host = location.protocol === "blob:" ? new URL(location.pathname).host : location.host;
+  // A tab that a page filled itself has no address, and belongs to that page.
+  const host = location.protocol === "blob:" || location.href === "about:blank" ? URL.parse(origin)?.host ?? "" : location.host;
   if (!words.hosts.includes(host) || new RegExp(words.login, "i").test(host + location.pathname + location.hash)) return { gone: true };
   if (/\btranslated-(ltr|rtl)\b/.test(document.documentElement.className)) return { translated: true };
-  /** Documents that stand inside a page, made there or by the same host. */
-  const papers = [...document.querySelectorAll("iframe,embed,object")].map((e) => (e as HTMLIFrameElement).src || (e as HTMLObjectElement).data || "").filter((at, i, list) => list.indexOf(at) === i && (at.startsWith("blob:") || (at.startsWith(`${location.origin}/`) && /\.pdf$/i.test(new URL(at).pathname))));
+  const empty = { stamp: "", title: "", lines: [], controls: [], loading: false, login: false, captcha: false, pdf: false, elsewhere: [], pictures: 0, front: null, more: false } satisfies Look;
+  if (document.contentType === "application/pdf" && q.op !== "file") return { ...empty, stamp: "pdf", pdf: true };
+  if (!document.body) return { ...empty, loading: true };
+
+  // Elements of a frame belong to another document, where "instanceof" does not work.
+  type El = HTMLElement & HTMLInputElement;
+  const style = (el: Element) => el.ownerDocument.defaultView!.getComputedStyle(el);
+  const tidy = (s: string) => s.replace(/[\s\u200b\ufeff]+/g, " ").trim();
+  const area = (el: Element) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
+  // Only the first font of the list: many pages name one with signs as the last resort for their normal text.
+  const isIcons = (fonts: string) => /icon|awesome|symbol/i.test(fonts.split(",")[0]!);
+  /** What a person can see. A box of one pixel is text for screen readers only. */
+  const seen = (el: Element) => {
+    if (!el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) return false;
+    const r = el.getBoundingClientRect();
+    return !((r.width <= 1 || r.height <= 1) && style(el).overflow !== "visible" && style(el).display !== "inline") && !(r.right < -999 || r.left > 99_999);
+  };
+  /** The parts inside, also those that a component of the page keeps to itself. */
+  const inside = (el: Element): Node[] => {
+    if (el.tagName === "SLOT") { const given = (el as HTMLSlotElement).assignedNodes({ flatten: true }); return given.length ? given : [...el.childNodes]; }
+    return [...(el.shadowRoot ?? el).childNodes];
+  };
+  const frameOf = (el: Element): Document | null => { try { return (el as HTMLIFrameElement).contentDocument; } catch { return null; } };
+  /** Documents that stand in sight inside the page, made there or by the same host. */
+  const papers = [...document.querySelectorAll("iframe,embed,object")].filter((e) => seen(e) && area(e) > 10_000).map((e) => (e as HTMLIFrameElement).src || (e as HTMLObjectElement).data || "").filter((at, i, list) => list.indexOf(at) === i && (at.startsWith("blob:") || (at.startsWith(`${origin}/`) && /\.pdf$/i.test(new URL(at).pathname))));
   if (q.op === "file") {
     const at = document.contentType === "application/pdf" ? location.href : papers.length === 1 ? papers[0]! : undefined;
     if (!at) return { file: null };
@@ -57,28 +81,6 @@ export function page(q: PageQuery, words: PageWords): unknown {
       return { file: btoa(text) };
     }, () => ({ file: null }));
   }
-  const empty = { stamp: "", title: "", lines: [], controls: [], loading: false, login: false, captcha: false, pdf: false, elsewhere: [], pictures: 0, front: false, more: false } satisfies Look;
-  if (document.contentType === "application/pdf") return { ...empty, stamp: "pdf", pdf: true };
-  if (!document.body) return { ...empty, loading: true };
-
-  // Elements of a frame belong to another document, where "instanceof" does not work.
-  type El = HTMLElement & HTMLInputElement;
-  const style = (el: Element) => el.ownerDocument.defaultView!.getComputedStyle(el);
-  const tidy = (s: string) => s.replace(/[\s\u200b\ufeff]+/g, " ").trim();
-  const area = (el: Element) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
-  const ICONS = /icon|awesome|symbol/i;
-  /** What a person can see. A box of one pixel is text for screen readers only. */
-  const seen = (el: Element) => {
-    if (!el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) return false;
-    const r = el.getBoundingClientRect();
-    return !(r.width <= 1 && r.height <= 1 && style(el).overflow !== "visible") && !(r.right < -999 || r.left > 99_999);
-  };
-  /** The parts inside, also those that a component of the page keeps to itself. */
-  const inside = (el: Element): Node[] => {
-    if (el.tagName === "SLOT") { const given = (el as HTMLSlotElement).assignedNodes({ flatten: true }); return given.length ? given : [...el.childNodes]; }
-    return [...(el.shadowRoot ?? el).childNodes];
-  };
-  const frameOf = (el: Element): Document | null => { try { return (el as HTMLIFrameElement).contentDocument; } catch { return null; } };
   /** Every element, also in frames of the portal and in components. */
   const all = (root: Node, found: Element[] = []): Element[] => {
     for (const node of root.nodeType === 1 ? inside(root as Element) : [...root.childNodes]) {
@@ -98,11 +100,11 @@ export function page(q: PageQuery, words: PageWords): unknown {
   }
 
   if (elements.some((el) => el.matches(words.loginForm ? `input[type="password"],${words.loginForm}` : 'input[type="password"]') && seen(el))) return { ...empty, stamp: "login", login: true };
-  const captcha = elements.some((el) => el.matches('iframe[src*="captcha" i],iframe[src*="turnstile" i],iframe[src*="challenges." i]') && seen(el) && area(el) > 2_500);
+  const captcha = elements.some((el) => el.matches('iframe[src*="captcha" i],iframe[src*="turnstile" i],iframe[src*="challenges." i]') && !el.closest(".grecaptcha-badge") && seen(el) && area(el) > 2_500);
 
   const WAITING = /^(cargando|cargant|carregant|carregando|kargatzen|itxaron|espere|esperando|agarde|espereu|un momento|procesando|buscando|recuperando)\b[^\d]{0,60}$/i;
   const SPINNER = /(^|[-_\s])(loading|spinner|loader|cargando|blockui)([-_\s]|$)/i;
-  const loading = document.readyState === "loading" || elements.some((el) => {
+  const loading = (document.readyState !== "complete" && location.href !== "about:blank") || elements.some((el) => {
     const cls = el.getAttribute("class") ?? "";
     const sign = el.matches('[aria-busy="true"],[role="progressbar"]:not([aria-valuenow]),ion-loading,ion-spinner,mat-spinner,mat-progress-bar[mode="indeterminate"]') || (SPINNER.test(cls) && (el.textContent ?? "").trim().length < 60);
     return (sign || (!el.childElementCount && WAITING.test(tidy(el.textContent ?? "")))) && !/^(BODY|HTML)$/.test(el.tagName) && seen(el) && area(el) > 0;
@@ -174,6 +176,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
     return "";
   };
 
+  const ACTS = /(anul|crear|cancel|elimin|borra|delete|remove|baja|confirm|reserv|solicit|logout|salir|desconect)/i;
   const FORM = 'input,select,textarea,[contenteditable="true"]';
   function control(el: El): void {
     const box = boxOf(el);
@@ -193,6 +196,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
     // A sign drawn by the page's style has no words. Its class often tells what it is.
     const drawn = [el, el.parentElement, el.firstElementChild].flatMap((e) => (e?.getAttribute("class") ?? "").split(/\s+/)).find((c) => /anul|elimin|cancel|borr|modific|edit|descarg|download|print|imprim|detal|ver|info|search|busc|close|cerrar|next|prev|menu|delete|trash|remove/i.test(c));
     name = tidy(name) || `no words${drawn ? `, sign "${drawn.replace(/[-_]+/g, " ")}"` : ""}${under ? `, under "${under}"` : ""}`;
+    // Words of the page must not look like a number of the tool.
+    name = name.replace(/\[(?=\d+:)/g, "(");
     const href = el.tagName === "A" ? (el as unknown as HTMLAnchorElement) : null;
     const plain = href && /^https?:$/.test(href.protocol) && !el.hasAttribute("onclick") && !href.href.endsWith("#") ? href : null;
     const off = real.disabled || el.getAttribute("aria-disabled") === "true" || /(^|[-_\s])disabled([-_\s]|$)/.test(el.getAttribute("class") ?? "");
@@ -202,17 +207,19 @@ export function page(q: PageQuery, words: PageWords): unknown {
       el, number: controls.length + 1, name: name.slice(0, 300), off,
       kind: type === "file" ? "file" : choice ? "choice" : isField ? "field" : plain ? "link" : "button",
       toggle: el.tagName === "SUMMARY" || el.getAttribute("role") === "tab" || (expanded !== null && !isField),
-      outside: Boolean(href && /^https?:$/.test(href.protocol) && !words.hosts.includes(href.host)), barred: Boolean(words.barred && el.closest(words.barred)), under, at: plain ? plain.host + plain.pathname : null,
+      outside: Boolean(href && /^https?:$/.test(href.protocol) && !words.hosts.includes(href.host)), barred: Boolean(words.barred && el.closest(words.barred)), under,
+      acts: Boolean(href && ACTS.test(decodeURI(href.protocol === "javascript:" ? href.href : href.pathname + href.search + href.hash))), opens: Boolean(words.opens && el.matches(words.opens)),
     });
     const on = isBox(real) ? real.checked : (el.getAttribute("aria-checked") ?? el.getAttribute("aria-selected") ?? el.getAttribute("aria-pressed")) === "true";
     const state = `${on ? " (chosen)" : type === "checkbox" ? " (not chosen)" : ""}${expanded === "false" ? " (closed)" : ""}${off ? " (off)" : ""}${/^\d{1,2}([:.]\d{2})?( |$)/.test(name) ? colour(el) : ""}`;
-    if (real.tagName === "SELECT") {
+    if (el.tagName === "TR") line += `[${number}: open this row${state}]`;
+    else if (real.tagName === "SELECT") {
       const options = [...(real as unknown as HTMLSelectElement).options].filter((o) => !o.disabled).map((o) => tidy(o.text)).filter(Boolean);
       const chosen = (real as unknown as HTMLSelectElement).selectedOptions[0];
       line += ` [${number}: choose ${name} = ${tidy(chosen?.text ?? "") || "nothing yet"}${state}. It can be: ${options.slice(0, 60).join(" | ")}${options.length > 60 ? ` | and ${options.length - 60} more` : ""}] `;
     } else if (isField && !choice) {
       const value = tidy(real.value ?? real.textContent ?? "");
-      line += ` [${number}: write ${name}${value ? ` = ${value.slice(0, 200)}` : ""}${state}] `;
+      line += ` [${number}: write ${name}${value ? ` = ${value}` : ""}${state}] `;
     } else if (children.length > 120 || (children.includes(" / ") && !/^(BUTTON|A)$/.test(el.tagName))) {
       // A whole card that can be pressed: its text is read like any other.
       flush();
@@ -224,27 +231,63 @@ export function page(q: PageQuery, words: PageWords): unknown {
 
   function cells(row: Element): Element[] { return [...row.children].filter((c) => /^T[HD]$/.test(c.tagName)); }
   /** A table, one line for each row. A cell that is empty stays empty, so that no value moves under another heading. */
-  function table(el: HTMLTableElement): void {
-    if (el.caption && seen(el.caption)) { walk(el.caption); flush(); }
-    const rows = [...el.rows].filter((r) => r.closest("table") === el);
+  function table(el: HTMLTableElement, free: boolean): void {
+    if (el.caption && seen(el.caption)) { walk(el.caption, free); flush(); }
+    // What is taken out of the page has no place in it. What is only invisible keeps its place.
+    const placed = (e: Element) => style(e).display !== "none";
+    const rows = [...el.rows].filter((r) => r.closest("table") === el && placed(r));
+    const nested = (cell: Element) => cell.querySelector("table") !== null;
+    const read = (cell: Element) => alone([cell], free).replaceAll("|", "¦") || (all(cell).some((e) => e.matches("img,svg,i,canvas") && seen(e) && area(e) > 20) ? "(a sign without words)" : "");
+    if (rows.some((r) => cells(r).some(nested))) {
+      // Mostly there to place things on the page.
+      for (const row of rows.filter(seen)) {
+        const own = cells(row).filter(placed);
+        if (own.length > 1 && !own.some(nested)) lines.push(own.map((c) => (seen(c) ? read(c) : "")).join(" | "));
+        else for (const cell of own) { const from = lines.length; if (seen(cell)) walk(cell, free); flush(); if (lines.length === from && own.length > 2) lines.push("(empty)"); }
+      }
+      return;
+    }
     const grid: (string | null)[][] = rows.map(() => []);
+    /** Where each column is on the page, by the first cell seen there. */
+    const at: DOMRect[] = [];
+    let certain = true;
     rows.forEach((row, y) => {
+      // A row that can be pressed as a whole gets a number of its own.
+      let mark = "";
+      if (!free && seen(row) && isControl(row)) { control(row as unknown as El); mark = `${tidy(line)} `; line = ""; }
+      const rest = rows.slice(y).filter((r) => r.parentElement === row.parentElement).length;
       let x = 0;
-      for (const cell of cells(row) as HTMLTableCellElement[]) {
+      for (const cell of cells(row).filter(placed) as HTMLTableCellElement[]) {
         while (grid[y]![x] !== undefined) x++;
-        const shown = seen(row) && seen(cell);
-        const text = shown ? alone([cell]).replaceAll("|", "¦") || (all(cell).some((e) => e.matches("img,svg,i,canvas") && seen(e) && area(e) > 20) ? "(a sign without words)" : "") : null;
-        for (let dy = 0; dy < Math.min(cell.rowSpan || 1, rows.length - y); dy++) for (let dx = 0; dx < cell.colSpan; dx++) grid[y + dy]![x + dx] = text === null ? null : !dy && !dx ? text : dy ? (dx ? "" : `${text} (same)`) : "";
+        const text = seen(row) && seen(cell) ? mark + read(cell) : null;
+        if (text !== null) mark = "";
+        const down = Math.min(cell.rowSpan || rest, rest);
+        for (let dy = 0; dy < down; dy++) for (let dx = 0; dx < cell.colSpan; dx++) grid[y + dy]![x + dx] = text === null ? null : !dy && !dx ? text : dy ? (dx ? "" : `${text} (same)`) : "";
+        if (text !== null && cell.colSpan === 1) {
+          const box = cell.getBoundingClientRect();
+          const middle = box.left + box.width / 2;
+          at[x] ??= box;
+          if (middle < at[x]!.left - 1 || middle > at[x]!.right + 1) certain = false;
+        }
         x += cell.colSpan;
       }
     });
     const width = Math.max(0, ...grid.map((r) => r.length));
     const columns = [...Array(width).keys()].filter((x) => grid.some((r) => typeof r[x] === "string"));
+    if (!certain) lines.push("(the tool is not certain which heading each value of the next table belongs to: look at it in the Chrome window)");
     grid.forEach((row, y) => {
       if (!seen(rows[y]!) || !columns.some((x) => row[x])) return;
-      lines.push(columns.length === 1 ? row[columns[0]!]! : columns.map((x) => row[x] ?? "").join(" | "));
+      lines.push(columns.length === 1 ? row[columns[0]!]! : columns.map((x) => row[x] ?? "").join(certain ? " | " : " / "));
     });
   }
+
+  /** The parts of a row that is no table: one of several with the same number of short parts side by side. */
+  const inLine = (el: Element): Element[] => {
+    const kids = [...el.children];
+    if (kids.length < 3 || !/flex|grid/.test(style(el).display)) return [];
+    const alike = [...(el.parentElement?.children ?? [])].filter((e) => e.className === el.className && e.children.length === kids.length).length > 1;
+    return alike && kids.every((k) => !/\n/.test(((k as HTMLElement).innerText ?? "").trim()) && (k.textContent ?? "").length < 120) && kids.every((k) => k.getBoundingClientRect().top < kids[0]!.getBoundingClientRect().bottom) ? kids : [];
+  };
 
   const front = elements.filter((el) => el.matches('dialog[open],[role="dialog"],[role="alertdialog"],[aria-modal="true"],.modal.show,.modal.in,.ui-dialog,.swal2-popup,ion-modal,ion-alert,ion-popover') && seen(el) && area(el) > 0 ||
     // Some pages open a question without calling it one: a box that stays in place, with a button, and that is no bar along an edge.
@@ -255,14 +298,28 @@ export function page(q: PageQuery, words: PageWords): unknown {
   function pseudo(el: Element, which: "::before" | "::after"): void {
     const style = el.ownerDocument.defaultView!.getComputedStyle(el, which);
     const content = style.content;
-    if (!/[\p{L}\p{N}]/u.test(content) || content === "none" || content === "normal" || ICONS.test(style.fontFamily)) return;
+    if (!/[\p{L}\p{N}]/u.test(content) || content === "none" || content === "normal" || isIcons(style.fontFamily)) return;
     const text = content.replace(/attr\(([\w-]+)\)/g, (_all, name: string) => JSON.stringify(el.getAttribute(name) ?? "")).match(/"((?:[^"\\]|\\.)*)"/g)?.map((s) => s.slice(1, -1)).join("");
     if (text && /[\p{L}\p{N}]/u.test(text)) line += ` ${text} `;
   }
 
+  /** Where the text before this one ends. */
+  let last: DOMRect | undefined;
   /** "free": inside a control, where nothing else gets a number. */
   function walk(node: Node, free = false): void {
-    if (node.nodeType === 3) { line += node.nodeValue; return; }
+    if (node.nodeType === 3) {
+      const text = node.nodeValue!.replace(/\[(?=\s*\d+\s*:)/g, "(");
+      if (text.trim()) {
+        const range = node.ownerDocument!.createRange();
+        range.selectNodeContents(node);
+        const boxes = range.getClientRects();
+        // Two texts that a person sees apart are no single word or number, also where the page has no space between them.
+        if (/\S$/.test(line) && /^\S/.test(text) && last && boxes[0] && (boxes[0].left - last.right > 1.5 || boxes[0].top > last.bottom - 1)) line += " ";
+        last = boxes[boxes.length - 1];
+      }
+      line += text;
+      return;
+    }
     if (node.nodeType !== 1) return;
     const el = node as El;
     if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|HEAD|LINK|META|OPTION|DATALIST)$/.test(el.tagName)) return;
@@ -273,7 +330,9 @@ export function page(q: PageQuery, words: PageWords): unknown {
     if (el.matches("img,svg,canvas,video,object,embed")) {
       const sign = signOf(el);
       if (sign) line += ` (${sign}) `;
-      if (/^(CANVAS|OBJECT|EMBED|VIDEO)$/.test(el.tagName) && area(el) > 10_000) { pictures++; flush(); lines.push("(here the page shows a picture or a document that the tool does not read)"); }
+      const words = [...el.querySelectorAll("text")].map((t) => t.textContent).join(" ");
+      if (words && !sign) line += ` ${words} `;
+      if ((/^(CANVAS|OBJECT|EMBED|VIDEO)$/i.test(el.tagName) || !sign) && area(el) > 20_000) { pictures++; flush(); lines.push("(here the page shows a picture or a document that the tool does not read)"); }
       return;
     }
     if (/^I?FRAME$/.test(el.tagName)) {
@@ -289,28 +348,34 @@ export function page(q: PageQuery, words: PageWords): unknown {
       return flush();
     }
     // The letters of a font of signs are only the name of a picture.
-    if (ICONS.test(css.fontFamily) && !el.childElementCount) { const sign = labelOf(el) || tidy(el.getAttribute("title") ?? ""); if (sign) line += ` (${sign}) `; return; }
+    if (isIcons(css.fontFamily) && !el.childElementCount) { const sign = labelOf(el) || tidy(el.getAttribute("title") ?? ""); if (sign) line += ` (${sign}) `; return; }
     if (!free && isControl(el)) { const block = !css.display.startsWith("inline"); if (block) flush(); control(el); if (block) flush(); return; }
-    if (el.tagName === "TABLE" && !free && !el.querySelector("table") && el.getAttribute("role") !== "presentation" && (el as unknown as HTMLTableElement).rows.length) { flush(); table(el as unknown as HTMLTableElement); return; }
-    if (el.getAttribute("role") === "row" && !free) {
-      const parts = all(el).filter((c) => /^(cell|gridcell|columnheader|rowheader)$/.test(c.getAttribute("role") ?? "") && seen(c));
-      if (parts.length > 1) { flush(); lines.push(parts.map((c) => alone([c]).replaceAll("|", "¦")).join(" | ")); return; }
-    }
+    if (el.tagName === "TABLE" && (el as unknown as HTMLTableElement).rows.length) { flush(); table(el as unknown as HTMLTableElement, free); return; }
+    // Rows made of other elements. A place without a value must be seen as empty, or the next value moves into it.
+    const parts = (el.getAttribute("role") === "row" ? all(el).filter((c) => /^(cell|gridcell|columnheader|rowheader)$/.test(c.getAttribute("role") ?? "")) : inLine(el)).filter((c) => style(c).display !== "none");
+    if (parts.length > 1) { flush(); lines.push(parts.map((c) => (seen(c) ? alone([c], free).replaceAll("|", "¦") : "")).join(" | ")); return; }
+    if (el.tagName === "DETAILS" && !(el as unknown as HTMLDetailsElement).open) { for (const child of el.children) if (child.tagName === "SUMMARY") { flush(); walk(child, free); flush(); } return; }
     // The words of a field are already its name.
     const own = el.tagName === "LABEL" && !free ? (el as unknown as HTMLLabelElement).control : null;
-    if (own && seen(own) && !labelOf(own)) { if (el.contains(own)) walk(own); return; }
+    if (own?.matches(FORM) && seen(own) && !labelOf(own)) { if (el.contains(own)) walk(own); return; }
     const block = !/^(inline|contents)/.test(css.display) || /^(LI|DT|DD)$/.test(el.tagName);
     if (block) flush();
     const heading = /^H[1-6]$/.test(el.tagName) || el.getAttribute("role") === "heading";
     const from = lines.length;
+    const struck = css.textDecorationLine.includes("line-through") && tidy(el.textContent ?? "") !== "";
+    if (struck) line += " (struck out: ";
+    // x10 with a raised 9 is not x109.
+    if ((el.tagName === "SUP" || css.verticalAlign === "super") && /\S$/.test(line)) line += "^";
     pseudo(el, "::before");
     for (const child of inside(el)) walk(child, free);
     pseudo(el, "::after");
+    if (struck) line += ") ";
     if (block) flush(); else line += /^(TD|TH)$/.test(el.tagName) ? " " : "";
     if (heading && !free && lines.length === from + 1) lines[from] = `# ${lines[from]}`;
   }
 
   for (const part of inFront) { lines.push("== In front of the page =="); reading = part; walk(part); flush(); }
+  const inFrontOf = controls.length;
   if (inFront.length) lines.push("== The page behind it ==");
   reading = undefined;
   walk(document.body);
@@ -321,7 +386,15 @@ export function page(q: PageQuery, words: PageWords): unknown {
   if (controls.some((c) => out.includes(plain(c.name))) || lines.some((l) => out.some((o) => o.includes(" ") && plain(l).includes(o)) || /\b(tu|su|la|teva|seva|vostra) sess?i[oó]n? (ha|s'ha) (caduca|expira)[dt]/i.test(l))) return { ...empty, stamp: "login", login: true };
 
   // Two lists of the same names on two days must not have the same stamp, but a clock must not change it.
-  const steady = lines.filter((l) => !/\b\d{1,2}:\d{2}:\d{2}\b|sesi[oó]n[^|]*\d/i.test(l)).join("\n");
+  // Only a line that is nothing but a clock of now, or the time left of a session.
+  const now = Date.now();
+  const isClock = (l: string) => {
+    if (l.includes("|") || /\[\d+: /.test(l) || l.length > 90) return false;
+    const [, h, m] = /^\D{0,30}(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\D{1,5})?(\d{1,2}):(\d{2}):\d{2}\D{0,10}$/.exec(l) ?? [];
+    if (h) return Math.abs(new Date(now).setHours(Number(h), Number(m)) - now) < 120_000;
+    return /(sesi[oó]n?|sessi[oó]).{0,40}(caduca|expira|termina|finaliza|cierra|queda|resta)|tiempo (restante|de sesi[oó]n)/i.test(l);
+  };
+  const steady = lines.filter((l) => !isClock(l)).join("\n");
   let [h1, h2] = [0xdeadbeef, 0x41c6ce57];
   for (const char of `${location.pathname}${location.hash}\n${steady}`) { const c = char.codePointAt(0)!; h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
   const stamp = [h1, h2].map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("");
@@ -336,7 +409,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
     const PAGER = /^(siguiente|següent|seguinte|hurrengoa|next|[›»>]+|p[aá]gina (siguiente|\d+)|mostrar m[aá]s|ver m[aá]s|cargar m[aá]s|m[aá]s resultados)$/i;
     const more = controls.some((c) => !c.off && (PAGER.test(c.name) || /pag(ina|ing|er)/i.test(c.el.closest("[class*='pagin' i]")?.className?.toString() ?? "") && /^\d+$/.test(c.name))) ||
       elements.some((el) => el.matches("cdk-virtual-scroll-viewport,ion-infinite-scroll:not([disabled]),.v-virtual-scroll") && seen(el));
-    return { stamp, title: tidy(document.title), lines, controls: controls.map((c) => ({ ...c, el: undefined })), loading, login: false, captcha, pdf: papers.length > 0, elsewhere: [...elsewhere], pictures, front: inFront.length > 0, more } satisfies Look;
+    return { stamp, title: tidy(document.title), lines, controls: controls.map((c) => ({ ...c, el: undefined })), loading, login: false, captcha, pdf: papers.length > 0, elsewhere: [...elsewhere], pictures, front: inFront.length ? inFrontOf : null, more } satisfies Look;
   }
 
   // From here on something is pressed or written, once, and only on the very page that the person saw.

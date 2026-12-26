@@ -339,6 +339,7 @@ export const pageNotes = (view: PageView, { sections, warn }: Region): string[] 
   ...(view.missing ? ["THE TOOL DID NOT FIND THE WAY to that part. This is only the page that is open now. This does NOT mean that there is nothing: look for its entry among the numbered buttons."] : []),
   ...(view.loading ? ["THE PAGE WAS STILL LOADING when the tool stopped waiting. What is missing here can still come: read the page again."] : []),
   ...(view.changed ? ["A button that can change something was pressed. Only what the site itself writes above says what happened. If it does not clearly say that the visit is booked or cancelled, this is UNKNOWN: look at the list of the visits, and do not press it again."] : []),
+  ...(view.late ? ["THIS DOCUMENT CAN BE ANOTHER ONE: something that was asked for before was still on its way. Compare its title and date with the one you wanted."] : []),
   ...(view.question ? ["The site waits for an answer to this question. 1 says yes to it, 2 says no."] : []),
   ...(view.more ? ["There seem to be more pages, or more than is shown: this is only what is on screen now."] : []),
   ...(view.pictures ? ["This page also shows a picture or a document that the tool does not read. The patient can see it in the Chrome window."] : []),
@@ -352,7 +353,7 @@ export const sectionList = ({ sections }: Region): string => Object.entries(SECT
 
 export const pageText = (view: PageView, region: Region): string => [
   `${region.portal} (${region.name})`, `Read: ${new Date(view.readAt).toLocaleString("en-GB")}`, "",
-  ...(view.lines.length ? view.lines.map(line) : ["(the page shows no text)"]), "",
+  ...(view.lines.length ? view.lines.map((l) => `  ${line(l)}`) : ["(the page shows no text)"]), "",
   ...pageNotes(view, region).map((n) => `Note: ${n}`),
   "Note: this is the text of the page as the site writes it. Compare it with the Chrome window before you rely on it.",
 ].join("\n");

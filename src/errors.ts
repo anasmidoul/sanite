@@ -49,7 +49,8 @@ export const ERRORS = {
   pressed_before: [48, "That button was already pressed on this very page, and the tool never presses twice something that can book or cancel. Look at the list of your visits first: salud appointments"],
   not_pressed: [49, "Nothing was pressed: that button is off, or something lies over it, or that is not one of its choices. To see the page as it is now: salud page"],
   view_changed: [50, "The page has changed since you saw it, so that number can mean something else now. Nothing was pressed. To see it as it is now: salud page"],
-  other_region: [51, "This session is for another region's portal, which does not have that command. To see what you can do there: salud open"],
+  other_region: [51, "That command does not work at the portal of this session. For La Meva Salut, see: salud help. For another region: salud open"],
+  pressed_unknown: [53, "THE BUTTON WAS PRESSED, and then something went wrong, so nobody knows what became of it: the visit can be booked or cancelled, or not. Do not press it again. First look at the list of your visits, or at the Chrome window: salud window"],
   no_region: [52, "The tool does not know that region. To see the ones it knows: salud regions"],
   unsupported: [19, "This version only works on macOS."],
 } as const satisfies Record<string, readonly [number, string]>;

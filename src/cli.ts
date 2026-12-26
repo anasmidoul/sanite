@@ -150,7 +150,7 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
       if (wanted && !region && !/^catal(unya|onia|una)$/.test(wanted)) throw new SaludError("no_region");
       return await login(options, ai, region);
     }
-    if (["open", "page", "press", "fill"].includes(args[0]!)) return await portal(typedArgs, options);
+    if (["open", "page", "press", "fill", "fill-yes"].includes(args[0]!)) return await portal(typedArgs, options);
     if (command === "mcp") return (await import("./mcp.ts")).serve(options), 0;
     // Somebody who can answer questions gets the booking step by step. A script gets the list.
     const asks = process.stdin.isTTY && process.stdout.isTTY;
@@ -213,6 +213,7 @@ async function portal([verb, ...rest]: string[], options: Options): Promise<numb
   };
   const known = verb === "open" && !rest.length ? undefined : await get([verb, ...rest].join(" "));
   if (!asks) { if (known) say(`Page ${known.stamp}`); return 0; }
+  const isSure = async (what: string) => /^(y|yes|s|si|sí)$/i.test((await prompt(`That can change something, such as book or cancel a visit. Do you want to ${what}? Type yes or no: `)).trim());
   for (let view = known; ; ) {
     const typed = (await prompt(`\n${view?.lines.length ? "Type a number to press that button, a number and words to write or choose there, or a part, like meds" : "Type a part, like meds"}. Press Enter to stop: `)).trim();
     if (!typed) return 0;
@@ -225,10 +226,15 @@ async function portal([verb, ...rest]: string[], options: Options): Promise<numb
       else if (words) view = await get(`fill ${number} ${view!.stamp} ${cleanWords(words)}`);
       else {
         const sure = view!.yes.includes(Number(number));
-        if (sure && !/^(y|yes|s|si|sí)$/i.test((await prompt("That button can change something, such as book or cancel a visit. Are you sure? Type yes or no: ")).trim())) { say("Nothing was pressed."); continue; }
+        if (sure && !(await isSure(`press "${line(view!.names[Number(number) - 1]!)}"`))) { say("Nothing was pressed."); continue; }
         view = await get(`press ${number} ${view!.stamp}${sure ? " yes" : ""}`);
       }
     } catch (error) {
+      if (words && codeOf(error) === "needs_yes") {
+        if (!(await isSure(`choose "${words}"`))) { say("Nothing was chosen."); continue; }
+        try { view = await get(`fill-yes ${number} ${view!.stamp} ${cleanWords(words)}`); } catch (e) { tell(`salud: ${named(messageOf(e))}`); }
+        continue;
+      }
       if (["cancelled", "session_closed", "not_logged_in"].includes(codeOf(error))) throw error;
       tell(`salud: ${named(messageOf(error))}`);
     }

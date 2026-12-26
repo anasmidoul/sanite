@@ -35,6 +35,8 @@ export interface Options {
   settleMs: number;
   /** How long a page of another region's portal must stand still, with nothing on its way, before the tool believes that it is finished. */
   quietMs: number;
+  /** After how long the tool no longer waits for one answer that the page asked for, and says that it still can come. */
+  slowMs: number;
   /** How long LMS must keep saying "nothing here" before the tool believes it. */
   emptyMs: Record<Screen, number>;
 }
@@ -62,6 +64,7 @@ export const PRODUCTION: Options = {
   detourMs: 8_000,
   settleMs: 6_000,
   quietMs: 1_500,
+  slowMs: 20_000,
   // LMS's medication page can show its "nothing prescribed" text while the list is still loading. The others do not.
   emptyMs: { meds: 30_000, "previous-meds": 3_000, appointments: 3_000, "past-appointments": 3_000, reports: 3_000, notifications: 3_000, diagnoses: 3_000, "past-diagnoses": 3_000, "waiting-lists": 3_000 },
 };

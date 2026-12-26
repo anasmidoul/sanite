@@ -1,28 +1,29 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Control } from "../src/page.ts";
-import { type Region, risk } from "../src/regions.ts";
+import { risk, riskyChoice } from "../src/regions.ts";
 import { client, read, sleep, until } from "./harness.ts";
 import { pdf, TABLE } from "./pdfs.ts";
-import { type Pages, RegionWorld } from "./region.ts";
+import { small as world } from "./region.ts";
 
-/** The engine for the other regions, on small invented pages that hold one difficulty each. */
-async function world(pages: Pages, steps: (w: RegionWorld) => Promise<void>, change: Partial<Region> = {}, login = true) {
-  const sections = Object.fromEntries((["appointments", "reports", "labs", "book", "meds"] as const).filter((s) => pages[`${s}.html`]).map((s) => [s, { url: `https://portal.test/${s}.html` }]));
-  const w = await RegionWorld.open("invented", { pages: { "home.html": "<h1>Inicio</h1><p>ANA INVENTADA</p>", ...pages }, change: { sections, ...change } });
-  try { if (login) await w.login(); await steps(w); } finally { await w.close(); }
-}
-const button = (name: string, more: Partial<Control> = {}): Control => ({ number: 1, name, kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", at: null, ...more });
+const button = (name: string, more: Partial<Control> = {}): Control => ({ number: 1, name, kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, opens: false, ...more });
 
 test("what a button may do is judged by its words, and what nobody knows needs a yes", () => {
   const of = (list: (string | Control)[], region = {}) => list.map((c) => risk(typeof c === "string" ? button(c) : c, region));
   const all = (level: string, list: (string | Control)[], region = {}) => assert.deepEqual(of(list, region), list.map(() => level), JSON.stringify(list));
+  // What an independent review found.
+  all("yes", ["10:45h", "9.30h", "15 de mayo 09:30h", "Primera cita disponible", "Consulta telefónica", "Volver a citarme", "Volver y liberar la hora", "1 Sí", "Descargar y dar por recibido", "Cerrar trámite"]);
+  all("yes", ["09:30", "Sí, anular la cita", "Enviar", "Solicitar cita", "Pedir esta cita", "Reserva", "Renovar receta", "Elimina la cita", "Esborrar", "Acceptar", "Ezabatu", "Baliogabetu", "Baieztatu", "Berretsi", "Eskatu", "Sí", "Continuar", "no words"].map((name) => button(name, { kind: "link" })));
+  all("yes", ["Anular cita", "10:30", "Dono el meu consentiment", "Acceptar les condicions", "Estic d'acord", "Estoy de acuerdo", "Onartzen dut"].map((name) => button(name, { kind: "choice" })));
+  all("never", ["Aldatu medikua", "Ezkutatu", "Agochar informe", "Modificar les meues dades"]);
+  all("free", ["Ver informe de Cardiología", "Descargar B", "12 (2033-05-12)", "12 (Dijous, 12 de maig de 2033)", "Página 3", button("Cardiología 10:30 Hospital", { toggle: true }), button("Cardiología 10:30 Hospital", { opens: true })]);
+  assert.deepEqual(["Anular cita", "10:30", "Fiebre", "Presencial"].map(riskyChoice), [true, true, false, false]);
   all("free", ["Ver detalle", "Volver", "Buscar", "3", "Más citas", "Mostrar informe", "Veure", "Descargar", "Atención Primaria"].slice(0, 8));
   all("yes", ["Confirmar", "Aceptar", "Anular cita", "Cancelar", "Reservar", "Pedir cita", "Siguiente", "Zimbra", "SI", "OK", "10:30", "Ver y confirmar", "Modificar cita", "no words, sign \"fa x\""]);
   all("never", ["Ocultar informe", "Cambiar de médico", "Canviar de metge", "Cerrar sesión", "Tancar sessió", "Desconectar", "Donante de órganos", "Voluntades anticipadas", "Firmar", "Modificar mis datos", "Cambiar contraseña", "Mantener sesión", "Encuesta de satisfacción", "Pagar"]);
   all("never", [button("Ver", { outside: true }), button("Ver", { barred: true }), button("Foto", { kind: "file" }), button("no words, under \"Oculto\"", { kind: "choice" })]);
-  all("free", [button("Citas", { kind: "link", at: "x/citas" }), button("Motivo", { kind: "field" }), button("Fiebre", { kind: "choice" })]);
-  all("yes", [button("Ir", { kind: "link", at: "x/anulaCita.do" }), button("Acepto las condiciones", { kind: "choice" }), button("Anular", { kind: "link", at: "x/y" })]);
+  all("free", [button("Citas", { kind: "link" }), button("Motivo", { kind: "field" }), button("Fiebre", { kind: "choice" })]);
+  all("yes", [button("Ir", { kind: "link", acts: true }), button("Acepto las condiciones", { kind: "choice" }), button("Anular", { kind: "link" })]);
   all("free", ["Continuar"], { steps: ["CONTINUAR"] });
   all("never", ["Continuar"], { steps: ["Continuar"], never: ["continuar"] });
   all("never", [button("Entrar", { under: "Oculto" })], { neverUnder: ["Oculto"] });

@@ -6,7 +6,7 @@ import { SaludError } from "./errors.ts";
 import { sessionDir } from "./files.ts";
 import type { Lms, Person, Reader } from "./lms.ts";
 import { type Control, type Look, page, type PageQuery, type PageWords, type Pressed } from "./page.ts";
-import { plainWords, type Region, risk, type Section } from "./regions.ts";
+import { plainWords, type Region, risk, riskyChoice, type Section } from "./regions.ts";
 import { Window } from "./window.ts";
 
 /** What the session process needs from whoever drives the window. */
@@ -14,15 +14,16 @@ export type Driver = Pick<Lms, "signedIn" | "findTab" | "person" | "unsent" | "s
 
 /** A page as the patient would see it. "yes" and "never": the numbers of the buttons that need a yes, and of those that the tool does not press. */
 export interface PageView {
-  readAt: string; stamp: string; title: string; lines: string[]; yes: number[]; never: number[];
+  readAt: string; stamp: string; title: string; lines: string[]; /** Of each button, in the order of their numbers. */ names: string[]; yes: number[]; never: number[];
   /** The part that was asked for. "missing": its entry was not found, so this is only the page that was open. */ section: Section | null; missing: boolean;
   /** It was still loading when the tool stopped waiting. */ loading: boolean; more: boolean; pictures: number; elsewhere: string[];
   /** A question of the browser itself. The page waits for it. */ question: boolean;
   /** A button that can change something was pressed just before. */ changed: boolean;
+  /** The document can be the one of an earlier press, which was still on its way. */ late: boolean;
   /** The PDF that opened, in base64. "other": a file that is no PDF, or could not be read. */ pdf: string | "other" | null;
 }
 
-export type PortalCommand = { do: "open"; section: Section } | { do: "page" } | { do: "press"; number: number; stamp: string; yes: boolean } | { do: "fill"; number: number; stamp: string; value: string };
+export type PortalCommand = { do: "open"; section: Section } | { do: "page" } | { do: "press"; number: number; stamp: string; yes: boolean } | { do: "fill"; number: number; stamp: string; value: string; yes: boolean };
 
 const LOG_OUT = /^(cerrar|pechar|tancar|finalizar|terminar)( la| mi| tu)? sess?ion?$|^(desconectar(se)?|desconexion|salir|sair|sortir|itxi saioa|saioa itxi|amaitu saioa|irten)$/;
 const LARGEST = 20 << 20;
@@ -43,11 +44,14 @@ export class Portal implements Driver {
   #opened: string[] = [];
   #session: string | undefined;
   #world: number | undefined;
-  #wentToLogin = false;
   /** What was pressed after a yes, and on which page, since the visits were last looked at. */
   #pressed = new Set<string>();
   /** Whether a question of this page was answered since its part was opened. */
   #asked = false;
+  /** Something that a press asked for was still on its way when the tool stopped waiting. */
+  #late = false;
+  /** When the tool came to a new tab: what that tab asked for before is not counted. */
+  #fresh = 0;
   cancelled = false;
 
   constructor(chrome: Chrome, options: Options) {
@@ -83,8 +87,8 @@ export class Portal implements Driver {
   async signedIn(): Promise<boolean> {
     const tabs = await this.#tabs();
     if (!tabs.length) throw new SaludError("session_closed");
-    this.#wentToLogin ||= tabs.some((t) => t.place === "login" || t.place === "away");
-    return tabs.some((t) => t.place === "inside" || (t.place === "in" && this.#wentToLogin && !this.#region.inside));
+    // Of any other page only the patient can say that they are logged in.
+    return tabs.some((t) => t.place === "inside");
   }
 
   /** First contact with a page: after the patient pressed Enter, or said that they are in, or once a page is there that only who is logged in sees. */
@@ -122,6 +126,7 @@ export class Portal implements Driver {
   async #detach(): Promise<void> {
     const sessionId = this.#session;
     this.#session = this.#world = undefined;
+    this.#late ||= this.#chrome.running.size > 0;
     this.#chrome.running.clear();
     if (sessionId) await this.#chrome.send("Target.detachFromTarget", { sessionId }).catch(() => {});
   }
@@ -130,6 +135,7 @@ export class Portal implements Driver {
     if (tab === this.#tab) return;
     await this.#detach();
     this.#tab = tab;
+    this.#fresh = tab === this.#home ? 0 : Date.now();
   }
 
   async #attach(): Promise<void> {
@@ -156,8 +162,8 @@ export class Portal implements Driver {
     try {
       await this.#attach();
       this.#world ??= (await this.#chrome.send("Page.createIsolatedWorld", { frameId: this.#tab, worldName: "salud" }, this.#session)).executionContextId as number;
-      const { hosts, login, loginForm, loginWords, neverAt, pressable } = this.#region;
-      const words: PageWords = { hosts, login, loginForm, loginWords, barred: neverAt, pressable };
+      const { hosts, login, loginForm, loginWords, neverAt, opensAt, pressable } = this.#region;
+      const words: PageWords = { hosts, login, loginForm, loginWords, barred: neverAt, opens: opensAt, pressable };
       const expression = `(${page.toString()})(${JSON.stringify(query)},${JSON.stringify(words)})`;
       const asked = new Promise<undefined>((resolve) => { this.#chrome.onDialog = () => resolve(undefined); });
       const run = this.#chrome.send("Runtime.evaluate", { expression, contextId: this.#world, returnByValue: true, awaitPromise: true, userGesture: query.op === "press" }, this.#session);
@@ -178,10 +184,10 @@ export class Portal implements Driver {
   #question(): Look | undefined {
     const { dialog } = this.#chrome;
     if (!dialog) return undefined;
-    const button = (number: number, name: string): Control => ({ number, name, kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", at: null });
+    const button = (number: number, name: string): Control => ({ number, name, kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, opens: false });
     return {
       stamp: createHash("sha256").update(dialog.message).digest("hex").slice(0, 16), title: "", lines: ["The site asks:", ...dialog.message.split("\n").filter(Boolean), "[1: OK]", "[2: Cancel]"],
-      controls: [button(1, "OK"), button(2, "Cancel")], loading: false, login: false, captcha: false, pdf: false, elsewhere: [], pictures: 0, front: true, more: false,
+      controls: [button(1, "OK"), button(2, "Cancel")], loading: false, login: false, captcha: false, pdf: false, elsewhere: [], pictures: 0, front: 2, more: false,
     };
   }
 
@@ -229,10 +235,13 @@ export class Portal implements Driver {
         if (look) {
           if (look.stamp !== last?.stamp) since = Date.now();
           last = look;
-          // One that has been running for long is a line that the page keeps open.
-          for (const [id, at] of this.#chrome.running) if (Date.now() - at > 20_000) this.#chrome.running.delete(id);
+          // One that has been running for long can be a line that the page keeps open, or an answer that is slow. The page is then shown as not finished.
+          const running = [...this.#chrome.running.values()];
           const quiet = Math.min(Date.now() - since, Date.now() - this.#chrome.lastRequest);
-          if (!look.loading && !this.#chrome.running.size && quiet > this.#options.quietMs) {
+          const enough = this.#fresh && !look.pdf ? this.#options.quietMs * 4 : this.#options.quietMs;
+          if (!look.loading && running.every((at) => Date.now() - at > this.#options.slowMs) && quiet > enough) {
+            this.#fresh = 0;
+            if (running.length) return { ...look, loading: true };
             if (look.pdf || look.captcha || scrolled === look.lines.length || !(await this.#ask({ op: "scroll" }))) return look;
             scrolled = look.lines.length;
             since = Date.now();
@@ -242,7 +251,7 @@ export class Portal implements Driver {
         await this.#detach();
         lost ??= Date.now();
         // A portal can pass through its login host for a moment.
-        if (Date.now() - lost > this.#options.detourMs) throw new SaludError(place === "login" || this.#wentToLogin ? "portal_login" : "blocked");
+        if (Date.now() - lost > this.#options.detourMs) throw new SaludError("portal_login");
       }
       if (Date.now() > end) {
         if (last) return { ...last, loading: true };
@@ -254,7 +263,7 @@ export class Portal implements Driver {
 
   #risk(control: Control) { return this.#chrome.dialog ? (control.number === 1 ? "yes" : "free") : risk(control, this.#region); }
 
-  async #view(section: Section | null = null, { missing = false, changed = false, pdf = null as PageView["pdf"] } = {}): Promise<PageView> {
+  async #view(section: Section | null = null, { missing = false, changed = false, pdf = null as PageView["pdf"], late = false } = {}): Promise<PageView> {
     const look = await this.#settle();
     if (look.captcha) throw new SaludError("blocked");
     const file = pdf ?? (look.pdf ? ((await this.#ask<{ file: string | null }>({ op: "file" }))?.file ?? "other") : null);
@@ -262,7 +271,7 @@ export class Portal implements Driver {
     const of = (level: string) => look.controls.filter((c) => this.#risk(c) === level).map((c) => c.number);
     return {
       readAt: new Date().toISOString(), stamp: look.stamp, title: look.title, lines: [...(notices.length ? ["== The site said ==", ...notices, "== The page =="] : []), ...look.lines],
-      yes: of("yes"), never: of("never"), section, missing, loading: look.loading, more: look.more, pictures: look.pictures, elsewhere: look.elsewhere, question: Boolean(this.#chrome.dialog), changed, pdf: file,
+      names: look.controls.map((c) => c.name), yes: of("yes"), never: of("never"), section, missing, loading: look.loading, more: look.more, pictures: look.pictures, elsewhere: look.elsewhere, question: Boolean(this.#chrome.dialog), changed, pdf: file, late,
     };
   }
 
@@ -278,17 +287,33 @@ export class Portal implements Driver {
     if (level === "never") throw new SaludError("never_pressed");
     if (command.do === "fill") {
       if (!["field", "choice"].includes(control.kind)) throw new SaludError("not_pressed");
-      this.#pressedOr(await this.#ask<Pressed>({ op: "fill", stamp, number, value: command.value }));
-      return this.#view();
+      const sure = control.kind === "choice" && riskyChoice(command.value);
+      if (sure && !command.yes) throw new SaludError("needs_yes");
+      return this.#sent(sure, async () => {
+        this.#pressedOr(await this.#ask<Pressed>({ op: "fill", stamp, number, value: command.value }));
+        return this.#view(null, { changed: sure });
+      });
     }
     if (level === "yes" && !command.yes) throw new SaludError("needs_yes");
     // On some pages a question that was closed still answers together with the next one, for another visit.
-    if (level === "yes" && this.#region.oneQuestion && this.#asked && !look.front) throw new SaludError("view_changed");
-    this.#asked ||= look.front;
+    const behind = look.front === null || number > look.front;
+    if (level === "yes" && this.#region.oneQuestion && behind && (this.#asked || look.front !== null)) throw new SaludError("view_changed");
     const once = `${stamp} ${number}`;
     if (level === "yes" && reader === "ai" && this.#pressed.has(once)) throw new SaludError("pressed_before");
-    if (level === "yes") this.#pressed.add(once);
-    return this.#view(null, { changed: level === "yes", pdf: await this.#press(stamp, number) });
+    return this.#sent(level === "yes", async () => {
+      const late = this.#late;
+      const pdf = await this.#press(stamp, number, () => { this.#asked ||= !behind; if (level === "yes") this.#pressed.add(once); });
+      if (pdf) this.#late = false;
+      return this.#view(null, { changed: level === "yes", pdf, late: late && pdf !== null });
+    });
+  }
+
+  /** Whatever goes wrong after such a press, the answer must say that it was pressed. */
+  async #sent(sure: boolean, press: () => Promise<PageView>): Promise<PageView> {
+    try { return await press(); } catch (error) {
+      const known = error instanceof SaludError && ["view_changed", "never_pressed", "not_pressed"].includes(error.code);
+      throw sure && !known ? new SaludError("pressed_unknown") : error;
+    }
   }
 
   /** No answer means that the page moved on at once, which a press can do. */
@@ -298,11 +323,12 @@ export class Portal implements Driver {
   }
 
   /** Presses once. What it opens, a tab or a file, is followed. */
-  async #press(stamp: string, number: number): Promise<PageView["pdf"]> {
+  async #press(stamp: string, number: number, done = () => {}): Promise<PageView["pdf"]> {
     if (this.#chrome.dialog) return this.#answer(number === 1).then(() => null);
     const files = new Set(readdirSync(this.#downloads));
     const tabs = new Set((await this.#tabs()).map((t) => t.id));
     this.#pressedOr(await this.#ask<Pressed>({ op: "press", stamp, number }));
+    done();
     this.#chrome.lastRequest = Date.now();
     // A file or a tab can take a moment to appear.
     for (const end = Date.now() + this.#options.quietMs; Date.now() < end && !this.#chrome.dialog; await sleep(100)) if (readdirSync(this.#downloads).some((f) => !files.has(f))) break;
@@ -382,13 +408,13 @@ export class Portal implements Driver {
   }
 
   /** A control with exactly one of these names, or whose name begins with it. "A > B": the one named B that has A beside it. */
-  async #entry(names: string[], menu = false): Promise<{ stamp: string; number: number; menu: boolean } | undefined> {
+  async #entry(names: string[], menu = false, leaving = false): Promise<{ stamp: string; number: number; menu: boolean } | undefined> {
     if (!names.length) return undefined;
     const look = await this.#settle();
     const wanted = names.map((n) => n.split(" > ").map(plainWords) as [string, string?]);
-    const usable = look.controls.filter((c) => !c.off && !["field", "file"].includes(c.kind) && !c.barred && !c.outside);
+    const usable = look.controls.filter((c) => !c.off && !["field", "file"].includes(c.kind) && !c.barred && !c.outside && (leaving || this.#risk(c) !== "never"));
     const is = (c: Control, fits: (name: string, w: string) => boolean) => wanted.some(([a, b]) => (b === undefined ? fits(plainWords(c.name), a) : fits(plainWords(c.name), b) && plainWords(c.under).includes(a)));
-    const found = usable.find((c) => is(c, (name, w) => name === w)) ?? usable.find((c) => is(c, (name, w) => name.startsWith(`${w} `)));
+    const found = usable.find((c) => is(c, (name, w) => name === w)) ?? usable.find((c) => is(c, (name, w) => name.startsWith(`${w} `) && (this.#risk(c) === "free" || /^[\d ]+$/.test(name.slice(w.length)))));
     return found && { stamp: look.stamp, number: found.number, menu };
   }
 
@@ -398,12 +424,12 @@ export class Portal implements Driver {
     await this.#use(this.#home);
     for (const name of this.#region.logOut ?? [""]) {
       let look = await this.#settle();
-      let button = name ? await this.#entry([name]) : look.controls.find((c) => !c.off && LOG_OUT.test(plainWords(c.name)));
+      let button = name ? await this.#entry([name], false, true) : look.controls.find((c) => !c.off && LOG_OUT.test(plainWords(c.name)));
       if (!button) {
         const menu = await this.#entry(this.#region.menu ?? []);
         if (menu) await this.#ask({ op: "press", stamp: menu.stamp, number: menu.number });
         look = await this.#settle();
-        button = name ? await this.#entry([name]) : look.controls.find((c) => !c.off && LOG_OUT.test(plainWords(c.name)));
+        button = name ? await this.#entry([name], false, true) : look.controls.find((c) => !c.off && LOG_OUT.test(plainWords(c.name)));
       }
       if (!button) return false;
       await this.#ask({ op: "press", stamp: look.stamp, number: button.number });

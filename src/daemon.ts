@@ -54,15 +54,15 @@ const isAiCommand = (text: string): text is AiCommand => {
 };
 
 /** The commands for the portals of the other regions, with "ai " in front if an AI asks. The stamp names the page on which that number was seen. */
-export type PortalLine = `${"" | "ai "}${`open ${Section}` | "page" | `press ${number} ${string}` | `fill ${number} ${string} ${string}`}`;
+export type PortalLine = `${"" | "ai "}${`open ${Section}` | "page" | `press ${number} ${string}` | `fill${"" | "-yes"} ${number} ${string} ${string}`}`;
 const portalLine = (text: string): PortalCommand | undefined => {
-  const [, verb, rest = ""] = /^(?:ai )?(open|page|press|fill)(?: (.*))?$/.exec(text) ?? [];
+  const [, verb, rest = ""] = /^(?:ai )?(open|page|press|fill|fill-yes)(?: (.*))?$/.exec(text) ?? [];
   if (verb === "page" && !rest) return { do: "page" };
   if (verb === "open" && Object.hasOwn(SECTIONS, rest)) return { do: "open", section: rest as Section };
   const [, number, stamp, more] = /^([1-9]\d{0,3}) ([0-9a-f]{16})(?: (.*))?$/.exec(rest) ?? [];
   if (!number || !stamp) return undefined;
   if (verb === "press" && (more === undefined || more === "yes")) return { do: "press", number: Number(number), stamp, yes: more === "yes" };
-  return verb === "fill" && more && isWords(more) ? { do: "fill", number: Number(number), stamp, value: more } : undefined;
+  return verb?.startsWith("fill") && more && isWords(more) ? { do: "fill", number: Number(number), stamp, value: more, yes: verb === "fill-yes" } : undefined;
 };
 const isPortalLine = (text: string): text is PortalLine => portalLine(text) !== undefined;
 /** What works the same in every session. */
@@ -171,7 +171,7 @@ export async function runDaemon(options: Options): Promise<void> {
       return await (running as Promise<T>);
     } catch (error) {
       const sends = state === "waiting for login" || reader === "ai" ? [] : ["still_sending", "no_list", "several_tabs", "login_unfinished"]; // These send the person to the window.
-      if (["blocked", "page_changed", "person_unclear", "person_changed", "portal_login", ...sends].includes(codeOf(error))) await active.showWindow();
+      if (["blocked", "page_changed", "person_unclear", "person_changed", "portal_login", "pressed_unknown", ...sends].includes(codeOf(error))) await active.showWindow();
       throw error;
     } finally {
       await active.release().catch(() => {});
@@ -335,7 +335,7 @@ export async function runDaemon(options: Options): Promise<void> {
     socket.on("close", () => { if (owns) lms?.cancel(); });
     socket.on("data", async (chunk: string) => {
       input += chunk;
-      if (input.length > (/^(ai )?(book send|fill) /.test(input) ? 400 : 64)) return socket.destroy();
+      if (input.length > (/^(ai )?(book send|fill|fill-yes) /.test(input) ? 400 : 64)) return socket.destroy();
       if (!input.endsWith("\n")) return;
       socket.removeAllListeners("data").resume();
       const command = input.slice(0, -1);
@@ -403,6 +403,7 @@ export async function runDaemon(options: Options): Promise<void> {
   // Until the login is settled, this process lives only as long as the terminal command that started it.
   let settled = false;
   let candidate: Person | undefined;
+  let polling: Promise<Person> | undefined;
   const attach = async () => {
     try {
       return (candidate = await exclusive(async (l) => {
@@ -425,6 +426,7 @@ export async function runDaemon(options: Options): Promise<void> {
   /** Until LMS's own pages are there. What is wrong then can pass, such as a page that still loads: it is only told if it lasts. */
   const waitForLogin = async () => {
     for (let wrong: number | undefined; ; await new Promise((r) => { setTimeout(r, 1_000); })) {
+      if (settled) return candidate!; // The patient said it meanwhile.
       if (!(await lms!.signedIn())) { wrong = undefined; continue; }
       try {
         return await attach();
@@ -440,8 +442,8 @@ export async function runDaemon(options: Options): Promise<void> {
     if (message === "attach" || message === "wait for ai" || message === "ready for ai") {
       try {
         if (message === "attach") return reply({ ok: true, data: await attach() });
-        const found = message === "ready for ai" ? await attach() : await waitForLogin();
-        await confirm(true);
+        const found = message === "ready for ai" ? await attach() : await (polling ??= waitForLogin().finally(() => { polling = undefined; }));
+        if (!settled) await confirm(true);
         reply({ ok: true, data: found.representedBy === null });
       } catch (error) {
         reply({ ok: false, error: codeOf(error) });
