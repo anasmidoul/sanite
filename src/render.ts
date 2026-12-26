@@ -3,12 +3,12 @@ import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Screen } from "./labe
 import type { Appointment, Finished, Medication, Notification, OpenedReport, PastVisit, Person, ReadResult, Report } from "./lms.ts";
 import type { PdfPage } from "./pdf.ts";
 
-/** Page text is untrusted: drops terminal control characters and characters that reorder text. Keeps line breaks. */
+/** Page text is untrusted: drops terminal control characters, and characters that reorder or hide text. Keeps line breaks. */
 export const clean = (s: string) =>
   // oxlint-disable-next-line no-control-regex
-  s.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/\t/g, " ").replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]/g, "");
+  s.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/\t/g, " ").replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu, "");
 
-const deepClean = (value: unknown): unknown =>
+export const deepClean = (value: unknown): unknown =>
   typeof value === "string" ? clean(value) : Array.isArray(value) ? value.map(deepClean) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, deepClean(v)])) : value;
 
 const HOSPITAL = "Medicines dispensed by a hospital are not shown in La Meva Salut.";
@@ -36,22 +36,25 @@ const PARTIAL = "This list has more pages than the tool can read. It is PARTIAL.
 const MISCOUNT = "The number of items read does not match La Meva Salut's own count, or it gave none. This list may be PARTIAL. Check it in the Chrome window.";
 const partial = (screen: Screen) => (screen === "reports" || screen === "notifications" ? MISCOUNT : PARTIAL);
 
-export function json(result: ReadResult): string {
-  const { screen, readAt, person, items, allPagesRead, lmsNotices, period } = result;
-  return JSON.stringify(deepClean({
+/** Everything but the person's name. */
+export const envelope = ({ screen, readAt, items, allPagesRead, lmsNotices, period }: Omit<ReadResult, "person">) =>
+  deepClean({
     schemaVersion: 1,
     source: "La Meva Salut",
     kind: KINDS[screen][0],
     readAt,
-    person: person.name,
-    representedBy: person.representedBy,
     status: items.length ? "ok" : "empty",
     ...(period === undefined ? {} : { period }),
     allPagesRead,
     lmsNotices,
     limits: [...(allPagesRead ? [] : [partial(screen)]), ...(items.length ? [] : [EMPTY]), ...LIMITS[screen]],
     items,
-  }), null, 2);
+  }) as { limits: string[]; items: object[]; [key: string]: unknown };
+
+export function json(result: ReadResult): string {
+  const { items, ...rest } = envelope(result);
+  const { name, representedBy } = result.person;
+  return JSON.stringify({ ...rest, ...(deepClean({ person: name, representedBy }) as object), items }, null, 2);
 }
 
 export function human(result: ReadResult): string {
@@ -81,6 +84,11 @@ export const inWindow = ({ person, readAt, report: r }: OpenedReport) => [
 /** Breaks a line that starts at the margin and has no columns to keep, so that the terminal does not break it at its own first column. */
 const fold = (text: string, columns: number) => (/^ |\S {2}/.test(text) ? [text] : text.match(new RegExp(`.{1,${Math.max(20, columns - 3)}}(?= |$)|.{${Math.max(20, columns - 3)}}`, "gu")) ?? [text]).map((l) => `   ${l.trimEnd()}`.trimEnd());
 
+export const REPORT_NOTES = [
+  "this is the text of the report as it is written. Colours, drawings and marks are not shown. Text that is hidden on the page, for example white on white, is printed too.",
+  "before you rely on a value, compare it with the original: repeat the command with --window at the end.", "only a health professional can interpret the results.",
+];
+
 /** The text of one report. Every line of the page is set in, so it can never look like a line of this tool. */
 export function opened({ person, readAt, report: r }: OpenedReport, pages: PdfPage[], columns: number): string {
   const out = [...heading(person, readAt), "", ...report(r), ""];
@@ -92,8 +100,7 @@ export function opened({ person, readAt, report: r }: OpenedReport, pages: PdfPa
     if (page.pictures) out.push(`Note: this page also has ${page.pictures} picture(s). What they show is not printed here.`);
     out.push("");
   }
-  out.push("Note: this is the text of the report as it is written. Colours, drawings and marks are not shown. Text that is hidden on the page, for example white on white, is printed too.",
-    "Note: before you rely on a value, compare it with the original: repeat the command with --window at the end.", "Note: only a health professional can interpret the results.");
+  out.push(...REPORT_NOTES.map((n) => `Note: ${n}`));
   return out.join("\n");
 }
 

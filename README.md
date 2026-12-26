@@ -17,6 +17,7 @@ in your terminal. It only reads. It never asks for your password, and it cannot 
   your access if you break the terms. That risk falls on you, the patient. Read them and decide for yourself.
 - **Don't run it inside an AI assistant unless you mean to share the result.** If you run `salud` from Claude Code,
   Cursor, Codex or a similar tool, everything it prints is sent to that AI provider. Use a separate terminal app.
+  To let an AI read on purpose, see [Use with an AI assistant](#use-with-an-ai-assistant).
 - **Use it only for a record you are allowed to see**: your own, or one La Meva Salut lets you open as a representative.
 - **It has only been tried briefly on a real account.** No real prescription, appointment or report has been checked
   field by field yet. See [What was tested](#what-was-tested).
@@ -66,6 +67,7 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud reports 3` | The text of report number 3, laid out as on its pages. If it cannot be read for certain, it shows no values and says why |
 | `salud reports 3 --window` | Opens the original of report number 3 in a new tab of the Chrome window |
 | `salud notifications [--json]` | Date, title and text of every notification, whether La Meva Salut shows it as unread, and the text of its link if it shows one. It opens none of them |
+| `salud login --ai` | The same as `login`, and for this session an AI program may read your record. See [below](#use-with-an-ai-assistant) |
 | `salud status` | Whether a session is open. Shows no health data |
 | `salud logout` | Presses La Meva Salut's own "Tancar sessió" and accepts its question, closes Chrome and deletes the profile |
 | `salud inspect meds` | The structure of a page without your data, to [report a problem](#reporting-a-problem). Also for `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` and `booking` |
@@ -116,6 +118,7 @@ Every failure has its own message on the error output and its own exit code, and
 | 20 / 21 / 22 | No report with that number / it has no document / the list changed, so the number may mean another report |
 | 23 / 24 / 25 | The report is a picture / cannot be read for certain / is damaged, locked or too large. No values are shown |
 | 26 | La Meva Salut shows no link to that page. It does not mean there is nothing to see |
+| 27 / 28 | Only for AI programs: you have not allowed access in this session / the answer is too long |
 | 29 | `inspect page` only: the structure of this page could give away the reason for your visit |
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
@@ -129,6 +132,56 @@ recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool re
 `limits` and `items`. For reports there is also `period`, with `from` and `to` as La Meva Salut writes them. `kind` is `activePrescriptions`, `previousPrescriptions`, `upcomingAppointments`, `pastAppointments`, `reports` or `notifications`. A notification has
 `date`, `title`, `body`, `unread` (true or false), `linkText` (`null` if La Meva Salut shows no link) and `notFound`. A field that was not found is `null`, and its name is listed in
 that item's `notFound`. If the command fails, nothing is printed on the standard output, so check the exit code.
+
+## Use with an AI assistant
+
+`salud mcp` lets an AI program on your Mac read your record through the [Model Context Protocol](https://modelcontextprotocol.io).
+It is **off** until you allow it, and only for one session at a time:
+
+```sh
+salud login --ai     # log in as usual, confirm the person, read the notice, type yes
+salud logout         # ends the session, and the AI's access with it
+```
+
+- **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms. The AI program
+  may also keep the conversation on your disk. `salud` cannot take anything back.
+- The AI can ask for the session status, any list that `salud` can show you, and the text of a report.
+  It cannot log in, choose the person, turn its access on, show a report in the window, log out, or change anything. If La Meva
+  Salut asks for you while the AI reads, the Chrome window comes to the front.
+- The session process checks this, not the AI program: without your yes it tells an AI only whether a session is open, since when and for how long.
+- The lists leave out your name and the name of the person you represent. **The text of a report can hold your name and
+  identity numbers**, and notes, comments and notifications can too.
+- Every answer carries today's date, the warnings, the period and whether anything is missing. An AI can still leave them
+  out or get a value wrong. Compare anything important with La Meva Salut.
+- Text on the site could try to give the AI orders. The tool marks it as data and offers nothing that changes your record, but it
+  cannot control what the AI does with its other tools.
+- **An AI that can use your terminal does not need this switch.** Claude Code or Codex, for example, could run `salud meds` in any
+  open session, just like you. Their own permission question is what stops them, so read it before you accept.
+
+Add it once to your AI program. If `which salud` prints nothing, run `npm link` first.
+
+**Claude Code**
+
+```sh
+claude mcp add --transport stdio --scope user salud -- salud mcp
+```
+
+**Claude Desktop**: open Settings > Developer > Edit Config, add this, then quit and reopen the app. It does not know your terminal's
+folders, so write the full paths that `which node` prints and where this folder is.
+
+```json
+{ "mcpServers": { "salud": { "command": "/full/path/to/node", "args": ["/full/path/to/salud-cli/dist/main.js", "mcp"] } } }
+```
+
+**Codex**: add this to `~/.codex/config.toml`. It asks you before each reading, and waits long enough.
+
+```toml
+[mcp_servers.salud]
+command = "salud"
+args = ["mcp"]
+tool_timeout_sec = 300
+default_tools_approval_mode = "prompt"
+```
 
 ## Known limits
 
@@ -216,6 +269,7 @@ for `salud inspect` alone; `meds`, `appointments`, `reports` and `notifications`
 | The list of reports, and reading one | yes, with invented PDFs | **not yet** |
 | Reports from an earlier day (`--from`) | yes | **not yet** |
 | The list of notifications | yes | **not yet** |
+| `salud mcp`, with a real MCP client | yes | **not yet**, and not tried inside Claude Code, Claude Desktop or Codex |
 | Logout, including the site's own question | yes | yes, same day |
 | Session expiry, waiting room, old screens, Spanish | yes | **not yet** |
 
@@ -235,8 +289,10 @@ The tests run the real commands and real Chrome against an invented portal with 
 - [src/daemon.ts](src/daemon.ts): the background process that owns Chrome and the private socket
 - [src/lms.ts](src/lms.ts): steps through the site; [src/agent.ts](src/agent.ts): the only code that runs inside the page
 - [src/pdf.ts](src/pdf.ts): turns a PDF into lines of text, or refuses. It uses [pdf.js](https://github.com/mozilla/pdf.js) by
-  Mozilla, the only package the tool needs to run, at one exact version. The tool changes it in memory while loading it, so that it stops
-  where it would guess or skip something (`PATCHES`)
+  Mozilla, at one exact version. The tool changes it in memory while loading it, so that it stops where it would guess or skip
+  something (`PATCHES`)
+- [src/mcp.ts](src/mcp.ts): what an AI program can ask for. It uses the official
+  [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), at one exact version. These two are the only packages the tool needs to run
 - [src/labels.ts](src/labels.ts): every Catalan and Spanish text the tool looks for
 
 ## Licence

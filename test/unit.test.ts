@@ -11,6 +11,7 @@ import { checkSocket, claim, cleanLeftovers, sessionDir, socketPath } from "../s
 import type { Chrome } from "../src/chrome.ts";
 import { LABELS } from "../src/labels.ts";
 import { isShape, Lms, LOGIN_PATHS, placeOf } from "../src/lms.ts";
+import { fit } from "../src/mcp.ts";
 import { clean, human, json, opened, outline } from "../src/render.ts";
 import { processes, until } from "./harness.ts";
 
@@ -65,6 +66,21 @@ test("inspect accepts numbers only, and prints only its own words", () => {
   assert.ok(isShape([0, -1, -2, 3, 0, [[1, 2, -1, -1, 2, []]]]));
   for (const bad of ["x", [0, 0, 0, "Maria", 0, []], [0, 0, 0, 0, 0, ["Maria"]], [9999, 0, 0, 0, 0, []], [0, 0, 0, 0, 0.5, []], [0, 0, 0, 0, 0, [], "Maria"], [0, 0, 0, 0, 0]]) assert.ok(!isShape(bad), JSON.stringify(bad));
   assert.equal(outline([-2, -2, -2, -2, 1, []]), "other-element role=other label=(hidden) (text hidden) [frame, same site]");
+});
+
+test("an answer for an AI is cut only between items, and says so", () => {
+  const items = Array.from({ length: 5 }, (_, i) => ({ n: i, text: "x".repeat(10_000) }));
+  const first = fit(["a"], items);
+  assert.deepEqual([first.items, first.total], [items.slice(0, 2), 5]);
+  assert.match(first.warning!, /^PARTIAL: this answer holds 1 to 2 of 5\./);
+  const second = fit(["a"], items, first.nextStart);
+  assert.match(second.warning!, /^PARTIAL: this answer holds 3 to 4 of 5\./);
+  assert.deepEqual(fit(["a"], items, second.nextStart), { total: 5, items: items.slice(4) });
+  assert.deepEqual(fit(["a"], []), { total: 0, items: [] });
+  // The rest of another list, or of the same list from another session, is not the rest of this one.
+  for (const [list, now, start] of [["b", items, first.nextStart], ["a", items.slice(0, 4), first.nextStart], ["a", items, first.nextStart!.replace("3-", "4-")], ["a", items, "3"]] as const)
+    assert.throws(() => fit([list], now as object[], start), fails("list_changed"));
+  assert.throws(() => fit(["a"], [{ text: "x".repeat(40_000) }]), fails("too_long"));
 });
 
 test("every error has its own exit code, and none can be read as an empty list", () => {

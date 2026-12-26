@@ -54,19 +54,20 @@ export class World {
   }
 
   /** Starts "salud login" and leaves it at its first question. */
-  async openLogin(): Promise<Login> {
-    const login = new Login(this, this.spawn("login"));
+  async openLogin(...more: string[]): Promise<Login> {
+    const login = new Login(this, this.spawn("login", ...more));
     await login.sees("Press Enter when you are logged in");
     return login;
   }
 
   /** A complete login by an invented person. */
-  async login(): Promise<void> {
-    const login = await this.openLogin();
+  async login(ai?: string): Promise<void> {
+    const login = await this.openLogin(...(ai === undefined ? [] : ["--ai"]));
     await this.userLogsIn();
     await login.type("");
     await login.sees("right person?");
     await login.type("y");
+    if (ai !== undefined) { await login.sees("Type yes to allow it"); if (!/a report and notifications\.\n- Everything it reads goes to the company that runs that AI/.test(login.text)) throw new Error("no notice"); await login.type(ai); }
     const { code } = await login.done;
     if (code !== 0) throw new Error(`login failed: ${login.text}`);
   }

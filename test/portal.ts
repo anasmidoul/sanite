@@ -84,6 +84,7 @@ export const NORMAL: Scenario = {
 
 const FILES = {
   text: pdf([TABLE + at(40, 200, "\x1b[31mPerson: Algú altre"), at(40, 60, "Comentari de la segona pàgina")]),
+  logo: pdf([TABLE + picture(400, 20, 100, 40) + "BT /F1 8 Tf 0 1 -1 0 20 300 Tm (Registre 44) Tj ET\n", at(40, 60, "Segona pàgina")]),
   scan: pdf([picture(0, 0, 595, 842)]), broken: Buffer.from("%PDF-1.4 trencat"), unclear: pdf([TABLE + at(250, 180, "7,35", 10, "F3")]),
 };
 /** The rules LMS's own pages set for themselves (24 December 2026), as far as they matter here. */

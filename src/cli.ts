@@ -1,12 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { connect } from "node:net";
 import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { ask } from "./ask.ts";
 import type { Options } from "./config.ts";
 import { type Command, isCommand, isList, type LoginMessage, type Reply, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
-import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts";
 import type { OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
 import { clean, human, inWindow, json, opened, outline } from "./render.ts";
@@ -25,6 +23,8 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
   salud reports 3              the text of report number 3 of the list you last saw, as it is written
   salud reports 3 --window     the original of report number 3, in the Chrome window
   salud notifications          your notifications, with their whole text (opens none of them)
+  salud login --ai             as login, and an AI program may read this session through salud mcp
+  salud mcp                    for AI programs: they start it themselves
   salud status                 whether a session is open
   salud logout                 log out of La Meva Salut, close Chrome, delete its data
   salud inspect meds           page structure only, without your data, to report a problem. Also for:
@@ -39,7 +39,7 @@ inside an AI assistant, that assistant's provider receives everything printed.`;
 
 /** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|status|logout|inspect|help)\b)/g, `${typed} `);
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|status|logout|inspect|mcp|help)\b)/g, `${typed} `);
 
 const say = (text: string) => process.stdout.write(`${text}\n`);
 const tell = (text: string) => process.stderr.write(`${text}\n`);
@@ -49,7 +49,8 @@ export async function main(args: string[], options: Options): Promise<number> {
     if (process.platform !== "darwin") throw new SaludError("unsupported");
     const command = args.join(" ");
     if (["", "help", "--help", "-h"].includes(command)) return say(named(HELP)), 0;
-    if (command === "login") return await login(options);
+    if (command === "login" || command === "login --ai") return await login(options, command !== "login");
+    if (command === "mcp") return (await import("./mcp.ts")).serve(options), 0;
     const asJson = args.at(-1) === "--json";
     const name = (asJson ? args.slice(0, -1) : args).join(" ");
     if (!isCommand(name) || (asJson && !isList(name))) throw new SaludError("usage");
@@ -72,8 +73,8 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     return 0;
   }
   if (name === "status") {
-    const { state, minutesLeft } = data as Status;
-    say(state === "open" ? `A session is open. It closes by itself in ${minutesLeft} min or less if you don't use it.` : state === "not confirmed" ? named("A window is open, but no person was confirmed. Only salud inspect and salud logout work.") : named("A window is open, waiting for you to finish salud login."));
+    const { state, minutesLeft, ai } = data as Status;
+    say(state === "open" ? `A session is open. It closes by itself in ${minutesLeft} min or less if you don't use it.${ai ? " An AI program may read it through salud mcp." : ""}` : state === "not confirmed" ? named("A window is open, but no person was confirmed. Only salud inspect and salud logout work.") : named("A window is open, waiting for you to finish salud login."));
   } else if (name === "logout") {
     const { lmsLogout } = data as { lmsLogout: boolean | null };
     if (lmsLogout === false) say("La Meva Salut's own logout could not be confirmed.");
@@ -94,39 +95,17 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
   return 0;
 }
 
-/** Sends one command to the background process. */
-async function ask(name: Command, options: Options): Promise<unknown> {
-  let answer: string | null = null;
-  for (const end = Date.now() + 15_000; answer === null; ) {
-    await cleanLeftovers(options.base);
-    if (!existsSync(sessionDir(options.base))) throw new SaludError("not_logged_in");
-    if (checkSocket(options.base)) answer = await talk(name, options);
-    if (answer !== null) break;
-    // The session is just starting or closing. Say which only when it is settled.
-    if (Date.now() > end) throw new SaludError("busy");
-    await new Promise((r) => { setTimeout(r, 200); });
-  }
-  if (!answer) throw new SaludError("session_closed");
-  const reply = JSON.parse(answer) as Reply;
-  if (!reply.ok) throw new SaludError(reply.error, reply.count);
-  return reply.data;
-}
+const AI_NOTICE = `
+AI ACCESS, FOR THIS SESSION ONLY
+Any AI program on this Mac that you have connected to "salud mcp" can then read what you can read here:
+prescriptions, appointments, the list of reports, the text of a report and notifications.
+- Everything it reads goes to the company that runs that AI, under that company's terms. This tool cannot take it back.
+- The tool leaves out your name, but the texts themselves can hold it: a report can show your name and
+  identity numbers, and a notification or a comment can name you too.
+- The AI cannot log in, choose the person, or turn this access on. salud logout ends it.
+`;
 
-/** Returns null if nobody answers at the socket. */
-const talk = (name: Command, options: Options) =>
-  new Promise<string | null>((resolve) => {
-    let text = "";
-    let connected = false;
-    const socket = connect(socketPath(options.base), () => { connected = true; });
-    socket.write(`${name}\n`);
-    socket
-      .setEncoding("utf8")
-      .on("data", (chunk: string) => { text += chunk; })
-      .on("error", () => {})
-      .on("close", () => resolve(connected ? text : null));
-  });
-
-async function login(options: Options): Promise<number> {
+async function login(options: Options, ai: boolean): Promise<number> {
   const daemon = spawn(process.execPath, options.daemon, { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], cwd: "/" });
   daemon.setMaxListeners(0);
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
@@ -158,7 +137,10 @@ Keep only one tab open, and don't use the window while a command is running.
         say(`\nRecord open: ${flat(person.name)}${person.representedBy === null ? "" : `\n(opened from the account of ${flat(person.representedBy)})`}`);
         const answer = await question("Is this the right person? Type y or n: ");
         if (/^(y|yes|s|si|sí)$/i.test(answer.trim())) {
-          await exchange(daemon, "confirm");
+          if (ai) say(named(AI_NOTICE));
+          const allowed = ai && (await question("Type yes to allow it, or press Enter to go on without AI access: ")).trim().toLowerCase() === "yes";
+          await exchange(daemon, allowed ? "confirm ai" : "confirm");
+          if (ai) say(allowed ? "\nAI access is on." : "\nAI access stays off.");
           say(named("\nReady. Try: salud meds, salud appointments or salud reports\nWhen you finish: salud logout"));
           return 0;
         }

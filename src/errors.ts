@@ -25,6 +25,8 @@ export const ERRORS = {
   pdf_unclear: [24, "The text of this report cannot be read for certain, so no values are shown. To see the original in the Chrome window, repeat the command with --window at the end."],
   pdf_broken: [25, "This report is damaged, locked or larger than 20 MB, so no values are shown. To try the original in the Chrome window, repeat the command with --window at the end."],
   no_link: [26, "There is no link to that page here. Your centre or your record may not have it, the screen may be the old version, or La Meva Salut did not load it: try again. This does NOT mean there is nothing to see."],
+  ai_off: [27, "AI access is off for this session. Only the person at the terminal can allow it: salud logout, then salud login --ai"],
+  too_long: [28, "This is too long to hand to an AI safely, so nothing is shown. The patient can read it with salud in the terminal."],
   telling_page: [29, "The structure of this page alone could give away the reason for your visit, so it is not shown."],
   unsupported: [19, "This version only works on macOS."],
 } as const satisfies Record<string, readonly [number, string]>;
