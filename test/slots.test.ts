@@ -107,13 +107,13 @@ describe("free slots", { concurrency: 3 }, () => {
     }
   }));
 
-  test("a day without hours is never called full, and the hours of another week are never shown", () => steps(async (go, w) => {
+  test("a day without hours is full, an error is not, and the hours of another week are never shown", () => steps(async (go, w) => {
     await go({}, "slots");
     // Nothing is free in that week. The hours of the week before stay on screen.
     const stale = await go({}, "slots", "2", "2033-01-12", "--json");
     const { day } = JSON.parse(stale.out);
     assert.deepEqual([day.shown, day.hours], ["closed", []]);
-    assert.match(day.meaning, /does NOT mean that it is full\. La Meva Salut shows the same when something fails/);
+    assert.match(day.meaning, /^Full\. La Meva Salut offers no hours on this day\.$/);
     assert.doesNotMatch(stale.out, /11:00/);
     // The day before has hours, and LMS chooses that one.
     assert.deepEqual(JSON.parse((await go({}, "slots", "2", "2033-01-06", "--json")).out).day.hours, []);
@@ -121,11 +121,11 @@ describe("free slots", { concurrency: 3 }, () => {
     const slow = await go({ weekDelay: 2_600 }, "slots", "2", "2033-01-14");
     assert.equal(slow.code, 0, slow.err);
     assert.ok(w.portal.clicks.includes("day 2033-01-14"));
-    assert.match(slow.out, /\nHours on 2033-01-14\n {3}La Meva Salut shows no hours for this day\. La Meva Salut shows the same when something fails on its side/);
+    assert.match(slow.out, /\nHours on 2033-01-14\n {3}Full\. La Meva Salut says that there are no hours on this day\./);
     assert.doesNotMatch(slow.out, /no free|11:00|is full/);
     assert.equal((await go({ hourDelay: 2_600, proposalDelay: 2_600 }, "slots", "2")).code, 0);
     await go({ lang: "es" }, "slots");
-    assert.match((await go({ lang: "es", weekDelay: 2_600 }, "slots", "2", "2033-01-14")).out, /shows no hours for this day/);
+    assert.match((await go({ lang: "es", weekDelay: 2_600 }, "slots", "2", "2033-01-14")).out, /Full\. La Meva Salut says that there are no hours on this day/);
     failed(await go({ lang: "es", bookingTrick: "hours error" }, "slots", "2"), 10);
   }));
 

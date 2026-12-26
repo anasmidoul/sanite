@@ -42,16 +42,16 @@ export const isCommand = (text: string): text is Command => ["status", "logout",
  */
 export type BookStep = "book hold" | `book send ${string}` | "book drop" | "book check" | "book agenda" | "book settled";
 const isBookStep = (text: string): text is BookStep => ["book hold", "book drop", "book check", "book agenda", "book settled"].includes(text) || (text.startsWith("book send ") && isBook(splitWords(text)[0].replace(" send", "")));
-/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report or reason of a list it got, one booking, to leave that one unsent, and the status. */
-export type AiCommand = `ai ${"status" | ListCommand | "slots" | `${"reports" | "slots" | "book" | "book send"} ${number}-${string}` | "book check" | "book drop"}`;
+/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report or reason of a list it got, one booking, to leave that one unsent, the window, the end of the session, and the status. */
+export type AiCommand = `ai ${"status" | ListCommand | "slots" | `${"reports" | "slots" | "book" | "book send"} ${number}-${string}` | "book check" | "book drop" | "window" | "window away" | "logout"}`;
 const isAiCommand = (text: string): text is AiCommand => {
-  if (["ai status", "ai slots", "ai book check", "ai book drop"].includes(text)) return true;
+  if (["ai status", "ai slots", "ai book check", "ai book drop", "ai window", "ai window away", "ai logout"].includes(text)) return true;
   const asked = splitWords(text)[0].slice(3).replace(/^book send /, "book ");
   return text.startsWith("ai ") && (isList(asked) || (AI_ID.test(asked) && !asked.endsWith(" --window") && isCommand(asked.replace(AI_ID, "$1 $2"))));
 };
 
-/** What "salud login" sends over its private channel to the process it started. */
-export type LoginMessage = "attach" | "confirm" | "confirm ai" | "keep";
+/** What "salud login" sends over its private channel to the process it started. "wait for ai" comes from "salud mcp": it does all the rest once the person has logged in. */
+export type LoginMessage = "attach" | "confirm" | "confirm ai" | "keep" | "wait for ai";
 export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode; count?: number; seen?: string };
 
 export interface Status { state: "waiting for login" | "not confirmed" | "open"; minutesLeft: number; ai: boolean; sessionStarted: string }
@@ -75,7 +75,7 @@ export async function runDaemon(options: Options): Promise<void> {
   let server: Server | undefined;
   let person: Person | undefined;
   let state: Status["state"] = "waiting for login";
-  /** Only the person at the terminal can set this, while logging in. */
+  /** Set while logging in: by the yes at the terminal, or because the person logged in in the window that their AI program had opened. */
   let aiAllowed = false;
   /** The slot that was left on screen to be sent, until the agenda shows it, and the terminals that wait for the person meanwhile. "asked": the command that prepared it. "sent": the last button may have been pressed. */
   let handed: { asked: string; day: string; time: string; sent: boolean } | undefined;
@@ -107,7 +107,7 @@ export async function runDaemon(options: Options): Promise<void> {
   process.on("unhandledRejection", () => void end());
 
   // Wall-clock time, so that time asleep counts too.
-  const overLimit = () => Date.now() - started > options.totalMs || (!running && !waiting.size && Date.now() - lastUse > options.idleMs);
+  const overLimit = () => Date.now() - started > options.totalMs || (state !== "open" && !running && Date.now() - lastUse > options.idleMs);
 
   const reply = (message: Reply) => { if (process.connected) process.send!(message, () => {}); };
 
@@ -154,6 +154,12 @@ export async function runDaemon(options: Options): Promise<void> {
       if (asked === "status") return handle(asked);
       if (!aiAllowed) throw new SaludError(person ? "ai_off" : "login_unfinished");
       if (waiting.size) throw new SaludError("booking_waiting");
+      if (command === "ai window") return lms!.showAnyway();
+      if (command === "ai window away") return lms!.hideWindow();
+      if (command === "ai logout") {
+        await exclusive(async (l) => { if (await l.sending()) throw new SaludError("still_sending"); }, "ai"); // Not while a booking is on screen.
+        return handle("logout");
+      }
       if (asked === "book drop") {
         if (handed && !AI_ID.test(`book ${handed.asked}`)) throw new SaludError("booking_waiting"); // The person prepared that one.
         return { dropped: await handle(asked, "ai") };
@@ -163,7 +169,7 @@ export async function runDaemon(options: Options): Promise<void> {
       return { ...rest, ownRecord: representedBy === null, sessionStarted } satisfies Unnamed<ReadResult | OpenedReport | Booking>;
     }
     if (command === "status") {
-      const left = Math.min(options.idleMs - (running || waiting.size ? 0 : Date.now() - lastUse), options.totalMs - (Date.now() - started));
+      const left = Math.min(state === "open" || running ? Infinity : options.idleMs - (Date.now() - lastUse), options.totalMs - (Date.now() - started));
       return { state, minutesLeft: Math.max(0, Math.ceil(left / 60_000)), ai: aiAllowed, sessionStarted } satisfies Status;
     }
     if (command === "logout") return (leaving ??= logOut()); // A second logout waits for the first.
@@ -276,7 +282,7 @@ export async function runDaemon(options: Options): Promise<void> {
         socket.once("close", () => { waiting.delete(socket); lastUse = Date.now(); });
         return;
       }
-      const reads = !["status", "ai status", "logout", "window"].includes(command);
+      const reads = !["status", "ai status", "logout", "window", "ai window", "ai window away"].includes(command);
       while (reads && running && lms?.cancelled) await new Promise((r) => { setTimeout(r, 50); }); // It is about to end.
       if (socket.destroyed) return;
       owns = reads && !running;
@@ -289,7 +295,7 @@ export async function runDaemon(options: Options): Promise<void> {
       }
       owns = false;
       const send = () => new Promise<void>((resolve) => { socket.once("close", () => resolve()).end(JSON.stringify(result)); setTimeout(resolve, 1000); });
-      const over = command === "logout" || (!leaving && !result.ok && (result.error === "session_expired" || result.error === "session_closed"));
+      const over = command === "logout" || (command === "ai logout" && result.ok) || (!leaving && !result.ok && (result.error === "session_expired" || result.error === "session_closed"));
       if (!over) return void send();
       await end((clean) => {
         if (!clean) result = { ok: false, error: "not_deleted" };
@@ -330,26 +336,52 @@ export async function runDaemon(options: Options): Promise<void> {
   // Until the login is settled, this process lives only as long as the terminal command that started it.
   let settled = false;
   let candidate: Person | undefined;
+  const attach = async () => {
+    try {
+      return (candidate = await exclusive(async (l) => {
+        await l.findTab();
+        state = "not confirmed";
+        return l.person();
+      }));
+    } catch (error) {
+      candidate = undefined;
+      throw codeOf(error) === "session_expired" ? new SaludError("login_unfinished") : error;
+    }
+  };
+  const confirm = async (ai: boolean) => {
+    person = candidate;
+    state = "open";
+    aiAllowed = ai;
+    settled = true;
+    await lms!.hideWindow();
+  };
+  /** Until LMS's own pages are there. What is wrong then can pass, such as a page that still loads: it is only told if it lasts. */
+  const waitForLogin = async () => {
+    for (let wrong: number | undefined; ; await new Promise((r) => { setTimeout(r, 1_000); })) {
+      if (!(await lms!.signedIn())) { wrong = undefined; continue; }
+      try {
+        return await attach();
+      } catch (error) {
+        wrong ??= Date.now();
+        if (codeOf(error) === "session_closed" || Date.now() - wrong > options.loadMs) throw error;
+      }
+    }
+  };
   process.on("disconnect", () => { if (!settled && !leaving) void end(); });
   process.on("message", async (message: LoginMessage) => {
-    if (message === "attach") {
+    if (message === "attach" || message === "wait for ai") {
       try {
-        const found = await exclusive(async (l) => {
-          await l.findTab();
-          state = "not confirmed";
-          return l.person();
-        });
-        candidate = found;
-        reply({ ok: true, data: found });
+        if (message === "attach") return reply({ ok: true, data: await attach() });
+        const found = await waitForLogin();
+        await confirm(true);
+        reply({ ok: true, data: found.representedBy === null });
       } catch (error) {
-        candidate = undefined;
-        const code = codeOf(error);
-        reply({ ok: false, error: code === "session_expired" ? "login_unfinished" : code });
+        reply({ ok: false, error: codeOf(error) });
+        if (message === "wait for ai" && codeOf(error) === "session_closed") void end();
       }
     } else if ((message.startsWith("confirm") && candidate) || (message === "keep" && state === "not confirmed")) {
-      if (message !== "keep") { person = candidate; state = "open"; aiAllowed = message === "confirm ai"; }
-      settled = true;
-      if (state === "open") await lms!.hideWindow();
+      if (message === "keep") settled = true;
+      else await confirm(message === "confirm ai");
       reply({ ok: true });
     } else {
       reply({ ok: false, error: "login_unfinished" });

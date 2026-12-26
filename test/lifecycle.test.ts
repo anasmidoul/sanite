@@ -223,7 +223,13 @@ describe("lifecycle", { concurrency: 3 }, () => {
     await gone(w);
   }, fake);
 
-  inWorld("an unused session closes by itself", async (w) => { await w.login(); await gone(w); }, { idleMs: 9_000 });
+  inWorld("an unfinished login closes by itself, and an unused session does not", async (w) => {
+    await w.openLogin();
+    await gone(w);
+    await w.login();
+    await sleep(12_000);
+    assert.match((await w.run("status")).out, /^A session is open\. It stays open for 24 h at most\./);
+  }, { idleMs: 9_000 });
   inWorld("a session closes at its total limit even if used", async (w) => {
     await w.login();
     w.portal.scenario.delay = 20_000;

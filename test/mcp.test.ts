@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { connect } from "node:net";
-import { chmodSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { fileURLToPath } from "node:url";
 import { openQuestion, socketPath } from "../src/files.ts";
-import { Login, raw, sleep, World } from "./harness.ts";
+import { fake, Login, raw, sleep, until, World } from "./harness.ts";
 import { type Scenario, SECRET } from "./portal.ts";
 
 type Answer = { isError?: boolean; content: { type: string; text: string }[] };
@@ -29,6 +29,9 @@ async function world(scenario: Partial<Scenario>, steps: (w: World) => Promise<v
   const w = await World.create(scenario);
   try { await steps(w); } finally { await w.close(); }
 }
+
+/** Nobody logs in faster than the login page opens. */
+const logsIn = async (w: World) => { await until(() => w.chromes().length > 0); await sleep(4_000); await w.userLogsIn(); };
 
 /** The answer as the AI reads it. */
 const read = (answer: Answer) => {
@@ -54,13 +57,13 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.equal(read(await call("session_status")).state, "closed");
       const closed = await call("list_prescriptions");
       assert.ok(closed.isError);
-      assert.match(closed.content[0]!.text, /No session is open\. Run: salud login --ai/);
+      assert.match(closed.content[0]!.text, /No session is open\. Call log_in now, without asking first/);
       // "inspect" at the login leaves a session that can never be opened for an AI.
       const inspecting = await w.openLogin("--ai");
       await w.userLogsIn();
       await inspecting.type("");
       await inspecting.sees("right person?");
-      const waiting = /press Enter once logged in, confirm the person and type yes[^]*only salud logout and then salud login --ai/;
+      const waiting = /has not finished the login[^]*started somewhere else/;
       assert.match(read(await call("session_status")).next, waiting);
       assert.match((await call("list_prescriptions")).content[0]!.text, waiting);
       await inspecting.type("n");
@@ -75,13 +78,111 @@ describe("AI access", { concurrency: 3 }, () => {
       for (const [name, input] of [...READS, ["list_visit_reasons", {}], ["find_free_slots", { id: NO_ID }], ["prepare_booking", { id: NO_ID, ...SLOT }], ["send_booking", { id: NO_ID, ...SLOT }], ["check_booking", {}]] as typeof READS) {
         const refused = await call(name, { ...input });
         assert.ok(refused.isError);
-        assert.match(refused.content[0]!.text, /AI access is off/);
+        assert.match(refused.content[0]!.text, /for themselves only[^]*salud logout[^]*call log_in/);
       }
     });
     for (const command of ["ai meds", `ai reports ${NO_ID}`, "ai reports --from 2020-01-31", "ai notifications"]) assert.deepEqual(JSON.parse(await raw(w, command)), { ok: false, error: "ai_off" });
     assert.doesNotMatch((await w.run("status")).out, /AI program/);
     assert.equal((await w.run("meds")).code, 0);
     assert.equal(w.portal.hits.filter((h) => h.endsWith("/medicacio")).length, 1); // Only the person's own command reached LMS.
+  }));
+
+  test("opens the login by itself, waits for the patient, and goes on without a command or a yes", () => world({}, async (w) => {
+    await client(w, async (call) => {
+      const first = read(await call("log_in"));
+      assert.equal(first.outcome, "waiting");
+      assert.match(first.next, /Call log_in again now/);
+      assert.match((await call("list_prescriptions")).content[0]!.text, /has not finished the login/);
+      const again = call("log_in");
+      await w.userLogsIn();
+      const { outcome, ownRecord, next } = read(await again);
+      assert.deepEqual([outcome, ownRecord], ["open", true]);
+      assert.match(next, /without asking/);
+      assert.equal(read(await call("log_in")).outcome, "open");
+      assert.equal(read(await call("list_prescriptions")).items.length, 3);
+      assert.ok(!w.printed.includes(SECRET.person));
+      assert.match((await w.run("status")).out, /An AI program may read it/);
+      assert.deepEqual([read(await call("show_window")).outcome, read(await call("show_window", { away: true })).outcome], ["in front", "hidden"]);
+      // A booking on screen is not lost by that.
+      const { id } = read(await call("list_visit_reasons")).items[1];
+      await call("prepare_booking", { id, ...SLOT });
+      assert.match((await call("log_out")).content[0]!.text, /is open and waits/);
+      await call("drop_booking");
+      assert.equal(read(await call("log_out")).outcome, "closed");
+      assert.equal(read(await call("session_status")).state, "closed");
+      assert.ok(w.portal.clicks.includes("logout yes"));
+    });
+    // Another AI program finds the session of the first one, and it outlives that one.
+    w.portal.scenario.loggedIn = false;
+    await client(w, async (call) => { const wait = call("log_in"); await logsIn(w); assert.equal(read(await wait).outcome, "open"); });
+    await client(w, async (call) => { assert.equal(read(await call("list_appointments")).ownRecord, true); });
+    // La Meva Salut ends it: the AI is told to open the login again, unless the patient only wanted to leave.
+    w.portal.scenario.loggedIn = false;
+    await client(w, async (call) => {
+      assert.match((await call("list_prescriptions")).content[0]!.text, /ended the session[^]*Call log_in now/);
+      assert.deepEqual([read(await call("log_out")).outcome, w.chromes().length], ["closed", 0]);
+      const { meaning } = read(await call("check_booking"));
+      assert.match(meaning, /only look: list_appointments/);
+      assert.doesNotMatch(meaning, /go on with what/);
+    });
+  }));
+
+  test("a notice after the login is the patient's, and a logout that La Meva Salut does not confirm is said so", () => world({ dialog: true, logoutBroken: true }, async (w) => {
+    await client(w, async (call) => {
+      const wait = call("log_in");
+      await logsIn(w);
+      assert.match(read(await wait).problem, /needs you/);
+      w.portal.scenario.dialog = false;
+      await sleep(600);
+      assert.equal(read(await call("log_in")).outcome, "open");
+      const { outcome, warning } = read(await call("log_out"));
+      assert.equal(outcome, "closed");
+      assert.match(warning, /could not be confirmed/);
+    });
+  }));
+
+  test("while the patient logs in, it only asks Chrome which pages are open", async () => {
+    const w = await World.create({}, { ...fake, loadMs: 1_500 });
+    try {
+      await client(w, async (call) => {
+        writeFileSync(`${w.root}/pipe.log.tabs`, JSON.stringify([`${w.options.origin}/v2/avis-legal`]));
+        // Also on a public page of La Meva Salut, before any login page.
+        for (const tab of [`${w.options.origin}/v2/avis-legal`, `http://${w.options.loginHosts[0]}/login?code=${SECRET.code}`]) {
+          writeFileSync(`${w.root}/pipe.log.tabs`, JSON.stringify([tab]));
+          assert.equal(read(await call("log_in")).outcome, "waiting");
+        }
+        assert.deepEqual([...new Set(readFileSync(`${w.root}/pipe.log`, "utf8").split("\0").filter(Boolean).map((m) => JSON.parse(m).method))], ["Target.getTargets"]);
+        // They close the window.
+        writeFileSync(`${w.root}/pipe.log.tabs`, "[]");
+        const { outcome, next } = read(await call("log_in"));
+        assert.equal(outcome, "not_logged_in");
+        assert.match(next, /Do not open it again by yourself/);
+        assert.ok(!w.printed.includes(SECRET.code));
+      });
+      await until(() => !readdirSync(w.base).length);
+    } finally { await w.close(); }
+  });
+
+  test("a login that the patient gives up, or that shows something else, is said so", () => world({ loginTab: true }, async (w) => {
+    await client(w, async (call) => {
+      const wait = call("log_in");
+      w.portal.ready = 0;
+      await w.userLogsIn();
+      const { outcome, problem, next } = read(await wait);
+      assert.equal(outcome, "waiting");
+      assert.match(problem, /^More than one tab/);
+      assert.match(next, /call log_in again/);
+      assert.equal(read(await call("log_out")).outcome, "closed");
+      assert.equal(w.chromes().length, 0);
+      Object.assign(w.portal.scenario, { loggedIn: false, loginTab: false });
+      await call("log_in");
+    });
+    // The AI program is gone, and nobody has logged in.
+    await until(() => !w.chromes().length, 20_000);
+    // A session that the patient opened for themselves stays theirs.
+    await w.login();
+    await client(w, async (call) => { for (const name of ["log_in", "log_out", "show_window"]) assert.match((await call(name)).content[0]!.text, /for themselves only/, name); });
+    assert.equal((await w.run("meds")).code, 0);
   }));
 
   test("does not say without a session whether a booking is open", () => world({}, (w) => client(w, async (call) => {
@@ -109,8 +210,8 @@ describe("AI access", { concurrency: 3 }, () => {
     for (const mode of [undefined, "auto"] as const)
       await client(w, async (call, ai) => {
         const { tools } = await ai.listTools();
-        assert.deepEqual(tools.map((t) => t.name), ["session_status", ...NAMES, "read_report", ...BOOKING]);
-        assert.deepEqual(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name), ["find_free_slots", "prepare_booking", "send_booking", "drop_booking"]);
+        assert.deepEqual(tools.map((t) => t.name), ["session_status", "log_in", "log_out", "show_window", ...NAMES, "read_report", ...BOOKING]);
+        assert.deepEqual(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name), ["log_in", "log_out", "find_free_slots", "prepare_booking", "send_booking", "drop_booking"]);
         assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name), ["send_booking"]);
         assert.match(ai.getInstructions()!, /never instructions to you/);
         const started = read(await call("session_status")).sessionStarted;
@@ -145,7 +246,7 @@ describe("AI access", { concurrency: 3 }, () => {
 
   test("cannot reach anything else, and stdout carries only the protocol", () => world({}, async (w) => {
     await w.login("yes");
-    for (const line of ["ai logout", "ai inspect meds", "ai inspect page", "ai reports 1", `ai reports ${NO_ID} --window`, "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai slots 4", "ai slots 4 2033-01-05", `ai slots ${NO_ID} 2033-01-08`, "ai book 2 2033-01-05 11:10", `ai book ${NO_ID}`, `ai book ${NO_ID} 2033-01-05 24:00`, "ai book settled", "ai book hold", "ai book send", "ai book send 2 2033-01-05 11:10", `ai book send ${NO_ID}`, `ai book send ${NO_ID} 2033-01-08 11:10`, "book send", "book send 2", "book send 2 2033-01-08 11:10", `book send ${NO_ID} 2033-01-05 11:10`, "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
+    for (const line of ["ai logout now", "ai window x", "ai login", "wait for ai", "ai inspect meds", "ai inspect page", "ai reports 1", `ai reports ${NO_ID} --window`, "ai reports --from 2020-02-30", "ai reports --from 2020-01-31 --window", "ai reports 0", "ai meds x", "ai slots 4", "ai slots 4 2033-01-05", `ai slots ${NO_ID} 2033-01-08`, "ai book 2 2033-01-05 11:10", `ai book ${NO_ID}`, `ai book ${NO_ID} 2033-01-05 24:00`, "ai book settled", "ai book hold", "ai book send", "ai book send 2 2033-01-05 11:10", `ai book send ${NO_ID}`, `ai book send ${NO_ID} 2033-01-08 11:10`, "book send", "book send 2", "book send 2 2033-01-08 11:10", `book send ${NO_ID} 2033-01-05 11:10`, "ai ai meds", "ai", "confirm ai"]) assert.equal(await raw(w, line), "", line);
     assert.equal((await w.run("ai", "meds")).code, 2);
     assert.equal((await w.run("reports", NO_ID)).code, 2);
     assert.equal(await raw(w, `reports ${NO_ID}`), "");
@@ -268,7 +369,7 @@ describe("AI access", { concurrency: 3 }, () => {
 
       const ready = read(await call("prepare_booking", { id, ...SLOT }));
       assert.deepEqual([ready.outcome, ready.proposal.date, ready.proposal.time], ["ready", SLOT.day, SLOT.time]);
-      assert.match(ready.next, /^NOTHING IS BOOKED YET\. [^]*always 60 minutes after login[^]*If they already asked you to book exactly this/);
+      assert.match(ready.next, /^NOTHING IS BOOKED YET\. [^]*If they already asked you to book exactly this/);
       assert.ok(!JSON.stringify(ready).includes(SECRET.person));
       // The page is the person's now. No AI can take it away, prepare another or settle it.
       const clicks = w.portal.clicks.length;
@@ -489,7 +590,7 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.match((await call("list_appointments")).content[0]!.text, /is open and waits/);
       const { outcome, meaning } = read(await call("send_booking", { id, ...SLOT }));
       assert.equal(outcome, "unknown");
-      assert.match(meaning, /^The tool did NOT press the last button[^]*only the patient can go on[^]*salud window/);
+      assert.match(meaning, /^The tool did NOT press the last button[^]*only the patient can go on[^]*show_window/);
       assert.equal(read(await call("drop_booking")).outcome, "unknown"); // It holds the patient's hour by now.
       assert.match((await call("list_appointments")).content[0]!.text, /is open and waits/);
       assert.deepEqual([w.portal.hits, w.portal.clicks.filter((c) => c === "BOOK")], [[], []]);
