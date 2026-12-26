@@ -106,6 +106,22 @@ export const LABELS = {
   reportDocument: ["Document", "Documento"],
   reportImage: ["Imatge", "Imagen"],
 
+  /**
+   * Links on one screen that open another one. Pressing them changes nothing. Without them, going straight to the address
+   * of a page that an account does not have ends on the login help page, which looks like an ended session.
+   */
+  links: {
+    "previous-meds": { from: "meds" as const, under: ["Medicació anterior", "Medicación anterior"], link: ["Consultar"] },
+    "past-appointments": { from: "appointments" as const, under: ["Cites anteriors", "Citas anteriores"], link: ["Veure cites anteriors", "Ver citas anteriores"] },
+    // The bell, wherever it is. LMS has it only with the new page of notifications; the address can also open the old one.
+    notifications: {
+      from: "appointments" as const, under: [],
+      link: ["Tens notificacions pendents de llegir.", "Tienes notificaciones pendientes de leer.", "No tens notificacions pendents de llegir.", "No tienes notificaciones pendientes de leer."],
+    },
+    // LMS shows it only where its own online booking is in use.
+    booking: { from: "appointments" as const, under: null, link: ["Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria"] },
+  },
+
   // LMS uses this as the title of a visit that has none.
   appointmentUntitled: ["Detall de la cita", "Detalle de la cita"],
   appointmentInfo: ["Informació principal de la cita", "Información principal de la cita"],
@@ -126,10 +142,16 @@ export type Screen = (typeof SCREENS)[number];
 /** Screens whose items open on a page of their own. */
 export type ItemScreen = Exclude<Screen, "reports">;
 
+export type LinkedPage = keyof Labels["links"];
+
+/** What "salud inspect" can show. "page" is whatever the user has open. */
+export const INSPECTIONS = ["meds", "previous-meds", "appointments", "past-appointments", "reports", "notifications", "booking", "page"] as const;
+export type Inspection = (typeof INSPECTIONS)[number];
+
 // What "salud inspect" may print. Structure words only: values that describe a person's care
 // (visit type, phone or in person and the place label that gives it away, ready to collect, "no appointments")
 // are left out on purpose.
-export const INSPECT_LABELS: string[] = [
+export const PLAIN_LABELS: string[] = [
   ...LABELS.main, ...LABELS.profileButton, ...LABELS.profileMenu, ...LABELS.profileMenuClose, ...LABELS.consulting,
   ...LABELS.changeProfile, ...LABELS.logout, ...LABELS.expired, ...LABELS.pager, ...LABELS.pagerRegion,
   ...LABELS.meds.title, ...Object.values(LABELS.meds.sections).flat(), ...LABELS.meds.otherSections, ...LABELS.meds.errors, ...LABELS.meds.validity,
@@ -146,8 +168,30 @@ export const INSPECT_LABELS: string[] = [
   "Sol·licitar cita d'atenció primària", "Solicitar cita de atención primaria", "Accions relacionades amb aquesta cita", "Acciones relacionadas con esta cita",
   "Anul·lar la cita", "Anular la cita", "Afegir al calendari", "Añadir al calendario", "Veure el justificant", "Ver el justificante",
   "Saltar al contingut principal", "Saltar al contenido principal", "Navegació de perfil", "Navegación de perfil",
+  // Notifications, previous medication and past appointments.
+  "Notificacions", "Notificaciones", "Llistat de notificacions", "Listado de notificaciones",
+  "Gestions relacionades", "Gestiones relacionadas", "Preferències de notificacions", "Preferencias de notificaciones",
+  "Llistat de cites anteriors", "Listado de citas anteriores", "Lista de navegación",
+  // The date filter of the reports.
+  "Navegació del mes", "Mes anterior", "Mes següent",
   "Dades personals", "Datos personales", "Inici", "Inicio", "Informació clínica", "Información clínica", "Cites i agenda", "Citas y agenda",
 ];
+
+/** Printed only on the pages of eConsulta and booking. Anywhere else these words could be the title of a visit or a report. */
+export const CARE_LABELS: string[] = [
+  "eConsulta", "eConsulta d'atenció primària", "eConsulta de atención primaria", "eConsulta d'altres especialitats", "eConsulta de otras especialidades",
+  // Booking. No reason, day, hour, place or outcome.
+  "Sol·licitud de cites d'atenció primària", "Solicitud de citas de atención primaria", "Sol·licitud de cites i consultes", "Solicitud de citas y consultas",
+  "Cites i consultes d'atenció primària", "Accedir", "Acceder", "Cerca assistida", "Búsqueda asistida", "Cerca directa", "Búsqueda directa",
+  "Destacats", "Destacados", "Símptomes i cures", "Síntomas y curas", "Medicació i vacunes", "Medicación y vacunas", "Seguiment i control", "Seguimiento y control",
+  "Altres consultes de salut", "Otras consultas de salud", "Sol·licitar cita o gestió", "Solicitar cita o gestión", "Assistent digital", "Asistente digital",
+  "Sortir", "Salir", "Botó, Sortir", "Botón, Salir",
+  "Seleccionar", "Seleccionar Hora",
+  "Navegació de la setmana", "Navegación de la semana", "Setmana anterior", "Semana anterior", "Setmana següent", "Semana siguiente",
+];
+
+/** In this order: the page answers with positions in it. */
+export const INSPECT_LABELS: string[] = [...PLAIN_LABELS, ...CARE_LABELS];
 
 export const INSPECT_TAGS: string[] = (
   "a abbr address article aside b blockquote body br button caption cite code col colgroup dd del details dialog div dl dt em fieldset " +
