@@ -6,7 +6,7 @@ Aquest text és una traducció: si no coincideix amb el text en anglès, val el 
 L'eina i els seus missatges són en anglès.
 
 Una eina de línia d'ordres per a macOS que et mostra la **teva** medicació, les teves cites,
-els teus informes, les teves notificacions i les hores lliures per demanar cita de [La Meva Salut](https://lamevasalut.gencat.cat), el portal públic de salut de Catalunya.
+els teus informes, els teus diagnòstics, les llistes d'espera per a una operació, les teves notificacions i les hores lliures per demanar cita de [La Meva Salut](https://lamevasalut.gencat.cat), el portal públic de salut de Catalunya.
 
 Hi entres tu, en una finestra normal de Chrome. Després l'eina llegeix el que el web mostra a la pantalla i t'ho escriu
 al terminal. No et demana mai la contrasenya. Pot **reservar una visita d'atenció primària, i anul·lar-ne una**:
@@ -87,6 +87,9 @@ Si pots obrir l'historial de més d'una persona, primer tria la persona a la fin
 | `salud reports 1` | Mostra el text de l'informe número 1 d'aquella llista. Per veure'n un altre, escriu el seu número en lloc de l'1. Si l'eina no té la certesa de com s'ha de llegir, no mostra cap valor, diu per què i obre l'original a la finestra de Chrome |
 | `salud reports 1 --window` | Mostra l'original de l'informe número 1 en una pestanya nova de la finestra de Chrome |
 | `salud reports --from 2020-01-31` | La mateixa llista, però des d'aquell dia: qualsevol dia des de 1990-01-01 fins avui. També pots escriure `31/01/2020`. Els números poden canviar: fes servir els de l'última llista que has vist |
+| `salud diagnoses` | Els diagnòstics que La Meva Salut anomena actius: només el nom i des de quan. No n'obre cap |
+| `salud diagnoses --past` | Els que anomena inactius: el nom i una data |
+| `salud waiting-lists` | Les llistes d'espera per a una operació en què ets: estat, centre, dates i temps d'espera habituals |
 | `salud notifications` | Els missatges que t'ha enviat La Meva Salut: data, títol, text sencer, si els mostra com a no llegits, i el text de l'enllaç. No n'obre cap |
 | `salud notifications --window` | Mostra la pàgina d'aquests missatges a la finestra de Chrome. Si el teu compte té la pàgina més antiga de La Meva Salut, no se sap si això els marca com a llegits |
 | `salud slots` | **Busca hores lliures. No reserva mai res.** Mostra per a què pot ser una visita, i tu escrius un número. Mostra la primera hora lliure i les hores lliures d'aquell dia, i pots escriure un altre dia. Sota les hores surt l'ordre que en reserva una. Mira [més avall](#hores-lliures) |
@@ -271,13 +274,13 @@ Cada error té el seu propi missatge a la sortida d'errors i el seu propi codi d
 | 1, 2, 12, 14, 19 | Error intern, ordre incorrecta, carpeta de sessió no segura, falta Chrome, no és macOS |
 
 `(not found on the page)` (no trobat a la pàgina) al costat d'un camp vol dir que la pàgina no el mostrava, o que el mostrava d'una manera que l'eina no
-reconeix. `WARNING: ... PARTIAL` (avís: parcial) vol dir que la llista té més pàgines de les que l'eina ha llegit o, en els informes i les notificacions, que el recompte no coincidia.
+reconeix. `WARNING: ... PARTIAL` (avís: parcial) vol dir que la llista té més pàgines de les que l'eina ha llegit o, en els informes, els diagnòstics i les notificacions, que el recompte no coincidia.
 
 ### JSON
 
 `--json` mostra un sol objecte: `schemaVersion`, `source`, `kind`, `readAt`, `person`, `representedBy`
 (el titular del compte, quan l'historial és d'una altra persona), `status` (`ok` o `empty`), `allPagesRead`, `lmsNotices`,
-`limits` i `items`. En els informes també hi ha `period`, amb `from` i `to` tal com els escriu La Meva Salut. `kind` és `activePrescriptions`, `previousPrescriptions`, `upcomingAppointments`, `pastAppointments`, `reports` o `notifications`. Una notificació té
+`limits` i `items`. En els informes també hi ha `period`, amb `from` i `to` tal com els escriu La Meva Salut. `kind` és `activePrescriptions`, `previousPrescriptions`, `upcomingAppointments`, `pastAppointments`, `reports`, `activeDiagnoses`, `inactiveDiagnoses`, `surgeryWaitingLists` o `notifications`. Una notificació té
 `date`, `title`, `body`, `unread` (true o false), `linkText` (`null` si La Meva Salut no mostra cap enllaç) i `notFound`. Un camp que no s'ha trobat és `null`, i el seu nom surt al
 `notFound` d'aquell element.
 
@@ -377,7 +380,7 @@ Sense `npm link`, escriu aquestes dues línies en lloc seu: `command = "/full/pa
 - **Els missatges d'eConsulta no es llegeixen.** La Meva Salut els mostra dins d'un marc que pertany a una altra aplicació. Segons el seu codi públic, si la càrrega
   falla, aquell marc queda en blanc, sense cap error. Per això l'eina no podria distingir un error de «no hi ha missatges». No se sap si obrir-lo marca alguna cosa com a llegida. Llegeix-los a La Meva Salut.
 - Les pantalles antigues que es mostren dins d'un marc i la versió aranesa del web no es llegeixen. Si la medicació
-  o les cites ocupen més d'una pàgina, només es llegeix la primera, amb un avís. Dels informes i de les notificacions es llegeixen totes les pàgines, i es compara
+  o les cites ocupen més d'una pàgina, només es llegeix la primera, amb un avís. Dels informes, dels diagnòstics i de les notificacions es llegeixen totes les pàgines, i es compara
   el recompte amb el total que diu La Meva Salut.
 - Un número vol dir l'informe que és en aquell lloc de l'última llista que has vist, amb `--from` o sense. L'eina torna a posar el mateix primer dia abans d'obrir-ne un. Si la llista ha canviat, l'eina no obre res. Dos
   informes amb la mateixa data, títol i centre només es poden distingir pel lloc que ocupen.
@@ -400,6 +403,8 @@ Sense `npm link`, escriu aquestes dues línies en lloc seu: `command = "/full/pa
 - **Notificacions**: mostrar-ne la llista no en marca cap com a llegida, pel que es veu al codi públic de la pàgina de La Meva Salut. Allà, una notificació
   només es marca quan es prem, o amb el botó que les marca totes. L'eina no prem ni l'una cosa ni l'altra: dins del contingut d'aquella pàgina, el seu codi només pot prémer el botó de
   la pàgina següent. No se sap què anota el servidor de La Meva Salut quan s'hi entra, a part del seu registre d'accessos habitual.
+- **Diagnòstics i llistes d'espera**: en un diagnòstic inactiu La Meva Salut escriu «inactiu des de», però el codi públic de la pàgina hi posa el primer dia del diagnòstic. No el prenguis pel dia en què es va acabar. La data orientativa d'una llista d'espera no és una cita.
+  Un compte que per a això té les pàgines més antigues de La Meva Salut rep el codi de sortida 9.
 - La llista de notificacions dona el dia, però no l'hora. Només mostra un enllaç si porta fora de La Meva Salut, i
   mostra el text que hi posa La Meva Salut, no pas on porta.
   No se sap fins a quina data enrere arriba. L'eina primer obre la teva agenda i des d'allà continua amb la campaneta. Per això La Meva Salut també pot
@@ -462,6 +467,7 @@ només per a `salud inspect`; les ordres que llegeixen el teu historial no funci
 | La llista d'informes, i llegir-ne un | sí, amb PDF inventats | **encara no** |
 | Informes a partir d'un dia anterior (`--from`) | sí | **encara no** |
 | La llista de notificacions | sí | **encara no** |
+| Diagnòstics, i llistes d'espera per a una operació | sí | **encara no** |
 | Hores lliures | sí | **encara no** |
 | Reservar una visita, i trobar-la a l'agenda | sí, enviada per l'eina, per un programa d'IA i per una persona inventada | **encara no**. No facis mai una reserva només per provar-ho |
 | `salud mcp`, amb un client MCP real | sí | **encara no**, i no s'ha provat dins de Claude Code, Claude Desktop ni Codex |
@@ -471,7 +477,7 @@ només per a `salud inspect`; les ordres que llegeixen el teu historial no funci
 | El web de reserva més antic: hores lliures i reservar una visita | sí, en una còpia inventada feta a partir del seu manual públic | **encara no**. No facis mai una reserva només per provar-ho |
 | El web de reserva més antic: anul·lar una visita | sí, a la mateixa còpia inventada, amb tres suposicions de com pregunta si n'estàs segur | **encara no**. No anul·lis mai una visita només per provar-ho |
 
-Les parts que llegeixen una sola prescripció o cita, els informes, les notificacions, les hores lliures i la reserva es van escriure a partir del codi públic de les pàgines de La Meva
+Les parts que llegeixen una sola prescripció o cita, els informes, els diagnòstics, les llistes d'espera, les notificacions, les hores lliures i la reserva es van escriure a partir del codi públic de les pàgines de La Meva
 Salut. Fins que algú no les hagi comparat amb un historial real, comprova al web el que mostra l'eina.
 
 ## Desenvolupament

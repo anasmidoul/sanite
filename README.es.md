@@ -5,7 +5,7 @@
 Este texto es una traducción: si hay diferencias con el texto en inglés, vale el inglés. La herramienta y sus mensajes están en inglés.
 
 Una herramienta de línea de comandos para macOS que te muestra **tus propios** datos de medicación, citas,
-informes, notificaciones y huecos libres para pedir cita de [La Meva Salut](https://lamevasalut.gencat.cat), el portal público de salud de Cataluña.
+informes, diagnósticos, listas de espera para una operación, notificaciones y huecos libres para pedir cita de [La Meva Salut](https://lamevasalut.gencat.cat), el portal público de salud de Cataluña.
 
 Inicias sesión tú, en una ventana normal de Chrome. Después, la herramienta lee lo que la web muestra en pantalla y lo escribe
 en tu terminal. Nunca te pide la contraseña. Puede **pedir una cita de atención primaria y anular una cita**:
@@ -86,6 +86,9 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 | `salud reports 1` | Muestra el texto del informe número 1 de esa lista. Para ver otro, escribe su número en lugar del 1. Si la herramienta no tiene la certeza de cómo se lee, no muestra ningún valor, dice por qué y abre el original en la ventana de Chrome |
 | `salud reports 1 --window` | Muestra el original del informe número 1 en una pestaña nueva de la ventana de Chrome |
 | `salud reports --from 2020-01-31` | La misma lista, pero desde ese día: cualquier día desde 1990-01-01 hasta hoy. También puedes escribir `31/01/2020`. Los números pueden cambiar: usa los de la última lista que has visto |
+| `salud diagnoses` | Los diagnósticos que La Meva Salut llama activos: solo el nombre y desde cuándo. No abre ninguno |
+| `salud diagnoses --past` | Los que llama inactivos: el nombre y una fecha |
+| `salud waiting-lists` | Las listas de espera para una operación en las que estás: estado, centro, fechas y tiempos de espera habituales |
 | `salud notifications` | Los mensajes que te ha enviado La Meva Salut: fecha, título, texto entero, si los muestra como no leídos, y el texto de su enlace. No abre ninguno |
 | `salud notifications --window` | Muestra la página de esos mensajes en la ventana de Chrome. Si tu cuenta tiene la página más antigua de La Meva Salut, no se sabe si eso los marca como leídos |
 | `salud slots` | **Busca horas libres. Nunca pide una cita.** Muestra para qué puede ser una visita, y tú escribes un número. Muestra el primer hueco y las horas libres de ese día, y puedes escribir otro día. Debajo de las horas sale el comando que pide una de ellas. Más información [abajo](#huecos-libres) |
@@ -270,13 +273,13 @@ Cada fallo tiene su propio mensaje en la salida de errores y su propio código d
 | 1, 2, 12, 14, 19 | Fallo interno, comando incorrecto, carpeta de sesión insegura, falta Chrome, no es macOS |
 
 `(not found on the page)` (no encontrado en la página) al lado de un campo significa que la página no lo mostraba, o que lo mostraba de una forma que la herramienta no
-reconoce. `WARNING: ... PARTIAL` (atención: lista incompleta) significa que la lista tiene más páginas de las que la herramienta ha leído o, en los informes y las notificaciones, que el recuento no coincidía.
+reconoce. `WARNING: ... PARTIAL` (atención: lista incompleta) significa que la lista tiene más páginas de las que la herramienta ha leído o, en los informes, los diagnósticos y las notificaciones, que el recuento no coincidía.
 
 ### JSON
 
 `--json` muestra un objeto: `schemaVersion`, `source`, `kind`, `readAt`, `person`, `representedBy`
 (el titular de la cuenta, cuando el historial es de otra persona), `status` (`ok` o `empty`), `allPagesRead`, `lmsNotices`,
-`limits` e `items`. En los informes también hay `period`, con `from` y `to` tal como los escribe La Meva Salut. `kind` es `activePrescriptions`, `previousPrescriptions`, `upcomingAppointments`, `pastAppointments`, `reports` o `notifications`. Una notificación tiene
+`limits` e `items`. En los informes también hay `period`, con `from` y `to` tal como los escribe La Meva Salut. `kind` es `activePrescriptions`, `previousPrescriptions`, `upcomingAppointments`, `pastAppointments`, `reports`, `activeDiagnoses`, `inactiveDiagnoses`, `surgeryWaitingLists` o `notifications`. Una notificación tiene
 `date`, `title`, `body`, `unread` (true o false), `linkText` (`null` si La Meva Salut no muestra ningún enlace) y `notFound`. Un campo que no se ha encontrado es `null`, y su nombre aparece en
 el `notFound` de ese elemento.
 
@@ -376,7 +379,7 @@ Sin `npm link`, escribe estas dos líneas en su lugar: `command = "/full/path/to
 - **Los mensajes de eConsulta no se leen.** La Meva Salut los muestra dentro de un marco que pertenece a otra aplicación. Según su código público, si la carga
   falla, ese marco se queda en blanco, sin ningún error, así que la herramienta no podría distinguir un fallo de "no hay mensajes". No se sabe si abrirlo marca algo como leído. Léelos en La Meva Salut.
 - No se leen las pantallas antiguas que se muestran dentro de un marco ni la versión en aranés de la web. Si la medicación
-  o las citas ocupan varias páginas, solo se lee la primera, con un aviso. De los informes y de las notificaciones se leen todas las páginas, y se comparan
+  o las citas ocupan varias páginas, solo se lee la primera, con un aviso. De los informes, de los diagnósticos y de las notificaciones se leen todas las páginas, y se comparan
   con el total que da la propia La Meva Salut.
 - Un número se refiere al informe que está en ese puesto de la última lista que viste, con o sin `--from`. La herramienta vuelve a poner el mismo primer día antes de abrir uno. Si la lista ha cambiado, la herramienta no abre nada. Dos
   informes con la misma fecha, el mismo título y el mismo centro solo se distinguen por su puesto.
@@ -399,6 +402,8 @@ Sin `npm link`, escribe estas dos líneas en su lugar: `command = "/full/path/to
 - **Notificaciones**: mostrar la lista no marca nada como leído, según lo que se ve en el código público de la página de La Meva Salut. Allí, una notificación
   solo se marca cuando se pulsa, o con el botón que las marca todas. La herramienta no pulsa ninguna de las dos cosas: en el contenido de esa página, su código solo puede pulsar el botón de
   la página siguiente. No se sabe qué anota de la visita el servidor de La Meva Salut, aparte de su registro de accesos habitual.
+- **Diagnósticos y listas de espera**: en un diagnóstico inactivo La Meva Salut escribe «inactivo desde», pero el código público de la página pone ahí el primer día del diagnóstico. No lo tomes por el día en que terminó. La fecha orientativa de una lista de espera no es una cita.
+  Una cuenta que para esto tiene las páginas más antiguas de La Meva Salut recibe el código de salida 9.
 - La lista de notificaciones da el día, pero no la hora. Solo muestra un enlace si lleva fuera de La Meva Salut, y
   muestra el texto que La Meva Salut le pone, no adónde lleva.
   No se sabe desde cuándo hay notificaciones. La herramienta abre primero tu agenda y desde allí sigue con la campana, así que La Meva Salut también puede
@@ -461,6 +466,7 @@ Si `login` se detiene en una página de La Meva Salut y te lo ofrece, escribe `i
 | La lista de informes, y leer uno | sí, con PDF inventados | **todavía no** |
 | Informes desde un día anterior (`--from`) | sí | **todavía no** |
 | La lista de notificaciones | sí | **todavía no** |
+| Diagnósticos, y listas de espera para una operación | sí | **todavía no** |
 | Huecos libres | sí | **todavía no** |
 | Pedir una cita, y encontrarla en la agenda | sí, enviada por la herramienta, por un programa de IA y por una persona inventada | **todavía no**. Nunca pidas una cita solo para probarlo |
 | `salud mcp`, con un cliente MCP real | sí | **todavía no**, y no se ha probado dentro de Claude Code, Claude Desktop ni Codex |
@@ -470,7 +476,7 @@ Si `login` se detiene en una página de La Meva Salut y te lo ofrece, escribe `i
 | La web más antigua para pedir cita: huecos libres y pedir una cita | sí, en una copia inventada hecha a partir de su manual público | **todavía no**. Nunca pidas una cita solo para probarlo |
 | La web más antigua para pedir cita: anular una cita | sí, en la misma copia inventada, con tres suposiciones de cómo pregunta si estás seguro | **todavía no**. Nunca anules una cita solo para probarlo |
 
-Las partes que leen una receta o una cita concreta, los informes, las notificaciones, los huecos libres y la solicitud de cita se escribieron a partir del código público de las páginas de La Meva
+Las partes que leen una receta o una cita concreta, los informes, los diagnósticos, las listas de espera, las notificaciones, los huecos libres y la solicitud de cita se escribieron a partir del código público de las páginas de La Meva
 Salut. Hasta que alguien las haya comparado con un historial real, comprueba en la web lo que muestra la herramienta.
 
 ## Desarrollo

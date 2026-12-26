@@ -3,7 +3,7 @@
 English | [Català](README.ca.md) | [Castellano](README.es.md)
 
 A command-line tool for macOS that shows you **your own** prescriptions, appointments,
-reports, notifications and free appointment slots from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
+reports, diagnoses, waiting lists for an operation, notifications and free appointment slots from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
 
 You log in yourself, in a normal Chrome window. The tool then reads what the site shows on screen and prints it
 in your terminal. It never asks for your password. It can **book a primary care visit, and cancel one**:
@@ -84,6 +84,9 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud reports 1` | Prints the text of report number 1 of that list. For another one, type its number instead of 1. If the tool is not certain how to read it, it shows no values, says why and opens the original in the Chrome window |
 | `salud reports 1 --window` | Shows the original of report number 1 in a new tab of the Chrome window |
 | `salud reports --from 2020-01-31` | The same list, but from that day on: any day from 1990-01-01 up to today. `31/01/2020` is fine too. The numbers can change, so use the ones of the last list you saw |
+| `salud diagnoses` | The diagnoses that La Meva Salut calls active: only their name and since when. It opens none of them |
+| `salud diagnoses --past` | The ones it calls inactive: their name and one date |
+| `salud waiting-lists` | The waiting lists for an operation that you are on: state, centre, dates and the usual waiting times |
 | `salud notifications` | The messages that La Meva Salut has sent you: date, title, whole text, whether it shows them as unread, and the text of their link. It opens none of them |
 | `salud notifications --window` | Shows the page with those messages in the Chrome window. On an account with La Meva Salut's older page, nobody knows whether that marks them as read |
 | `salud slots` | **Looks for free hours. It never books.** It lists what a visit can be for, and you type a number. It shows the first free slot and the free hours of that day, and you can type another day. Under the hours it prints the command that books one of them. See [below](#free-slots) |
@@ -268,13 +271,13 @@ Every failure has its own message on the error output and its own exit code, and
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
-recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool read or, for reports and notifications, that the count did not match.
+recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool read or, for reports, diagnoses and notifications, that the count did not match.
 
 ### JSON
 
 `--json` prints one object: `schemaVersion`, `source`, `kind`, `readAt`, `person`, `representedBy`
 (the account holder, when the record is somebody else's), `status` (`ok` or `empty`), `allPagesRead`, `lmsNotices`,
-`limits` and `items`. For reports there is also `period`, with `from` and `to` as La Meva Salut writes them. `kind` is `activePrescriptions`, `previousPrescriptions`, `upcomingAppointments`, `pastAppointments`, `reports` or `notifications`. A notification has
+`limits` and `items`. For reports there is also `period`, with `from` and `to` as La Meva Salut writes them. `kind` is `activePrescriptions`, `previousPrescriptions`, `upcomingAppointments`, `pastAppointments`, `reports`, `activeDiagnoses`, `inactiveDiagnoses`, `surgeryWaitingLists` or `notifications`. A notification has
 `date`, `title`, `body`, `unread` (true or false), `linkText` (`null` if La Meva Salut shows no link) and `notFound`. A field that was not found is `null`, and its name is listed in
 that item's `notFound`.
 
@@ -374,7 +377,7 @@ Without `npm link`, write these two lines instead: `command = "/full/path/to/nod
 - **eConsulta messages are not read.** La Meva Salut shows them inside a frame that belongs to another application. According to its public code, a failed
   load leaves that frame blank, without an error, so the tool could not tell a failure from "no messages". Whether opening it marks something as read is not known. Read them in La Meva Salut.
 - Old screens shown inside a frame and the Aranese version of the site are not read. If prescriptions
-  or appointments come on several pages, only the first is read, with a warning. All pages of reports and of notifications are read, and counted
+  or appointments come on several pages, only the first is read, with a warning. All pages of reports, of diagnoses and of notifications are read, and counted
   against La Meva Salut's own total.
 - A number means the report at that place in the list you last saw, with or without `--from`. The tool sets the same first day again before it opens one. If the list has changed, the tool opens nothing. Two
   reports with the same date, title and centre can only be told apart by their place.
@@ -397,6 +400,8 @@ Without `npm link`, write these two lines instead: `command = "/full/path/to/nod
 - **Notifications**: listing them marks nothing as read, as far as La Meva Salut's public page code shows. There, a notification
   is marked only when it is pressed, or with the button that marks them all. The tool presses neither: in the content of that page its code can press only the button for
   the next page. What La Meva Salut's server notes of the visit, beyond its usual access log, is not known.
+- **Diagnoses and waiting lists**: on an inactive diagnosis La Meva Salut writes "inactive since", but its public page code puts the first day of the diagnosis there. Do not take it for the day it ended. The guide date of a waiting list is not an appointment.
+  An account that has La Meva Salut's older pages for these gets exit code 9.
 - The list of notifications gives the day but not the hour. It shows a link only if it leads outside La Meva Salut, and
   prints what La Meva Salut writes for it, not where it leads.
   How far back it goes is not known. The tool opens your agenda first and goes on from there with the bell, so La Meva Salut may
@@ -459,6 +464,7 @@ for `salud inspect` alone; the commands that read your record refuse to work.
 | The list of reports, and reading one | yes, with invented PDFs | **not yet** |
 | Reports from an earlier day (`--from`) | yes | **not yet** |
 | The list of notifications | yes | **not yet** |
+| Diagnoses, and waiting lists for an operation | yes | **not yet** |
 | Free slots | yes | **not yet** |
 | Booking a visit, and finding it in the agenda | yes, sent by the tool, by an AI program and by an invented person | **not yet**. Never make a booking just to test it |
 | `salud mcp`, with a real MCP client | yes | **not yet**, and not tried inside Claude Code, Claude Desktop or Codex |
@@ -468,7 +474,7 @@ for `salud inspect` alone; the commands that read your record refuse to work.
 | The older booking site: free slots, and booking a visit | yes, on an invented copy made from its public manual | **not yet**. Never make a booking just to test it |
 | The older booking site: cancelling a visit | yes, on the same invented copy, with three guesses of how it asks "are you sure?" | **not yet**. Never cancel a visit just to test it |
 
-The parts that read a single prescription or appointment, the reports, the notifications, the free slots and booking were written from La Meva Salut's public page
+The parts that read a single prescription or appointment, the reports, the diagnoses, the waiting lists, the notifications, the free slots and booking were written from La Meva Salut's public page
 code. Until somebody has compared them with a real record, check what the tool prints against the site.
 
 ## Development
