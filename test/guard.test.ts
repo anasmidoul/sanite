@@ -335,7 +335,7 @@ describe("what may never be pressed", () => {
     const none = { pressed: false, clicks: 0 };
     const on = async (query: OlderQuery, html: string, change = "") => { const { pressed, clicks } = await press(query, "/x", html, `delete document.documentElement.dataset.salud;${change}`); return { pressed, clicks }; };
     const all = [...older.toString().matchAll(/case "([a-z.]+)":/g)].map((m) => m[1]!);
-    assert.deepEqual(all.filter((op) => !["older", "older.words", "older.send", "older.drop"].includes(op) && !OLDER_PRESSES.some(([q]) => q.op === op)), []);
+    assert.deepEqual(all.filter((op) => !["older", "older.words", "older.write", "older.send", "older.drop"].includes(op) && !OLDER_PRESSES.some(([q]) => q.op === op)), []);
     const around = (tag: string, name: string) => `const b = document.createElement("${tag}"); t.replaceWith(b); b.append(t, " ${name}")`;
     for (const [query, html] of OLDER_PRESSES) {
       const name = JSON.stringify([query, html]);
@@ -362,7 +362,7 @@ describe("what may never be pressed", () => {
     const watched = `document.documentElement.dataset.salud = "not pressed";`;
     const send: OlderQuery = { op: "older.send", person, want };
     for (const last of [LAST, "<button T>Solicitar</button>", `<input T type="submit" value="Sol·licitar">`, `<a T role="button">Sol\u2027licitar</a>`]) assert.deepEqual(await on(send, visitPage({ last }), watched), { pressed: true, clicks: 1 }, last);
-    assert.deepEqual(await on(send, visitPage({ more: "<textarea>x</textarea>" }), watched), { pressed: true, clicks: 1 });
+    assert.deepEqual(await on(send, visitPage({ more: "<textarea>x</textarea>" }), watched), none); // Not without the words that must be there.
     assert.deepEqual(await on(send, visitPage(), `document.documentElement.dataset.salud = "pressed";`), { pressed: true, clicks: 0 }); // Never twice.
     const refused: [string, string][] = [
       ["nobody watched this page", visitPage()], ["no text yet", visitPage({ more: "<textarea></textarea>" })], ["off", visitPage({ last: "<button T disabled>Sol·licitar</button>" })], ["off by its class", visitPage({ last: `<a T class="disabled">Sol·licitar</a>` })], ["off by its style", visitPage({ last: `<a T style="pointer-events:none">Sol·licitar</a>` })],
@@ -376,7 +376,27 @@ describe("what may never be pressed", () => {
       // Then "nobody has pressed it" is not certain either, but where only the slot is another one, or the button is still off.
       const { dropped } = await run({ op: "older.drop", person }, "/x", html, `delete document.documentElement.dataset.salud;${mark}`);
       assert.equal(Boolean(dropped), /^(no text yet|off|another (hour|day|reason|centre)|other hours)/.test(why), why);
+      // For an AI it must also still be the slot that it prepared: the patient can have chosen another one.
+      const exact = await run({ op: "older.drop", person, want }, "/x", html, `delete document.documentElement.dataset.salud;${mark}`);
+      assert.equal(Boolean(exact.dropped), /^(no text yet|off)/.test(why), why);
     }
+    // The patient's words go into the one empty box of exactly such a page, whole and once. Nothing is pressed for that.
+    const text = (await page("globalThis.heard = []; for (const name of ['input', 'keyup', 'change']) addEventListener(name, (e) => heard.push(e.type), true); '<b>Tos</b>'")) as string;
+    const write = async (html: string, change = watched) => { await run({ op: "older.write", person, want: text }, "/x", html, `heard.length = 0; delete document.documentElement.dataset.salud; ${change}`); const [value, clicks, heard] = await page("[document.querySelector('textarea,main input')?.value, clicks, heard.join(' ')]"); assert.equal(clicks, 0); return [value, heard]; };
+    for (const box of ["<textarea></textarea>", "<input>", `<input type="text" value=" ">`, "<textarea maxlength=10></textarea>"]) assert.deepEqual(await write(visitPage({ more: box })), [text, "input keyup change"], box);
+    const empty = visitPage({ more: "<textarea></textarea>" });
+    for (const [html, change] of [
+      [empty, `document.documentElement.dataset.salud = "pressed";`], [visitPage({ more: "<textarea>x</textarea>" })], [visitPage({ more: "<textarea maxlength=9></textarea>" })], [visitPage({ more: "<textarea readonly></textarea>" })], [visitPage({ more: "<textarea disabled></textarea>" })], [visitPage({ more: "<textarea></textarea><textarea></textarea>" })], [visitPage({ more: `<textarea></textarea><input type="radio">` })], [visitPage()],
+      [empty, ""], [empty, `document.documentElement.dataset.salud = "dropped";`], [empty.replace("Zorbina Quillfeather", "Pipkin Quillfeather")], [empty.replace("<p>Nom</p>", "")], [visitPage({ more: `<textarea></textarea><div class="popup">Segur?</div>` })], [visitPage({ more: `<textarea></textarea><div class="loader-container">x</div>` })],
+    ] as [string, string?][]) { const [value, heard] = await write(html, change); assert.deepEqual([value === text, heard], [false, ""], `${html} ${change}`); }
+    // The site can cut what the tool wrote, and shorter words may come in its place. What somebody else wrote stays, also if they only made it shorter.
+    const box = `${watched}const box = document.querySelector("textarea");`;
+    assert.deepEqual(await write(empty, `${box}box.addEventListener("input", () => { box.value = box.value.slice(0, 5); });`), [text.slice(0, 5), "input keyup change"]);
+    for (const [value, other] of [["Mal de cap", false], ["Mal de", true], ["Mal de cap, i febre", true]] as const) assert.deepEqual(await write(empty, `${box}box.value = "${value}"; box.dataset.salud = "Mal de cap";`), other ? [value, ""] : [text, "input keyup change"], value);
+    // An AI may leave the tool's words behind, but not the patient's.
+    for (const [value, dropped] of [["Mal de cap", true], ["", true], ["Mal de", false]] as const) assert.equal((await run({ op: "older.drop", person, want }, "/x", empty, `delete document.documentElement.dataset.salud; ${box}box.value = "${value}"; box.dataset.salud = "Mal de cap";`)).dropped, dropped, value);
+    // It is sent only if the box still holds exactly those words.
+    for (const [value, pressed] of [[text, true], [`${text}.`, false], ["", false]] as const) assert.equal((await on({ ...send, words: text }, empty, `${watched}document.querySelector("textarea").value = ${JSON.stringify(value)}`)).pressed, pressed, value);
     // How a name can be written there, and names that are nearly the same.
     for (const [asked, right, wrong] of [
       ["Isabel Garcia i Puig", ["Isabel Garcia i Puig", "GARCIA PUIG, ISABEL", "Garcia y Puig Isabel", "GARCIA, ISABEL"], ["Garcia i Puig", "GARCIA PUIG", "Isabel", "Isabel Soler Puig", "Isabel Iborra Puig", "Ignasi Garcia Puig"]],

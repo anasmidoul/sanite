@@ -111,10 +111,10 @@ const FILES = {
 /** The rules LMS's own pages set for themselves (24 December 2026), as far as they matter here. */
 const RULES = "default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; style-src 'unsafe-inline' https:; frame-src 'self' blob: http://localhost:*; object-src blob:";
 
-export interface Portal { port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Logged-in tabs that have finished opening. */ ready: number; /** Where the window of the older booking site is. */ left: number; /** When a page that LMS opened in a second tab was last open, and in front. */ alive: number; front: number; close(): Promise<void> }
+export interface Portal { port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Why the patient wants each visit booked on the older site, as that site got it. */ words: string[]; /** Logged-in tabs that have finished opening. */ ready: number; /** Where the window of the older booking site is. */ left: number; /** When a page that LMS opened in a second tab was last open, and in front. */ alive: number; front: number; close(): Promise<void> }
 
 export async function startPortal(changes: Partial<Scenario> = {}): Promise<Portal> {
-  const portal = { scenario: { ...NORMAL, ...changes }, hits: [] as string[], clicks: [] as string[], ready: 0, alive: 0, front: 0, left: 0 } as Portal;
+  const portal = { scenario: { ...NORMAL, ...changes }, hits: [] as string[], clicks: [] as string[], words: [] as string[], ready: 0, alive: 0, front: 0, left: 0 } as Portal;
   const server = createServer((request, response) => {
     const url = new URL(request.url!, "http://x");
     const send = (type: string, body: string, status = 200) => response.writeHead(status, { "content-type": `${type}; charset=utf-8`, "cache-control": "no-store", "content-security-policy": RULES }).end(body);
@@ -126,6 +126,7 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
     }
     if (url.pathname === "/site-book") {
       const [day, time, title] = ["day", "time", "title"].map((name) => url.searchParams.get(name)!);
+      portal.words.push(url.searchParams.get("words")!);
       if (!portal.scenario.lost) portal.scenario.siteVisits = [...portal.scenario.siteVisits, [day!, time!, title!]];
       return send("text/plain", "");
     }

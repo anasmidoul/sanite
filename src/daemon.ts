@@ -16,6 +16,14 @@ const AI_ID = /^(reports|slots|book) ([1-9]\d{0,3})-([0-9a-f]{16})(?= |$)/;
 const FROM = /^reports --from (\d{4}-\d{2}-\d{2})$/;
 const SLOTS = /^slots(?: ([1-9]\d?)(?: (\d{4}-\d{2}-\d{2}))?)?$/;
 const BOOK = /^book ([1-9]\d?) (\d{4}-\d{2}-\d{2}) ((?:[01]\d|2[0-3]):[0-5]\d)$/;
+/** Why the patient wants a visit, as they wrote it, on one line. The new booking page of LMS takes 250 characters. The older site does not say. */
+export const cleanWords = (text: string) => text.replace(/[\p{C}\s]+/gu, " ").trim();
+export const isWords = (text: string) => text !== "" && text.length <= 250 && text === cleanWords(text);
+/** The words come last in the one command that has them. */
+const splitWords = (text: string): [command: string, words?: string] => {
+  const [, command, words] = /^((?:ai )?book send \S+ \S+ \S+) (.*)$/.exec(text) ?? [];
+  return command && isWords(words!) ? [command, words!] : [text];
+};
 const exists = (text: string) => { const day = new Date(`${text}T00:00:00Z`); return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === text; };
 /** Today where LMS is. */
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
@@ -33,12 +41,12 @@ export const isCommand = (text: string): text is Command => ["status", "logout",
  * Of these, an AI can only have the agenda looked at, and send what it prepared. Who sends must name the prepared slot again.
  */
 export type BookStep = "book hold" | `book send ${string}` | "book drop" | "book check" | "book agenda" | "book settled";
-const isBookStep = (text: string): text is BookStep => ["book hold", "book drop", "book check", "book agenda", "book settled"].includes(text) || (text.startsWith("book send ") && isBook(text.replace(" send", "")));
-/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report or reason of a list it got, one booking, and the status. */
-export type AiCommand = `ai ${"status" | ListCommand | "slots" | `${"reports" | "slots" | "book" | "book send"} ${number}-${string}` | "book check"}`;
+const isBookStep = (text: string): text is BookStep => ["book hold", "book drop", "book check", "book agenda", "book settled"].includes(text) || (text.startsWith("book send ") && isBook(splitWords(text)[0].replace(" send", "")));
+/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report or reason of a list it got, one booking, to leave that one unsent, and the status. */
+export type AiCommand = `ai ${"status" | ListCommand | "slots" | `${"reports" | "slots" | "book" | "book send"} ${number}-${string}` | "book check" | "book drop"}`;
 const isAiCommand = (text: string): text is AiCommand => {
-  if (["ai status", "ai slots", "ai book check"].includes(text)) return true;
-  const asked = text.slice(3).replace(/^book send /, "book ");
+  if (["ai status", "ai slots", "ai book check", "ai book drop"].includes(text)) return true;
+  const asked = splitWords(text)[0].slice(3).replace(/^book send /, "book ");
   return text.startsWith("ai ") && (isList(asked) || (AI_ID.test(asked) && !asked.endsWith(" --window") && isCommand(asked.replace(AI_ID, "$1 $2"))));
 };
 
@@ -51,7 +59,7 @@ export interface Status { state: "waiting for login" | "not confirmed" | "open";
 /** What an AI gets: no name. Only whether the record is the account holder's own, and which login it comes from. */
 export type Unnamed<T extends { person: Person }> = Omit<T, "person"> & { ownRecord: boolean; sessionStarted: string };
 
-/** What the agenda shows at the day and hour of a prepared booking, and the page LMS opened after the tool sent it. "other" and "waits": the tool did not press the last button. */
+/** What the agenda shows at the day and hour of a prepared booking, and the page LMS opened after the tool sent it. "other", "waits" and "no box": the tool did not press the last button. */
 export interface Sent { visit: string[] | null; page: Awaited<ReturnType<Lms["send"]>> }
 export interface CheckedBooking extends Sent { ownRecord: boolean; sessionStarted: string }
 
@@ -69,7 +77,7 @@ export async function runDaemon(options: Options): Promise<void> {
   let state: Status["state"] = "waiting for login";
   /** Only the person at the terminal can set this, while logging in. */
   let aiAllowed = false;
-  /** The slot that was left on screen to be sent, until the agenda shows it, and the terminals that wait for the person meanwhile. "asked": the words that prepared it. "sent": the last button may have been pressed. */
+  /** The slot that was left on screen to be sent, until the agenda shows it, and the terminals that wait for the person meanwhile. "asked": the command that prepared it. "sent": the last button may have been pressed. */
   let handed: { asked: string; day: string; time: string; sent: boolean } | undefined;
   const waiting = new Set<Socket>();
   /** Whether the person has seen the agenda since the last booking was handed over. */
@@ -146,6 +154,10 @@ export async function runDaemon(options: Options): Promise<void> {
       if (asked === "status") return handle(asked);
       if (!aiAllowed) throw new SaludError(person ? "ai_off" : "login_unfinished");
       if (waiting.size) throw new SaludError("booking_waiting");
+      if (asked === "book drop") {
+        if (handed && !AI_ID.test(`book ${handed.asked}`)) throw new SaludError("booking_waiting"); // The person prepared that one.
+        return { dropped: await handle(asked, "ai") };
+      }
       if (asked.startsWith("book send ") || asked === "book check") return { ...((await handle(asked, "ai")) as Sent), ownRecord: person?.representedBy === null, sessionStarted } satisfies CheckedBooking;
       const { person: { representedBy }, ...rest } = (await handle(asked.replace(AI_ID, "$1 $2") as Command, "ai", AI_ID.exec(asked)?.[3])) as ReadResult | OpenedReport | Booking;
       return { ...rest, ownRecord: representedBy === null, sessionStarted } satisfies Unnamed<ReadResult | OpenedReport | Booking>;
@@ -176,7 +188,7 @@ export async function runDaemon(options: Options): Promise<void> {
       return closeQuestion(options.base);
     }
     if (command === "book drop") {
-      const dropped = handed !== undefined && !handed.sent && (await exclusive((l) => l.drop(confirmed)));
+      const dropped = handed !== undefined && !handed.sent && (await exclusive((l) => l.drop(confirmed, reader === "ai"), reader, true));
       if (dropped) {
         closeQuestion(options.base);
         handed = undefined;
@@ -187,18 +199,22 @@ export async function runDaemon(options: Options): Promise<void> {
       if (!handed) throw new SaludError(hasQuestion(options.base) ? "booking_unknown" : "no_booking");
       const slot = handed;
       // Only who prepared it has these words. An AI can have another slot in mind by now than the one on screen.
-      if (wantsToSend && command !== `book send ${slot.asked}`) throw new SaludError(slot.sent ? "booking_open" : "booking_waiting");
+      const [named, words] = splitWords(command);
+      if (wantsToSend && named !== `book send ${slot.asked}`) throw new SaludError(slot.sent ? "booking_open" : "booking_waiting");
       const sends = wantsToSend && !slot.sent; // Never twice.
       let page: Sent["page"] = null;
       const visit = await exclusive(async (l, unsent) => {
-        if (sends) page = unsent ? await l.send(confirmed, () => { slot.sent = true; }) : "other";
-        if (page === "waits" || page === "asks" || (unsent && page === "other")) return await l.showWindow(), null; // The page is the person's.
-        const found = await l.visitAt(slot.day, slot.time, confirmed, reader).catch((error: unknown) => {
+        if (sends) page = !unsent ? "other" : await l.send(confirmed, () => { slot.sent = true; }, words);
+        if (page === "waits" || page === "no box") return null;
+        const still = unsent && (page !== "other" || (await l.unsent()));
+        if (unsent && !still) slot.sent = true; // Perhaps: the person was faster than the tool.
+        if (page === "asks" || (still && page === "other")) return await l.showWindow(), null; // The page is the person's.
+        const found = await l.visitAt(slot.day, slot.time, confirmed).catch((error: unknown) => {
           if (page !== "confirmed" && page !== "refused") throw error;
           return null; // What LMS already said must not get lost.
         });
         if (!found && page === "other") await l.showWindow(); // "Look there."
-        return unsent && !slot.sent ? null : found; // Nobody sent it.
+        return still && !slot.sent ? null : found; // Nobody sent it.
       }, reader, sends);
       if (visit) {
         closeQuestion(options.base);
@@ -214,9 +230,7 @@ export async function runDaemon(options: Options): Promise<void> {
         const chosen = (older?: boolean) => { openQuestion(options.base, older); agendaSeen = false; handed = { asked: `${number}${list ? `-${list}` : ""} ${day} ${time}`, day, time, sent: false }; return forget; };
         const forget = () => { closeQuestion(options.base); handed = undefined; };
         const booking = await l.booking({ number: Number(number), day, time }, confirmed, reader, list, chosen).catch((error: unknown) => { if (codeOf(error) === "slot_gone") forget(); throw error; });
-        // The person has something to do there only if they must write. The terminal shows them the rest.
-        if (booking.outcome === "ready") { if (reader === "ai" || booking.older?.write) await l.showWindow(); }
-        else if (booking.left) forget();
+        if (booking.outcome !== "ready" && booking.left) forget();
         return booking;
       }, reader);
     }
@@ -250,7 +264,7 @@ export async function runDaemon(options: Options): Promise<void> {
     socket.on("close", () => { if (owns) lms?.cancel(); });
     socket.on("data", async (chunk: string) => {
       input += chunk;
-      if (input.length > 64) return socket.destroy();
+      if (input.length > (/^(ai )?book send /.test(input) ? 400 : 64)) return socket.destroy();
       if (!input.endsWith("\n")) return;
       socket.removeAllListeners("data").resume();
       const command = input.slice(0, -1);

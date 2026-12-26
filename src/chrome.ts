@@ -4,16 +4,22 @@ import type { Readable, Writable } from "node:stream";
 import type { Options } from "./config.ts";
 import { type ErrorCode, SaludError } from "./errors.ts";
 
-/** Waits until Chrome is the program in front, and then puts back the one that was there before. It needs no permission, and looks at nothing but which program is in front. */
-const KEEP_KEYBOARD = `ObjC.import("AppKit");
-function run([chrome]) {
+/** Hides Chrome, as Cmd-H does. With "next" it does so when Chrome comes back by itself, once and within 50 seconds: a page can take that long to open its tab. The program that had the keyboard gets it back. It needs no permission, and looks at nothing but which program is in front. */
+const HIDE = `ObjC.import("AppKit");
+function run([pid, next]) {
+  const chrome = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid));
+  if (chrome.isNil()) return;
   const front = () => $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  const pause = () => $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.03));
   let before = front();
-  $.NSFileHandle.fileHandleWithStandardOutput.writeData($("ready").dataUsingEncoding($.NSUTF8StringEncoding));
-  for (const end = Date.now() + 10000; before.processIdentifier !== Number(chrome) && Date.now() < end;) {
-    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.05));
-    if (front().processIdentifier === Number(chrome)) return before.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
-    before = front(); // The person can have gone on somewhere else.
+  if (next) $.NSFileHandle.fileHandleWithStandardOutput.writeData($("ready").dataUsingEncoding($.NSUTF8StringEncoding));
+  for (let end = Date.now() + (next ? 50000 : 500), found = false; Date.now() < end; pause()) {
+    const now = front();
+    if (now.processIdentifier !== Number(pid)) before = now; // The person can have gone on somewhere else.
+    if (chrome.hidden) { if (next) continue; return; }
+    chrome.hide;
+    if (before.processIdentifier !== Number(pid)) before.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
+    if (next && !found) { found = true; end = Date.now() + 1000; } // It can come back in two steps.
   }
 }`;
 
@@ -25,7 +31,7 @@ export class Chrome {
   #waiting = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   #buffer: Buffer[] = [];
   #limit: number;
-  #keeper: ChildProcess | undefined;
+  #hider: ChildProcess | undefined;
   /** When each document last had no network request running. */
   readonly idle = new Map<string, number>();
 
@@ -74,15 +80,15 @@ export class Chrome {
     return chrome;
   }
 
-  /** Chrome takes the keyboard when a page opens a tab and when a tab is called to the front. From now on, once and for 10 seconds, the program that has it now gets it back. */
-  async keepKeyboard(): Promise<void> {
-    this.letKeyboard();
-    const keeper = this.#keeper = spawn("/usr/bin/osascript", ["-l", "JavaScript", "-e", KEEP_KEYBOARD, String(this.process.pid)], { stdio: ["ignore", "pipe", "ignore"] });
-    // Without it only the keyboard is lost, so nothing waits for it for long.
-    await new Promise<void>((resolve) => { keeper.once("error", () => resolve()).once("exit", () => resolve()); keeper.stdout!.once("data", () => resolve()); setTimeout(resolve, 2_000).unref(); });
+  /** Takes Chrome out of sight. "next": it is hidden now, and what follows can bring it back, such as a page that opens a tab. */
+  async hide(next = false): Promise<void> {
+    this.stopHiding();
+    const hider = this.#hider = spawn("/usr/bin/osascript", ["-l", "JavaScript", "-e", HIDE, String(this.process.pid), ...(next ? ["next"] : [])], { stdio: ["ignore", "pipe", "ignore"] });
+    // Without it Chrome is only in sight, so nothing waits for it for long.
+    await new Promise<void>((resolve) => { hider.once("error", () => resolve()).once("exit", () => resolve()); hider.stdout!.once("data", () => resolve()); setTimeout(resolve, 2_000).unref(); });
   }
 
-  letKeyboard(): void { this.#keeper?.kill(); }
+  stopHiding(): void { this.#hider?.kill(); }
 
   #drop(code: ErrorCode) {
     for (const { reject } of this.#waiting.values()) reject(new SaludError(code));
@@ -122,7 +128,7 @@ export class Chrome {
 
   /** Closing the pipe makes Chrome exit by itself. Signals are only the fallback. */
   async close(): Promise<void> {
-    this.letKeyboard();
+    this.stopHiding();
     this.#out.destroy();
     this.#in.destroy();
     for (const signal of ["SIGTERM", "SIGKILL"] as const) {

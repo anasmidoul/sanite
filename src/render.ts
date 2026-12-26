@@ -126,7 +126,6 @@ const OUTCOMES: Record<Outcome, string> = {
   callback_or_request_only: "There are no slots to choose for this reason. La Meva Salut only takes a written request, and your centre then contacts you. The tool writes and sends nothing: go on in the Chrome window yourself.",
   document_request: "This reason is a request for a document, not an appointment. The tool sends nothing: go on in the Chrome window yourself.",
   too_many_pending: "La Meva Salut takes no new request now, because you already have too many appointments or requests waiting. Its page code sets the limit at 7.",
-  not_available_here: "This account's centre still uses La Meva Salut's older booking site, and there only the patient can book with this tool, not an AI: salud book in the terminal. This does NOT mean there are no slots.",
   has_visit: `The booking site shows no hours for this, because you already have a visit of this kind. It takes only one at a time with each professional. To change that visit, call your centre, or ${BY_LMS}.`,
   asks_questions_first: `La Meva Salut asks you questions before it proposes anything for this reason, and the tool never answers for you. ${BY_HAND}`,
   other_list: `This reason opens another list of reasons, which this tool does not open. ${BY_HAND}`,
@@ -187,9 +186,10 @@ export const SITE = {
 export const PAGES = {
   confirmed: "La Meva Salut opened its page for a confirmed visit, so do not send it again. Only the agenda is still missing it.",
   refused: "La Meva Salut opened its error page after the booking was sent.",
-  waits: "NOT BOOKED YET. The box in the Chrome window for why you want the visit is still empty, or the site does not let its last button be pressed yet. The tool pressed nothing.",
+  waits: "NOT BOOKED YET. The tool pressed nothing: the box for why you want the visit is still empty, holds other words or is too short for these, or the site does not let its last button be pressed.",
+  "no box": "NOT BOOKED YET. The tool pressed nothing: that page has no box for the reason in your own words, so nobody there would read them.",
   asks: "The last button was pressed, but the booking site still shows that page, or a question or a message. Look at the Chrome window. If it asks you something, only you can answer it.",
-  other: "The tool did NOT press the last button, because that page had changed. So the visit is booked only if somebody pressed that button in the Chrome window. Look there.",
+  other: "The tool did NOT press the last button, because that page had changed, or another tab of that site is open. So the visit is booked only if somebody pressed that button in the Chrome window. Look there.",
 };
 
 /** Everything about free slots but the person. */
