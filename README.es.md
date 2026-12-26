@@ -101,8 +101,8 @@ en un terminal: con `--json`, o dentro de un script, muestra la lista de motivos
 
 Después de entrar, la herramienta oculta ese Chrome, no el tuyo. Mientras lee una página, le dice a Chrome que siga como si la página se viera: si no, Chrome casi la pararía. Cuando se abre la web más antigua para pedir cita, el borde de la ventana puede aparecer un momento en una esquina de la pantalla. Chrome vuelve cuando La Meva Salut te necesita, o con `salud window`. Su icono se queda en el Dock: no salgas de ese Chrome.
 
-Mientras se ejecuta un comando, no toques la ventana de Chrome. La sesión se cierra sola después de 15 minutos sin
-comandos, o de 60 minutos en total, o unos segundos después de que cierres la ventana. Entonces tienes que volver a iniciar sesión. La herramienta nunca inicia sesión por ti ni mantiene viva una sesión.
+Mientras se ejecuta un comando, no toques la ventana de Chrome. La sesión queda abierta hasta `salud logout`, como máximo
+24 horas. Termina antes si La Meva Salut la cierra o si cierras la ventana. Entonces tienes que volver a iniciar sesión. La herramienta nunca inicia sesión por ti, ni le pide nada a La Meva Salut solo para mantenerla abierta. Mientras tanto, quien pueda usar tu usuario del Mac puede leer tu historial: bloquea el Mac cuando lo dejes.
 
 Los textos médicos se escriben exactamente como los muestra La Meva Salut, en catalán o castellano. La herramienta no los traduce ni los
 interpreta. Solo quita los caracteres que podrían controlar tu terminal. La traducción de Chrome está desactivada en esa ventana. Si aun así
@@ -185,7 +185,7 @@ Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la
 - Después de pulsar el botón, deja la página abierta hasta que La Meva Salut haya respondido. La herramienta también lo espera, y pasado un minuto y medio se detiene y no toca esa página. Anota en la página que el botón se ha pulsado, tanto si lo has hecho tú como si lo ha hecho ella.
   En una página de citas que hayas abierto tú no puede anotarlo, y no se sabe qué aspecto tiene la página real mientras envía: si no mostrara ningún cambio durante más de seis segundos, la herramienta podría salir demasiado pronto.
 - Un comando posterior de `salud` que abra una página quita de la pantalla un hueco que no hayas enviado, o una petición que estés escribiendo en esa ventana.
-- Mientras espera tu "yes" o "no", el límite de 15 minutos no cuenta, y los demás comandos se rechazan, salvo `salud status`, `salud window` y `salud logout`. El límite de 60 minutos sí sigue contando. Si la sesión termina mientras tanto, el
+- Mientras espera tu "yes" o "no", los demás comandos se rechazan, salvo `salud status`, `salud window` y `salud logout`. Si la sesión termina mientras tanto, el
   resultado es UNKNOWN.
 - Si ya tienes una cita ese día a esa hora, o el hueco ya no está, no empieza nada (33, 31).
 
@@ -267,33 +267,32 @@ el `notFound` de ese elemento.
 `salud slots` tiene como `kind` `bookingReasons`, y sus `items` tienen `number`, `section`, `title` y `kind` (`null` si la herramienta no lo conoce). Con un número, `kind` es
 `freeSlots`, con `reason`, `proposal` y `day`. En lugar de `status`, los dos tienen `outcome` y `meaning`, un texto breve que lo explica. `outcome` es `reasons`, `slots`, `none_online`, `professional_unavailable`,
 `callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` o `unknown_reason`, y en la web más antigua para pedir cita también `has_visit`. Todos terminan con el código de salida 0. En `day`, `shown` es `hours`, `none`,
-`closed` (el día no se puede elegir) u `outside` (la herramienta no ha mirado). En la web más antigua para pedir cita también hay `freeDays`, los días libres del último mes que ha mirado. Si el comando falla, no se escribe nada en la salida estándar, así que comprueba el código de salida.
+`closed` (el día no se puede elegir, y por eso se dice que está lleno) u `outside` (la herramienta no ha mirado). En la web más antigua para pedir cita también hay `freeDays`, los días libres del último mes que ha mirado. Si el comando falla, no se escribe nada en la salida estándar, así que comprueba el código de salida.
 
 ## Uso con un asistente de IA
 
 `salud mcp` permite que un programa de IA de tu Mac lea tu historial mediante el [Model Context Protocol](https://modelcontextprotocol.io).
-Está **desactivado** hasta que lo permitas, y solo vale para una sesión cada vez:
+No necesitas el terminal. Pídele algo a tu programa de IA: abre una ventana de Chrome, **inicias sesión tú, a mano**, la ventana se oculta sola y la IA sigue. Cuando hayas terminado, dile que cierre la sesión.
+
+Con ese inicio de sesión permites que cualquier programa de IA que hayas conectado a `salud mcp` lea el historial que esté abierto en ese momento, y que pida citas por ti, hasta que termine la sesión. Una sesión que has abierto tú con `salud login` queda **cerrada** para ellos. Para abrir una desde el terminal para los dos, y confirmar tú la persona:
 
 ```sh
 salud login --ai
-salud logout
 ```
-
-En `salud login --ai`, confirma la persona, lee el aviso y escribe yes. `salud logout` también termina el acceso de la IA.
 
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa. El programa de IA
   también puede guardar la conversación en tu disco. `salud` no puede recuperar nada.
 - La IA puede pedir el estado de la sesión, cualquier lista que `salud` te pueda mostrar a ti, el texto de un informe y los huecos libres.
 - **Puede pedir de verdad una cita de atención primaria por ti**, en dos pasos: elige el hueco y después pulsa el último botón. En la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita) también pone el motivo, que tiene que ser con tus palabras. Se le indica que lo haga solo si le pides esa cita, pero la herramienta no puede comprobarlo.
   Normalmente, los programas de IA te preguntan antes de un paso así: lee esa pregunta, y no elijas nunca que `send_booking` esté siempre permitido. Un programa de IA solo puede enviar lo que ha preparado un programa de IA, una vez, y solo si vuelve a nombrar exactamente ese motivo, ese día y esa hora. También puede dejarla sin enviar, si cambias de idea. Nunca puede enviar ni dejar una solicitud que hayas preparado tú. Mientras haya en pantalla una solicitud de cita o una
-  petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book`, hayas pulsado Intro en el terminal. En ese caso, el límite de 15 minutos sigue contando, salvo mientras la herramienta espera tu "yes" o "no" en el terminal. La herramienta no detecta otras
+  petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book`, hayas pulsado Intro en el terminal. La herramienta no detecta otras
   páginas en las que sigues a mano, como las preguntas de La Meva Salut sobre un motivo: no le pidas nada a la IA hasta que hayas terminado allí. Después de UNKNOWN, solo tú puedes permitir una nueva solicitud de cita, en el terminal: `salud book`.
 - Un programa de IA tiene como máximo unos tres minutos para cada respuesta. Con unas 20 próximas citas o más, o con menos si La Meva Salut va lenta, la lista no llega a terminar y
   la IA recibe un error. `salud appointments` en el terminal no tiene ese límite.
 - Buscar un hueco libre envía a La Meva Salut el motivo de la visita. A la IA se le indica que solo lo haga con un motivo que hayas elegido tú, pero la herramienta no puede comprobarlo.
-- No puede iniciar sesión, elegir a la persona, activar su propio acceso, mostrar un informe en la ventana ni cerrar la sesión, y tampoco escribir un mensaje ni cambiar o anular una cita. Si La Meva
+- No puede iniciar sesión por ti, ver tu contraseña ni tu código, elegir a la persona, entrar en una sesión que has abierto para ti ni mostrar un informe en la ventana, y tampoco escribir un mensaje ni cambiar o anular una cita. Si La Meva
   Salut te necesita mientras la IA lee, la ventana de Chrome pasa delante.
-- Esto lo comprueba el proceso de la sesión, no el programa de IA: si no has dicho que sí, solo le dice a una IA si hay una sesión abierta, desde cuándo y cuánto tiempo le queda.
+- Esto lo comprueba el proceso de la sesión, no el programa de IA: en una sesión que no tiene abierta, solo le dice a una IA si hay una sesión abierta, desde cuándo y cuánto tiempo le queda.
 - Las listas no incluyen tu nombre ni el de la persona a la que representas. **El texto de un informe puede contener tu nombre y
   tus números de identificación**, y las observaciones, los comentarios y las notificaciones también.
 - Cada respuesta lleva la fecha de hoy, los avisos, el periodo y si falta algo. Aun así, una IA puede
@@ -395,7 +394,7 @@ Sin `npm link`, escribe estas dos líneas en su lugar: `command = "/full/path/to
 
 - Chrome empieza con un perfil nuevo, vacío y temporal. El Chrome que usas cada día no se toca.
 - Hasta que pulsas Intro en el terminal, la herramienta no envía **nada** a esa ventana de Chrome, así que no puede ver tu
-  inicio de sesión. Una prueba comprueba que no se envía ni un solo byte.
+  inicio de sesión. Una prueba comprueba que no se envía ni un solo byte. Si la ventana la ha abierto tu programa de IA, nadie pulsa Intro: entonces la herramienta le pregunta a Chrome, una vez por segundo, qué tipo de página está abierta, y no toca ninguna hasta que has pasado el inicio de sesión de La Meva Salut.
 - Nunca lee cookies, almacenamiento, tokens ni el historial de navegación. Nunca llama a la interfaz privada de la web. Después de que
   pulses Intro, le pide a Chrome las direcciones de las pestañas abiertas y solo conserva de qué tipo de página se trata, por ejemplo "página de inicio de sesión".
 - Para leer un informe, una pequeña parte del código de la herramienta se ejecuta en la propia página mientras llega el informe ([`catchFile`](src/agent.ts)):

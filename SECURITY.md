@@ -21,15 +21,15 @@ Anything that lets health data, the login or the open session reach somebody it 
 
 - another macOS user, a web page or a document that can read the session, or make the tool do something;
 - the tool sending a booking without the `yes` in the terminal or the AI's own request to send it, twice, or for another person, day, hour or reason than it showed; or changing or cancelling one, or pressing anything else that changes data;
-- the tool reading a page before you press Enter at login;
+- the tool reading a page before you press Enter at login or, when an AI program opened the window, before you are past La Meva Salut's login pages;
 - page text that reaches an error message, a log, a file or the output of `salud inspect`;
-- an AI program that reads the record without the `yes` at `salud login --ai`, or gets more than the tools it is offered;
+- an AI program that reads the record in a session that neither came from its own `log_in` nor from a `yes` at `salud login --ai`, or gets more than the tools it is offered;
 - a booking called "booked" when it is not, or a slot shown for another day, hour or reason;
 - a wrong, missing or misplaced medical value shown as if it were right. We treat this as seriously as a leak.
 
 ## Known and accepted
 
-- Programs that run as **your own** macOS user can use an open session. macOS does not separate them.
+- Programs that run as **your own** macOS user can use an open session, for up to 24 hours. macOS does not separate them.
 - What an AI program reads, it can keep and send. `salud` warns first and cannot take it back.
 - An AI program that you gave access can book a visit. The tool cannot check that you asked for it.
 - The text of a report can contain your name and identity numbers.
