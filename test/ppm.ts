@@ -8,7 +8,7 @@ export interface Site {
   /** Its own list of visits, as [day, hour, reason]. LMS's agenda does not have them. */ siteVisits: [string, string, string][];
   /** What goes wrong: before the site opens, on its first page, behind a reason, on the page with the calendar, and after the last button. */
   siteTrick: "" | "no app" | "app error" | "late app" | "no tab" | "stuck" | "other host" | "queue" | "signed off" | "blank" | "slow" | "popup" | "check" | "translated" | "fewer"
-    | "other words" | "no visits button" | "late words" | "late first" | "in between" | "wrong alike" | "hidden" | "late list" | "slow list" | "unread days" | "offers" | "no name already"
+    | "other words" | "see or cancel" | "no visits button" | "late words" | "late first" | "in between" | "wrong alike" | "hidden" | "late list" | "slow list" | "unread days" | "offers" | "no name already"
     | "error page" | "questions" | "wrong reason" | "already" | "other name" | "no name" | "unknown field" | "two buttons" | "late already" | "deaf day" | "deaf hour" | "no list"
     | "asks" | "stays" | "send error" | "confirm" | "own tab" | "only own tab" | "slow hours" | "later hours" | "sibling" | "early" | "other form" | "same title" | "notice" | "other list" | "busy first" | "odd hours" | "very late" | "auto month" | "no mark" | "only marked" | "twice";
   /** What the invented person does by hand on the page with the calendar. */
@@ -84,9 +84,13 @@ function site(this: void) {
       if (trick === "slow list") { (e.currentTarget as HTMLElement).textContent = "Un moment"; await wait(4_000); }
       void go("site visits", at("Cites"));
     };
+    /** The way to the visits is a row like those of the reasons, whose words and id speak of cancelling too. */
+    const cancels = t("Consulta o anul·la les teves cites", "Consulta o anula tus citas");
+    const inRow = trick !== "see or cancel" ? [] : [look === 1 ? el("a", { href: "#", id: "consultaAnulacio", onclick: visits }, cancels) : look === 2
+      ? el("div", {}, el("div", {}, cancels), el("div", {}, el("a", { href: "#", id: "consultaAnulacio", "aria-label": cancels, onclick: visits }, el("img", { alt: "" })))) : el("div", { style: "cursor:pointer", onclick: visits }, cancels, el("i", {}))];
     const block = (title: string, from: number, to: number) => el("div", { class: "box" }, el("span", {}, title), el("p", {}, t("Selecciona una de les següents opcions:", "Selecciona una de las siguientes opciones:")), el("div", trick === "hidden" ? { style: "display:none" } : {}, ...REASONS.slice(from, to).filter(([ca]) => trick !== "fewer" || !/odont/.test(ca)).map(row)));
-    main.replaceChildren(el("div", {}, el("span", { class: "page-title" }, t("Cites, consultes i gestions", "Citas, consultas y gestiones")), trick === "no visits button" ? el("a", { href: "#", onclick: () => track("SITE HELP") }, t("Ajuda amb les cites", "Ayuda con las citas")) : look === 1 ? el("button", { class: "button-gestio-cites-sm", onclick: visits }, label) : look === 2 ? el("a", { href: "#", onclick: visits }, label) : el("input", { type: "button", value: label, onclick: visits })),
-      el("div", { class: "warningBoxYellow-xsm" }, look === 2 ? "Tancat el 24 de desembre" : "Campanya de vacunació: a partir del 13 d'octubre pots demanar cita al teu centre, de 8:00 a 20:00 h."), el("span", {}, t("Motius", "Motivos")), block(t("Cites i consultes", "Citas y consultas"), 0, 6), block(t("Baixa laboral", "Baja laboral"), 13, 15), block(t("Altres motius i gestions", "Otros motivos y gestiones"), 6, 9),
+    main.replaceChildren(el("div", {}, el("span", { class: "page-title" }, t("Cites, consultes i gestions", "Citas, consultas y gestiones")), ["no visits button", "see or cancel"].includes(trick) ? el("a", { href: "#", onclick: () => track("SITE HELP") }, t("Ajuda amb les cites", "Ayuda con las citas")) : look === 1 ? el("button", { class: "button-gestio-cites-sm", onclick: visits }, label) : look === 2 ? el("a", { href: "#", onclick: visits }, label) : el("input", { type: "button", value: label, onclick: visits })),
+      el("div", { class: "warningBoxYellow-xsm" }, look === 2 ? "Tancat el 24 de desembre" : "Campanya de vacunació: a partir del 13 d'octubre pots demanar cita al teu centre, de 8:00 a 20:00 h."), el("span", {}, t("Motius", "Motivos")), ...inRow, block(t("Cites i consultes", "Citas y consultas"), 0, 6), block(t("Baixa laboral", "Baja laboral"), 13, 15), block(t("Altres motius i gestions", "Otros motivos y gestiones"), 6, 9),
       el("span", {}, t("Si no trobes el teu motiu, selecciona \"cita amb el teu professional sanitari\".", "Si no encuentras tu motivo, selecciona \"cita con tu profesional sanitario\".")), block("", 9, 13));
     // Something to press that never stays the same.
     if (look === 3) { const clock = el("button", { type: "button", onclick: () => track("SITE CLOCK") }, "0"); main.append(clock); setInterval(() => { clock.textContent = String(Number(clock.textContent) + 1); }, 200); }
@@ -255,7 +259,7 @@ function site(this: void) {
     if (trick === "other form") return main.replaceChildren(head(""), el("p", {}, "Pas 1: Tens febre?"), el("textarea"), el("button", {}, "Continuar"));
     return ["already", "no name already"].includes(trick) ? already() : form();
   };
-  setInterval(() => void fetch(document.hidden ? "/alive" : "/alive?front"), 100);
+  setInterval(() => void fetch(document.hidden ? "/alive" : `/alive?front=${screenX}`), 100);
   if (trick === "busy first") { draw(); return loader(true); }
   if (trick !== "slow") return draw();
   loader(true);

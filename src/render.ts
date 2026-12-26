@@ -151,7 +151,7 @@ const SLOT_NOTES = [
 ];
 const OLDER_SLOT_NOTES = ["A slot shown here is not reserved. It can be gone a minute later.", "To see the free days of another month, type any day of that month."];
 const olderNotes = ({ others = [] }: NonNullable<Booking["older"]>) => [
-  "Your centre still uses La Meva Salut's older booking site. The tool opens it in a second tab, and closes that tab when it has finished there. The Chrome window can come to the front by itself then: come back to this one to go on.",
+  "Your centre still uses La Meva Salut's older booking site. The tool opens it in a second tab, and closes that tab when it has finished there.",
   `That site has more: ${others.map(line).join("; ") || "vaccines, phone calls, sick leave, the medication plan"}. The tool leaves these out: they send a request at once, or ask you something first. For those, use the Chrome window.`,
 ];
 const NO_LIST = "The tool did not find that site's list of your visits. So it can show free hours, but it books nothing there: it could not check the result.";
@@ -216,7 +216,7 @@ export function booking(result: Booking, asJson: boolean): string {
   if (proposal && !(older && outcome === "slots")) {
     const known = (name: string, key: "modality" | "professional" | "service" | "place") => (proposal[key] || (proposal.notFound.includes(key)) ? [field(name, proposal[key])] : []);
     out.push(
-      outcome === "ready" ? "Ready in the Chrome window" : "First free slot", field("Date", `${proposal.date} (${line(proposal.dateText) || weekday(proposal.date)})`), field("Time", proposal.time), ...known("How", "modality"), ...(older ? [field("Professional", "this site gives the name only after booking")] : known("Professional", "professional")),
+      outcome === "ready" ? "Ready to book" : "First free slot", field("Date", `${proposal.date} (${line(proposal.dateText) || weekday(proposal.date)})`), field("Time", proposal.time), ...known("How", "modality"), ...(older ? [field("Professional", "this site gives the name only after booking")] : known("Professional", "professional")),
       ...known("Service", "service"), field("Centre", proposal.centre), ...known("Place", "place"), "",
     );
   }

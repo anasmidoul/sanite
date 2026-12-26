@@ -9,7 +9,7 @@ import { type Booking, Lms, type OpenedReport, type Person, type Reader, type Re
 
 /** The only things the socket accepts, written as the user types them. */
 type ListCommand = keyof typeof LISTS | `reports --from ${string}`;
-export type Command = "status" | "logout" | ListCommand | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} --window` | "notifications --window" | "slots" | `slots ${number}` | `slots ${number} ${string}` | `book ${number} ${string}`;
+export type Command = "status" | "logout" | ListCommand | `inspect ${(typeof INSPECTIONS)[number]}` | `reports ${number}` | `reports ${number} --window` | "notifications --window" | "window" | "slots" | `slots ${number}` | `slots ${number} ${string}` | `book ${number} ${string}`;
 const REPORT = /^reports ([1-9]\d{0,3})( --window)?$/;
 /** An AI names a report or a reason by its number and the name of the list it saw. */
 const AI_ID = /^(reports|slots|book) ([1-9]\d{0,3})-([0-9a-f]{16})(?= |$)/;
@@ -26,7 +26,7 @@ const isAhead = (text: string) => exists(text) && text >= today() && new Date(te
 export const isList = (text: string): text is ListCommand => Object.hasOwn(LISTS, text) || isDay(FROM.exec(text)?.[1] ?? "");
 export const isSlots = (text: string) => { const [found, , day] = SLOTS.exec(text) ?? []; return found !== undefined && (day === undefined || isAhead(day)); };
 export const isBook = (text: string) => isAhead(BOOK.exec(text)?.[2] ?? "");
-export const isCommand = (text: string): text is Command => ["status", "logout", "notifications --window"].includes(text) || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text) || isSlots(text) || isBook(text);
+export const isCommand = (text: string): text is Command => ["status", "logout", "notifications --window", "window"].includes(text) || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text) || isSlots(text) || isBook(text);
 /**
  * What "salud book" sends by itself after it handed over the window: it is still waiting for the person; the person said yes, so
  * send it and look at the agenda; the person said no; only look at the agenda; the person settled an earlier booking. Nobody can type them as a command.
@@ -119,6 +119,7 @@ export async function runDaemon(options: Options): Promise<void> {
       }));
       if (unsent && reader === "ai" && !sends) throw new SaludError(handed?.sent ? "still_sending" : "booking_waiting"); // Only the person takes it away.
       try {
+        if (state === "open") await active.hideWindow(); // Also after the person had it.
         return await job(active, unsent);
       } finally {
         // Once an unsent slot is taken away, a visit at that hour is another one.
@@ -128,7 +129,7 @@ export async function runDaemon(options: Options): Promise<void> {
     try {
       return await (running as Promise<T>);
     } catch (error) {
-      if (["blocked", "page_changed", "person_unclear", "person_changed"].includes(codeOf(error))) await active.showWindow();
+      if (["blocked", "page_changed", "person_unclear", "person_changed", "still_sending", "no_list"].includes(codeOf(error))) await active.showWindow();
       throw error;
     } finally {
       await active.release().catch(() => {});
@@ -154,6 +155,7 @@ export async function runDaemon(options: Options): Promise<void> {
     if (command === "logout") return (leaving ??= logOut()); // A second logout waits for the first.
     if (leaving) throw new SaludError("session_closed");
     if (state === "waiting for login") throw new SaludError("login_unfinished");
+    if (command === "window") return lms!.showAnyway(); // Also while a booking waits for a yes: this changes nothing on the page.
     // Any other command would take the page away while the person is about to send it.
     const wantsToSend = command.startsWith("book send ");
     if (waiting.size && !wantsToSend && command !== "book check" && command !== "book drop") throw new SaludError("busy");
@@ -209,7 +211,8 @@ export async function runDaemon(options: Options): Promise<void> {
         const chosen = (older?: boolean) => { openQuestion(options.base, older); agendaSeen = false; handed = { asked: `${number}${list ? `-${list}` : ""} ${day} ${time}`, day, time, sent: false }; return forget; };
         const forget = () => { closeQuestion(options.base); handed = undefined; };
         const booking = await l.booking({ number: Number(number), day, time }, confirmed, reader, list, chosen).catch((error: unknown) => { if (codeOf(error) === "slot_gone") forget(); throw error; });
-        if (booking.outcome === "ready") await l.showWindow();
+        // The person has something to do there only if they must write. The terminal shows them the rest.
+        if (booking.outcome === "ready") { if (reader === "ai" || booking.older?.write) await l.showWindow(); }
         else if (booking.left) forget();
         return booking;
       }, reader);
@@ -256,7 +259,7 @@ export async function runDaemon(options: Options): Promise<void> {
         socket.once("close", () => { waiting.delete(socket); lastUse = Date.now(); });
         return;
       }
-      const reads = !["status", "ai status", "logout"].includes(command);
+      const reads = !["status", "ai status", "logout", "window"].includes(command);
       while (reads && running && lms?.cancelled) await new Promise((r) => { setTimeout(r, 50); }); // It is about to end.
       if (socket.destroyed) return;
       owns = reads && !running;
@@ -329,6 +332,7 @@ export async function runDaemon(options: Options): Promise<void> {
     } else if ((message.startsWith("confirm") && candidate) || (message === "keep" && state === "not confirmed")) {
       if (message !== "keep") { person = candidate; state = "open"; aiAllowed = message === "confirm ai"; }
       settled = true;
+      if (state === "open") await lms!.hideWindow();
       reply({ ok: true });
     } else {
       reply({ ok: false, error: "login_unfinished" });

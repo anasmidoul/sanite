@@ -70,7 +70,7 @@ describe("the older booking site", { concurrency: 3 }, () => {
 
         w.portal.clicks.length = 0;
         const b = await asked(w, "6", "2033-02-02", "16:45");
-        assert.match(b.text, new RegExp(`Reason 6: ${title}\\n[^]*Ready in the Chrome window\\n {3}Date +2033-02-02 \\(Wednesday\\)\\n {3}Time +16:45\\n {3}Professional +this site gives the name only after booking\\n {3}Centre +${SECRET.centre}\\n[^]*NOTHING IS BOOKED YET\\.\\n- FIRST write why you want the visit: in the Chrome window, in the empty box of the booking page[^]*presses «Sol·licitar»`));
+        assert.match(b.text, new RegExp(`Reason 6: ${title}\\n[^]*Ready to book\\n {3}Date +2033-02-02 \\(Wednesday\\)\\n {3}Time +16:45\\n {3}Professional +this site gives the name only after booking\\n {3}Centre +${SECRET.centre}\\n[^]*NOTHING IS BOOKED YET\\.\\n- FIRST write why you want the visit: in the Chrome window, in the empty box of the booking page[^]*presses «Sol·licitar»`));
         const ready = [access, "site visits", ...way, "site hour 16:45"];
         assert.deepEqual(w.portal.clicks, ready);
         await does(w, "writes");
@@ -198,6 +198,35 @@ describe("the older booking site", { concurrency: 3 }, () => {
     assert.match(r.out, /\nBOOKED: [^\n]*\n {3}Cita amb treball social\n/);
     clean(w, 1);
   }, { siteTrick: "other words" }));
+
+  test("the list of the visits is also found behind a row whose words speak of cancelling", () => session(async (go, w) => {
+    const [day, hour] = ["2033-01-07", "12:00"];
+    for (const [siteLook, lang] of [[1, "ca"], [2, "es"], [3, "ca"]] as const) {
+      const site = { siteTrick: "see or cancel", siteLook, lang } as const;
+      const list = await go(site, "slots");
+      assert.ok(list.code === 0 && !/check 54|Consulta o anul/.test(list.out), list.out + list.err);
+      failed(await go({ ...site, siteVisits: [[day, hour, SOCIAL]] }, "book", "4", day, hour), 33); // Read there, and so not booked twice.
+    }
+    clean(w);
+  }, older));
+
+  test("the window stays out of the way, except when the patient must write or asks for it", () => world(async (w) => {
+    const away = async () => { await sleep(400); return w.portal.left > 500; };
+    const b = await asked(w, "4", "2033-01-07", "12:00"); // Nothing to write.
+    assert.equal(await away(), true);
+    const shown = await w.run("window");
+    assert.deepEqual([shown.code, shown.out], [0, "The Chrome window is in front now. Your next command moves it out of the way again.\n"], shown.err);
+    assert.equal(await away(), false);
+    await b.type("no");
+    assert.equal((await b.done).code, 15);
+    const writes = await asked(w);
+    assert.equal(await away(), false);
+    await does(w, "writes");
+    await writes.type("yes");
+    assert.equal((await writes.done).code, 0);
+    assert.equal(await away(), true); // The last page of that site it was on.
+    clean(w, 1);
+  }));
 
   test("two reasons for the same professional are not taken for one another", () => session(async (go, w) => {
     assert.match((await go({ siteTrick: "wrong alike" }, "slots")).out, /\n +4\. Cita amb infermeria\n[^]*\n +7\. Visita presencial amb el\/la infermer\/a\n/);

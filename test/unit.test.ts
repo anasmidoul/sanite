@@ -226,6 +226,28 @@ test("when the tab leaves LMS the tool lets go of it, and runs nothing in a logi
   assert.ok(sent.indexOf("Target.detachFromTarget") > sent.indexOf("Runtime.evaluate"));
 });
 
+test("the window goes to the corner and comes back to where it was, and only the tool's own calls keep the keyboard", async () => {
+  const sent: string[] = [];
+  const bounds = { left: 22, top: 52, windowState: "normal" };
+  const chrome = {
+    abort() {}, letKeyboard() { sent.push("let"); }, async keepKeyboard() { sent.push("keep"); },
+    async send(method: string, params: { bounds?: object }) {
+      if (method === "Target.getTargets") return { targetInfos: [{ targetId: "T", type: "page", url: "https://lamevasalut.gencat.cat/v2/home" }] };
+      sent.push(`${method.split(".")[1]}${params.bounds ? ` ${JSON.stringify(params.bounds)}` : ""}`);
+      return method === "Browser.getWindowForTarget" ? { windowId: 1, bounds } : {};
+    },
+  };
+  const lms = new Lms(chrome as unknown as Chrome, PRODUCTION);
+  await lms.findTab();
+  await lms.hideWindow();
+  await lms.hideWindow(); // Once: what it would read now is the corner.
+  await lms.showWindow();
+  await lms.showWindow(); // The person may have moved it since.
+  assert.deepEqual(sent, ["getWindowForTarget", 'setWindowBounds {"left":9000,"top":9000}', "let", "getWindowForTarget", 'setWindowBounds {"left":22,"top":52}', "activateTarget", "let", "activateTarget"]);
+  chrome.send = async () => { throw new Error("refused"); };
+  await lms.hideWindow(); // No reason to stop.
+});
+
 test("the code that runs in the page refuses every other site and every login page", () => {
   const at = (origin: string, pathname: string) => {
     Object.assign(globalThis, { location: { origin, pathname } });

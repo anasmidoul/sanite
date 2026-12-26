@@ -72,6 +72,7 @@ If you can open several people's records, choose the person in the Chrome window
 | Command | What it does |
 |---|---|
 | `salud login` | Opens a new Chrome window, where you log in yourself. Everything else needs this first |
+| `salud window` | Shows the Chrome window, which otherwise stays at the corner of your screen. Your next command puts it back there |
 | `salud status` | Says whether you are logged in, and for how many more minutes. Shows no health data |
 | `salud logout` | Presses La Meva Salut's own "Tancar sessió" and accepts its question, closes Chrome and deletes its data |
 | `salud meds` | The medicines you have prescribed now: name, active ingredient, dose, route, duration, validity, comments, who prescribed them, last dispensing, availability |
@@ -94,6 +95,8 @@ If you can open several people's records, choose the person in the Chrome window
 
 Put `--json` at the end of a command that prints a list, or of `salud slots 4`, for a form that other programs can read. `salud slots` asks its questions only
 at a terminal: with `--json`, or in a script, it prints the list of reasons and ends.
+
+After login the tool moves the Chrome window to the corner of your screen, with only its edge in sight: macOS does not let it go further, and hidden completely its pages would stop working. It comes back when La Meva Salut needs you, or with `salud window`. Don't close it.
 
 While a command runs, leave the Chrome window alone. The session closes by itself after 15 minutes without a
 command, or 60 minutes in total, or a few seconds after you close the window. Then you log in again. The tool never logs in for you or keeps a session alive.
@@ -161,7 +164,7 @@ You can type a day as `2033-01-05` or `5/1/2033`, and an hour as `09:30` or `9:3
 
 In that last step the tool looks for the slot again, chooses exactly that day and hour, checks that La Meva Salut
 now proposes the same, and prints the person, professional, service, centre, place and kind of visit. **Nothing is booked at that moment.** Check it, and type `yes` to book it.
-The tool then presses La Meva Salut's last button, "Enviar sol·licitud" ("Enviar solicitud"). You can also press it yourself in the Chrome window, for example to add a comment first, and then press Enter in the terminal.
+The tool then presses La Meva Salut's last button, "Enviar sol·licitud" ("Enviar solicitud"). You can also press it yourself in the Chrome window (`salud window` shows it, from another terminal), for example to add a comment first, and then press Enter in the terminal.
 If you type `no`, press Ctrl-C, or press Enter without having pressed that button, the tool says **NOT BOOKED** (exit code 15) and leaves that page.
 
 - **This really books the visit, and the tool cannot cancel it.** It presses that button once at most, and never again by itself. Right before, it checks that the same person's record
@@ -179,7 +182,7 @@ If you type `no`, press Ctrl-C, or press Enter without having pressed that butto
 - After you press the button, leave the page open until La Meva Salut has answered. The tool waits for that too, and after a minute and a half it stops and leaves that page alone. It notes in the page that the button was pressed, whoever did it.
   In a booking page that you opened yourself it cannot note that, and how the real page looks while it sends is not known: if it showed no change for more than six seconds, the tool could leave too early.
 - A later `salud` command that opens a page takes away a slot that you have not sent, or a request that you are writing in that window.
-- While it waits for your yes or no, the 15-minute limit does not count, and other commands are refused, except `salud status` and `salud logout`. The 60-minute limit still counts. If the session ends meanwhile, the
+- While it waits for your yes or no, the 15-minute limit does not count, and other commands are refused, except `salud status`, `salud window` and `salud logout`. The 60-minute limit still counts. If the session ends meanwhile, the
   result is UNKNOWN.
 - If there is already a visit on that day at that hour, or the slot is gone, it starts nothing (33, 31).
 
@@ -191,7 +194,7 @@ Some health centres do not use La Meva Salut's new booking page yet. For them, L
 finds out by itself which one your centre uses. What is different there:
 
 - **It works in a second tab.** The tool opens it with La Meva Salut's own button "Accedir" ("Acceder"), which also logs you in there. It closes that tab when it has finished, unless something there needs you, and opens a new one
-  for the next step. Chrome may come to the front each time: go back to your terminal for the next question. The tool reads no other tab than these two.
+  for the next step. When it opens, Chrome can take the keyboard for a moment, and your terminal then gets it back. The tool reads no other tab than these two.
 - The list has only the reasons that the tool knows to have a day and an hour: a visit with your doctor, nurse, paediatrician, dentist or social worker, a check of a long-term illness, wound care and injections.
   The site offers more, such as vaccines, phone calls, sick leave and the medication plan. The tool only names these. They send a request at once or ask something first, so do that yourself in the Chrome window.
 - If the tool does not find that site's list of your visits, it says so with the reasons and with the free hours. Then it books nothing there, because it could not check the result (exit code 40).
@@ -207,7 +210,7 @@ finds out by itself which one your centre uses. What is different there:
 - An AI program cannot use it: it only gets `not_available_here`.
 - If La Meva Salut opens a site that the tool does not know, the tool stops and leaves that tab to you (exit code 39).
 
-This part was written from that site's public manual, and tested only on an invented copy. It has not worked on the real one yet: the first try stopped, most likely at that site's first page. If a page there looks different, the tool stops (exit code 8) and leaves the tab open, so that you can go on yourself.
+This part was written from that site's public manual, and tested only on an invented copy. On the real one it has so far shown the reasons and the free hours. Booking there has not been tried yet. If a page there looks different, the tool stops (exit code 8) and leaves the tab open, so that you can go on yourself.
 It then prints what it saw there, for you to report: the number of its check, `yes` or `no` for each thing that it looks for and, if it stopped at that first page, those lines of it that have only words of a fixed list in the tool's own code, and roughly how many other lines there are. This text holds no name and no date. It does not say which reason you chose, or whether you have a visit.
 Two things it cannot notice there: an hour written in a way that it does not know, beside others that it can read, and another person with the same name.
 

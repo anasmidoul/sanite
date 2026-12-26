@@ -75,6 +75,7 @@ Si pots obrir l'historial de més d'una persona, primer tria la persona a la fin
 | Ordre | Què fa |
 |---|---|
 | `salud login` | Obre una finestra nova de Chrome, on inicies la sessió tu. Totes les altres ordres necessiten això primer |
+| `salud window` | Mostra la finestra de Chrome, que si no es queda a la cantonada de la pantalla. L'ordre següent l'hi torna a posar |
 | `salud status` | Diu si tens la sessió oberta i quants minuts en queden. No mostra dades de salut |
 | `salud logout` | Prem el botó «Tancar sessió» de La Meva Salut i n'accepta la pregunta, tanca Chrome i n'esborra les dades |
 | `salud meds` | Els medicaments que tens prescrits ara: nom, principi actiu, dosi, via d'administració, durada, vigència, comentaris, professional que els ha prescrit, última dispensació, disponibilitat |
@@ -97,6 +98,8 @@ Si pots obrir l'historial de més d'una persona, primer tria la persona a la fin
 
 Posa `--json` al final d'una ordre que mostra una llista, o de `salud slots 4`, per obtenir un format que altres programes poden llegir. `salud slots` només fa les preguntes
 en un terminal: amb `--json`, o dins d'un script, mostra la llista de motius i acaba.
+
+Després d'entrar, l'eina mou la finestra de Chrome a la cantonada de la pantalla, i només se'n veu la vora: macOS no deixa que vagi més enllà, i si s'amagués del tot les pàgines deixarien de funcionar. Torna quan La Meva Salut et necessita, o amb `salud window`. No la tanquis.
 
 Mentre s'executa una ordre, no toquis la finestra de Chrome. La sessió es tanca sola quan passen 15 minuts sense cap
 ordre, o 60 minuts en total, o pocs segons després que tanquis la finestra. Llavors has de tornar a iniciar la sessió. L'eina no inicia mai la sessió per tu ni allarga cap sessió.
@@ -164,7 +167,7 @@ El dia es pot escriure `2033-01-05` o `5/1/2033`, i l'hora `09:30` o `9:30`.
 
 En aquest últim pas, l'eina torna a buscar aquella hora, tria exactament aquell dia i aquella hora, comprova que La Meva Salut
 ara proposa el mateix, i mostra la persona, el professional, el servei, el centre, el lloc i la modalitat de la visita. **En aquell moment no hi ha res reservat.** Comprova-ho, i escriu `yes` per reservar-la.
-Llavors l'eina prem l'últim botó de La Meva Salut, «Enviar sol·licitud» («Enviar solicitud»). També el pots prémer tu a la finestra de Chrome, per exemple per afegir-hi abans un comentari, i després prémer Enter al terminal.
+Llavors l'eina prem l'últim botó de La Meva Salut, «Enviar sol·licitud» («Enviar solicitud»). També el pots prémer tu a la finestra de Chrome (`salud window` la mostra, des d'un altre terminal), per exemple per afegir-hi abans un comentari, i després prémer Enter al terminal.
 Si escrius `no`, prems Ctrl-C, o prems Enter sense haver premut aquell botó, l'eina diu **NOT BOOKED** (no reservada; codi de sortida 15) i surt d'aquella pàgina.
 
 - **Això reserva la visita de debò, i l'eina no la pot anul·lar.** Prem aquest botó com a màxim una vegada, i no ho torna a fer mai tota sola. Just abans, comprova que hi ha obert l'historial de la mateixa
@@ -182,7 +185,7 @@ Si escrius `no`, prems Ctrl-C, o prems Enter sense haver premut aquell botó, l'
 - Quan hagis premut el botó, deixa la pàgina oberta fins que La Meva Salut hagi respost. L'eina també ho espera, i passat un minut i mig s'atura i no toca aquella pàgina. Anota a la pàgina que el botó s'ha premut, tant si ho has fet tu com si ho ha fet ella.
   En una pàgina de cites que hagis obert tu no ho pot anotar, i no se sap quin aspecte té la pàgina real mentre envia: si no mostrés cap canvi durant més de sis segons, l'eina podria marxar-ne massa aviat.
 - Una ordre posterior de `salud` que obri una pàgina treu de la pantalla una hora que no hagis enviat, o una sol·licitud que estiguis escrivint en aquella finestra.
-- Mentre l'eina espera el teu «yes» o «no», el límit de 15 minuts no compta, i les altres ordres es rebutgen, menys `salud status` i `salud logout`. El límit de 60 minuts sí que compta. Si mentrestant s'acaba la sessió, el
+- Mentre l'eina espera el teu «yes» o «no», el límit de 15 minuts no compta, i les altres ordres es rebutgen, menys `salud status`, `salud window` i `salud logout`. El límit de 60 minuts sí que compta. Si mentrestant s'acaba la sessió, el
   resultat és UNKNOWN.
 - Si ja hi ha una visita aquell dia a aquella hora, o si l'hora ja no hi és, no comença res (33, 31).
 
@@ -194,7 +197,7 @@ Alguns centres de salut encara no fan servir la pàgina nova de reserva de La Me
 descobreix tota sola quin dels dos fa servir el teu centre. El que hi canvia:
 
 - **Funciona en una segona pestanya.** L'eina l'obre amb el botó «Accedir» («Acceder») de la mateixa La Meva Salut, que també t'hi inicia la sessió. Quan ha acabat la tanca, tret que hi hagis de fer alguna cosa, i per al pas següent
-  n'obre una de nova. Chrome pot passar al davant cada vegada: torna al terminal per a la pregunta següent. L'eina no llegeix cap altra pestanya que aquestes dues.
+  n'obre una de nova. Quan s'obre, Chrome pot agafar el teclat un moment, i després el terminal el recupera. L'eina no llegeix cap altra pestanya que aquestes dues.
 - La llista només té els motius que l'eina sap que porten a un dia i una hora: una visita de medicina, infermeria, pediatria, odontologia o treball social, el seguiment d'una malaltia crònica, la cura d'una ferida i les injeccions.
   El web n'ofereix més, com ara vacunes, trucades, baixes laborals i el pla de medicació. L'eina només diu quines són. Envien una sol·licitud de seguida o abans pregunten alguna cosa: fes-ho tu a la finestra de Chrome.
 - Si l'eina no troba la llista de visites d'aquell web, ho diu quan mostra els motius i les hores lliures. Llavors no hi reserva res, perquè no podria comprovar el resultat (codi de sortida 40).
@@ -210,7 +213,7 @@ descobreix tota sola quin dels dos fa servir el teu centre. El que hi canvia:
 - Un programa d'IA no el pot fer servir: només rep `not_available_here`.
 - Si La Meva Salut obre un web que l'eina no coneix, l'eina s'atura i et deixa aquella pestanya a tu (codi de sortida 39).
 
-Aquesta part es va escriure a partir del manual públic d'aquell web, i només s'ha provat en una còpia inventada. Al web real encara no ha funcionat: el primer intent es va aturar, molt probablement a la primera pàgina d'aquell web. Si una pàgina d'allà és diferent, l'eina s'atura (codi de sortida 8) i deixa la pestanya oberta, perquè puguis continuar tu.
+Aquesta part es va escriure a partir del manual públic d'aquell web, i només s'ha provat en una còpia inventada. Al web real, de moment ha mostrat els motius i les hores lliures. Encara no s'ha provat de reservar-hi. Si una pàgina d'allà és diferent, l'eina s'atura (codi de sortida 8) i deixa la pestanya oberta, perquè puguis continuar tu.
 Llavors escriu què hi ha vist, perquè en puguis informar: el número de la comprovació, sí o no (`yes` o `no`) per a cada cosa que busca i, si s'ha aturat en aquella primera pàgina, les línies de la pàgina que només tenen paraules d'una llista fixa que és al codi de l'eina, i més o menys quantes línies més hi ha. Aquest text no conté cap nom ni cap data. No diu quin motiu has triat, ni si tens cap visita.
 Hi ha dues coses que allà no pot notar: una hora escrita d'una manera que no coneix, al costat d'altres que sí que pot llegir, i una altra persona amb el mateix nom.
 

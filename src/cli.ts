@@ -19,6 +19,9 @@ START AND FINISH
       Opens a Chrome window. Log in there yourself, then press Enter here. Everything else needs this first.
   salud status
       Says whether you are logged in, and for how many more minutes.
+  salud window
+      Shows that Chrome window. The tool keeps it at the corner of the screen while you don't need it.
+      Your next command puts it back there.
   salud logout
       Logs you out, closes that Chrome window and deletes its data.
 
@@ -93,7 +96,7 @@ AI assistant, the company behind that assistant receives everything printed.`;
 
 /** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|slots|book|status|logout|inspect|mcp|help)\b)/g, `${typed} `);
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|slots|book|status|logout|window|inspect|mcp|help)\b)/g, `${typed} `);
 
 /** A day or an hour as people write it, in the form of the commands: 5/1/2033 and 9:30 are fine too. */
 const tidy = (word: string) => word
@@ -145,7 +148,7 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
 
 async function run(name: Command, asJson: boolean, options: Options): Promise<number> {
   if (isSlots(name)) return await slots(name, options, asJson), 0;
-  if (name !== "status" && name !== "logout") tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
+  if (!["status", "logout", "window"].includes(name)) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
   if (/^reports \d/.test(name)) return report(name, options);
   let data: unknown;
   try {
@@ -162,6 +165,8 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     const { lmsLogout } = data as { lmsLogout: boolean | null };
     if (lmsLogout === false) say("La Meva Salut's own logout could not be confirmed.");
     say("Chrome is closed and its temporary data is deleted.");
+  } else if (name === "window") {
+    say("The Chrome window is in front now. Your next command moves it out of the way again.");
   } else if (name === "notifications --window") {
     say(`${heading(data as Person)}\n\nThe page with the notifications is open in the Chrome window.`);
   } else if (isList(name)) {
@@ -256,7 +261,7 @@ const SENDS = "La Meva Salut will receive the reason you chose. It may record th
 /** Prepares one booking, sends it once the person says yes, and then looks at the agenda. */
 async function book(name: Command, options: Options): Promise<number> {
   const prepare = async () => {
-    tell(`${once(EMERGENCY)}${once(SENDS)}Preparing the booking. This can take three minutes or more. Nothing is booked before you say yes. Please leave the Chrome window alone until the tool asks you.`);
+    tell(`${once(EMERGENCY)}${once(SENDS)}Preparing the booking. This can take three minutes or more. Nothing is booked before you say yes. Please leave the Chrome window alone.`);
     const before = hasQuestion(options.base);
     return (await ask(name, options).catch((error: unknown) => {
       if (before || !hasQuestion(options.base)) throw error;
@@ -283,7 +288,7 @@ NOTHING IS BOOKED YET.${older?.write ? `
 - FIRST write why you want the visit: in the Chrome window, in the empty box of the booking page that is open now. The tool never writes that for you. Change nothing else there. THEN come back here and type yes.` : ""}
 - If you type yes, the tool presses ${older ? "«Sol·licitar» («Solicitar» in Spanish)" : "«Enviar sol·licitud» («Enviar solicitud» in Spanish)"} and books exactly this visit. It cannot cancel it afterwards.
 - If you type no, or press Ctrl-C, nothing is booked, and the tool leaves that page.
-- You can also press that button yourself in the Chrome window. Then press Enter here, and the tool looks at ${agenda}.
+- You can also press that button yourself in the Chrome window${older?.write ? "" : named(", which salud window shows from another terminal")}. Then press Enter here, and the tool looks at ${agenda}.
 - Do not close this terminal window before you answer: then the tool cannot check whether the visit is booked.
 The session stays open while you read, but not longer than 60 minutes after login.
 `);
@@ -369,7 +374,10 @@ Ready. Now you can type:
    salud reports         your reports and lab results, each with a number
    salud notifications   the messages that La Meva Salut has sent you
    salud slots           book a visit, step by step
+   salud window          shows the Chrome window
    salud help            everything else
+The Chrome window is now at the corner of your screen, with only its edge in sight. Don't close it: the tool works there.
+It comes back by itself when La Meva Salut needs you.
 When you finish: salud logout`;
 
 async function login(options: Options, ai: boolean): Promise<number> {
@@ -392,7 +400,7 @@ async function login(options: Options, ai: boolean): Promise<number> {
 3. When you can see the home page, come back here.
 
 After you press Enter, this tool can control that window. Chrome shows no sign of it.
-Keep only one tab open, and don't use the window while a command is running.
+It then moves the window to the corner of your screen, out of your way. Keep only one tab open there.
 `);
     for (;;) {
       const typed = await question("Press Enter when you are logged in (Ctrl-C to cancel): ");
