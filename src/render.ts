@@ -6,23 +6,24 @@ import type { PdfPage } from "./pdf.ts";
 /** Page text is untrusted: drops terminal control characters, and characters that reorder or hide text. Keeps line breaks. */
 export const clean = (s: string) =>
   // oxlint-disable-next-line no-control-regex
-  s.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/\t/g, " ").replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu, "");
+  s.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/\t/g, " ").replace(/(?!\xad)[\x00-\x09\x0b-\x1f\x7f-\x9f\ufff9-\ufffb\p{Default_Ignorable_Code_Point}]/gu, "");
 
 export const deepClean = (value: unknown): unknown =>
   typeof value === "string" ? clean(value) : Array.isArray(value) ? value.map(deepClean) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, deepClean(v)])) : value;
 
 const HOSPITAL = "Medicines dispensed by a hospital are not shown in La Meva Salut.";
 const SOURCE = "Some appointments may be missing without any warning: La Meva Salut hides a source that fails to load.";
+const TITLE = "La Meva Salut picks some titles itself, and a title can name another speciality than the visit has. Trust the service more.";
 // Facts about LMS itself, from its public pages and code, that a list on its own would not reveal.
 const LIMITS: Record<Screen, string[]> = {
-  meds: [HOSPITAL],
+  meds: [HOSPITAL, "A \"-\" or a missing last dispensing can also mean that La Meva Salut could not load it."],
   "previous-meds": [
     "These prescriptions are finished. Only their name and end date are shown here.",
     "Older ones may be missing. When La Meva Salut has none to show, it speaks of the last 3 years only. With a list, it names no period.",
     HOSPITAL,
   ],
-  appointments: [SOURCE],
-  "past-appointments": [SOURCE, "Not in this list: a visit from earlier today, which is still among the upcoming ones, an eConsulta, and a video visit of more than a year ago."],
+  appointments: [SOURCE, TITLE],
+  "past-appointments": [SOURCE, TITLE, "Not in this list: a visit from earlier today, which is still among the upcoming ones, an eConsulta, and a video visit of more than a year ago."],
   reports: ["OLDER REPORTS MAY BE MISSING. La Meva Salut lists only the period above. For older ones, ask for an earlier first day, for example: reports --from 2020-01-31"],
   notifications: ["The tool opened no notification. As far as La Meva Salut's public page code shows, listing them marks none as read. Some may have a link that the list does not show."],
 };
@@ -31,6 +32,7 @@ const KINDS: Record<Screen, [json: string, words: string]> = {
   appointments: ["upcomingAppointments", "upcoming appointments"], "past-appointments": ["pastAppointments", "past appointments"], reports: ["reports", "reports"],
   notifications: ["notifications", "notifications"],
 };
+const MORE = "Where moreInWindow is true, La Meva Salut shows more on that item than is given here, for example an attached document or further notes. It can matter, such as how to prepare for a visit. See it in the Chrome window.";
 const EMPTY = "If you expected something here, look at the Chrome window before you rely on this.";
 const PARTIAL = "This list has more pages than the tool can read. It is PARTIAL. See the rest in the Chrome window.";
 const MISCOUNT = "The number of items read does not match La Meva Salut's own count, or it gave none. This list may be PARTIAL. Check it in the Chrome window.";
@@ -47,7 +49,7 @@ export const envelope = ({ screen, readAt, items, allPagesRead, lmsNotices, peri
     ...(period === undefined ? {} : { period }),
     allPagesRead,
     lmsNotices,
-    limits: [...(allPagesRead ? [] : [partial(screen)]), ...(items.length ? [] : [EMPTY]), ...LIMITS[screen]],
+    limits: [...(allPagesRead ? [] : [partial(screen)]), ...(items.length ? [] : [EMPTY]), ...(items.some((item) => "moreInWindow" in item && item.moreInWindow) ? [MORE] : []), ...LIMITS[screen]],
     items,
   }) as { limits: string[]; items: object[]; [key: string]: unknown };
 
@@ -176,7 +178,8 @@ export function booking(result: Booking, asJson: boolean): string {
   return out.join("\n");
 }
 
-const line = (s: string) => clean(s).replace(/\s*\n\s*/g, " ");
+/** Text of the page on one line. */
+export const line = (s: string) => clean(s).replace(/\s*\n\s*/g, " ");
 /** Indents every extra line, so page text can never look like a new field or item. */
 const block = (s: string, indent: number) => clean(s).split("\n").join(`\n${" ".repeat(indent)}`);
 const WIDTH = 24;
@@ -199,6 +202,7 @@ function medication(m: Medication, n: number): string[] {
     field("  Centre", p.centre),
     ...(nothing ? [field("Last dispensing", null)] : [field("Last dispensing", d.date), field("  Product", d.product), field("  Place", d.place)]),
     field("Availability", m.availability),
+    ...(m.moreInWindow ? [field("NOT SHOWN HERE", "La Meva Salut shows more on this prescription. See the Chrome window.")] : []),
     ...m.notices.map((x) => field("LMS warning", x)),
   ];
 }
@@ -213,7 +217,7 @@ const notification = (m: Notification, n: number) => [
   `${n}. ${line(m.date)}  ${line(m.title ?? "(title not found on the page)")}`,
   field("Unread", m.unread ? "yes" : "no"),
   field("Text", m.body),
-  ...(m.linkText === null ? [] : [field("Link shown as", m.linkText)]),
+  ...(m.linkText === null && !m.notFound.includes("linkText") ? [] : [field("Link shown as", m.linkText)]),
 ];
 
 function appointment(a: Appointment, n: number): string[] {
@@ -226,6 +230,7 @@ function appointment(a: Appointment, n: number): string[] {
     field("Service", a.service),
     field("Professional", a.professional),
     field("Notes", a.notes),
+    ...(a.moreInWindow ? [field("NOT SHOWN HERE", "La Meva Salut shows more on this visit, for example an attached document. See the Chrome window.")] : []),
     ...a.notices.map((x) => field("LMS warning", x)),
   ];
 }

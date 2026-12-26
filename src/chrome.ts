@@ -43,6 +43,7 @@ export class Chrome {
       autofill: { profile_enabled: false, credit_card_enabled: false },
       download: { default_directory: downloads, prompt_for_download: false },
       savefile: { default_directory: downloads },
+      translate: { enabled: false },
     }), { mode: 0o600 });
     const child = spawn(binary, [
       `--user-data-dir=${profile}`,

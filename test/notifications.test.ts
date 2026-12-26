@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { NORMAL, SECRET } from "./portal.ts";
-import { failed, session, World } from "./harness.ts";
+import { CONTROL, failed, session, World } from "./harness.ts";
 
 const N = ["notifications"];
 const JSON_ = ["notifications", "--json"];
@@ -65,6 +65,7 @@ describe("notifications", { concurrency: 3 }, () => {
     assert.match(out, /\n2\. 23\/12\/2031 {2}\(title not found on the page\)\n {3}Unread +no\n[^]*\n3\. [^]*Text +\(not found on the page\)\n[^]*Link shown as +Consulta la campanya\n/);
     assert.match(out, /\n {3}Text +Primera línia\.\n {4,}Segona línia\.\n/);
     assert.doesNotMatch(out, /WARNING/);
+    assert.match((await go({ notifications: 11, variety: true }, ...N)).out, /Link shown as +\(not found on the page\)/);
   }));
 
   test("none is said only when LMS says it", () => steps(async (go) => {
@@ -121,8 +122,7 @@ describe("notifications", { concurrency: 3 }, () => {
       const r = await go({ hostile: true, notifications: 7, variety: true }, ...args);
       assert.equal(r.code, 0, r.err);
       assert.ok(r.out.includes(`${SECRET.notice} 7`) && r.out.includes("Consulta la campanya"));
-      // oxlint-disable-next-line no-control-regex
-      assert.doesNotMatch(r.out, /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
+      assert.doesNotMatch(r.out, CONTROL);
     }
     failed(await go({ hostile: true, laterSwap: true }, ...N), 6);
     failed(await go({ hostile: true, notifications: 7, swapAtPage: true }, ...N), 6);

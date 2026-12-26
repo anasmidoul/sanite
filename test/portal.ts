@@ -1,6 +1,6 @@
 // An invented stand-in for La Meva Salut. Every person, medicine and visit is made up.
 // Its markup follows the structure in LMS's public code (24 December 2026), not a copy of its pages.
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { at, pdf, picture, TABLE } from "./pdfs.ts";
 import { screens } from "./screens.ts";
@@ -20,6 +20,8 @@ export const SECRET = {
 export interface Scenario {
   loggedIn: boolean; lang: "ca" | "es"; ward: boolean; chooser: boolean;
   meds: number; asNeeded: number; appointments: number;
+  /** What LMS adds to a list or an opened item that the tool does not know, or adds late. */
+  itemTrick: "" | "hospital" | "late dispensing" | "late place" | "two places" | "attachment" | "only attachment" | "late attachment" | "late only attachment" | "two paragraphs" | "other part" | "translated";
   screen: "new" | "framed" | "unknown" | "refused";
   delay: number; staleEmpty: boolean; error: boolean; detailError: boolean;
   pager: boolean; filter: boolean; missingRow: boolean; unknownSection: boolean; brokenTitle: boolean; emptyText: string | null;
@@ -39,7 +41,7 @@ export interface Scenario {
   dialog: boolean; extraSecrets: boolean;
   /** Changes the person when the detail page with this number opens. */
   swapAt: number | null; expireAt: number | null; queueAt: number | null;
-  loginTab: boolean; secondTab: boolean;
+  loginTab: boolean;
   /** Accepting LMS's logout question does nothing, or its login host fails. */
   logoutBroken: boolean; logoutFails: boolean; /** LMS forgets the login on this side only. */ logoutLocal: boolean; /** LMS comes back from its login host to its first page. */ logoutHome: boolean;
   /** Milliseconds without any request before the list is asked for. */
@@ -66,8 +68,8 @@ export interface Scenario {
   bell: boolean; title: string | null; slowLink: number; watchMenu: boolean;
   /** Another person's record opens while the document is on its way. */
   swapAtFile: boolean;
-  /** Reports of March 2020, which the filter hides at first, and the first day it starts with. How long the old list stays under a new period. */
-  older: number; since: string; lag: number;
+  /** The first day the filter of the reports starts with. It hides two of March 2020. How long the old list stays under a new period. */
+  since: string; lag: number;
   /** For what comes after a press: finished prescriptions, past visits, and the reports from another day. Slow, failed, a strange card, another empty text, another person. */
   laterDelay: number | null; laterError: boolean; laterOdd: boolean; laterText: string | null; laterSwap: boolean;
   /** A card has one more text than LMS puts there; LMS shows its login help instead of the page; a notice opens over the calendar; the login page opens this long after the agenda; the person changes once the reports are there. */
@@ -88,10 +90,10 @@ export interface Scenario {
 }
 
 export const NORMAL: Scenario = {
-  loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
+  itemTrick: "", loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
-  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, unread: 1, variety: false, associated: false, noticeTrick: "", swapAtPage: false, laterAway: null, finished: 2, past: 2, booking: true, byHand: null, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
-  older: 2, since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, laterExtra: false, laterHelp: false, laterNotice: false, leaveAfter: null, lateSwap: false, pxm: false, pastLink: true,
+  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, unread: 1, variety: false, associated: false, noticeTrick: "", swapAtPage: false, laterAway: null, finished: 2, past: 2, booking: true, byHand: null, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
+  since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, laterExtra: false, laterHelp: false, laterNotice: false, leaveAfter: null, lateSwap: false, pxm: false, pastLink: true,
   // A Wednesday, in a week that ends in another year.
   assistant: false, campaign: false, first: "2032-12-29 09:30", free: { "2032-12-29": ["09:30", "10:15", "12:00"], "2032-12-31": ["08:45"], "2033-01-05": ["11:00", "11:10"], "2033-01-26": ["16:20"], "2033-01-28": ["17:00"], "2033-02-02": ["10:00"] },
   proposal: "slot", proposalDelay: null, hourDelay: 60, weekDelay: 20, swapAtBooking: null, bookingTrick: "", booked: [], userSends: false, sendDelay: 100, lost: false, staleAgenda: false,
@@ -105,7 +107,7 @@ const FILES = {
 /** The rules LMS's own pages set for themselves (24 December 2026), as far as they matter here. */
 const RULES = "default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; style-src 'unsafe-inline' https:; frame-src 'self' blob: http://localhost:*; object-src blob:";
 
-export interface Portal { server: Server; port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Logged-in tabs that have finished opening. */ ready: number; close(): Promise<void> }
+export interface Portal { port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Logged-in tabs that have finished opening. */ ready: number; close(): Promise<void> }
 
 export async function startPortal(changes: Partial<Scenario> = {}): Promise<Portal> {
   const portal = { scenario: { ...NORMAL, ...changes }, hits: [] as string[], clicks: [] as string[], ready: 0 } as Portal;
@@ -136,7 +138,6 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
     send("text/html", `<!doctype html><meta charset="utf-8"><title>${SECRET.person}</title><body><script>var SECRET=${JSON.stringify(SECRET)},PORT=${portal.port};${screens.toString()};(${app.toString()})()</script>`);
   });
   await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
-  portal.server = server;
   portal.port = (server.address() as AddressInfo).port;
   portal.origin = `http://127.0.0.1:${portal.port}`;
   portal.close = () => new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections(); });
@@ -255,6 +256,7 @@ function app(this: void) {
         ...(s.meds ? [el("div", {}, el("h2", {}, t("Medicació vigent", "Medicación vigente")), el("div", {}, ...make(0, s.meds), ...(s.oddCard ? [el("button", {}, el("h4", {}, "SORPRESINA"))] : [])))] : []),
         ...(s.asNeeded ? [el("div", {}, el("h2", {}, t("Medicació vigent en cas de necessitat", "Medicación vigente en caso de necesidad")), el("div", {}, ...make(s.meds, s.asNeeded)))] : []),
       ] : [empty()]),
+      ...(s.itemTrick === "hospital" ? [el("div", {}, el("h2", {}, "Medicació hospitalària"), el("ul", {}, el("li", {}, el("h3", {}, "HOSPITALINA 20 MG"), el("p", {}, "Vigència: Del 01/01/2031"))))] : []),
       ...(s.unknownSection ? [el("div", {}, el("h2", {}, S.heading!), card("SORPRESINA", "?", el("span", {}, ""), () => {}))] : []),
       ...(s.counter ? [el("p", {}, t("S'han trobat un total de 12 resultats. Mostrant de l'1 al 1", "Se han encontrado un total de 12 resultados. Mostrando del 1 al 1"))] : []),
       ...(s.pager ? [el("nav", { "aria-label": t("Paginació", "Paginación") }, el("button", {}, "2"), el("button", { onclick: () => track("next") }, t("Següent", "Siguiente")))] : []),
@@ -279,6 +281,7 @@ function app(this: void) {
     if (me !== run) return;
     const back = el("button", { onclick: () => history.back() }, t("Tornar", "Volver"));
     if (s.detailError) return root.replaceChildren(back, el("div", { role: "alert" }, el("p", {}, t("S'ha produït un error a l'hora de carregar la teva medicació. Si us plau, torna-ho a provar més tard.", ""))));
+    if (s.itemTrick === "late dispensing" && i === 0) setTimeout(() => root.querySelectorAll("section")[1]!.append(accordion("Última dispensació", () => [el("ul", {}, row("Dia en què es va recollir", "05/06/2031"))])), 1_500);
     root.replaceChildren(back, el("section", {}, el("h1", {}, s.wrongDetail ? "UN ALTRE MEDICAMENT" : names()[i]!), el("div", {}, el("p", {}, "x"))),
       ...(s.expiredBanner ? [el("div", { role: "alert" }, el("p", {}, t("Avís: la sessió ha caducat per inactivitat. Torna a identificar-te per continuar.", "Aviso: la sesión ha caducado por inactividad. Vuelve a identificarte para continuar.")))] : []),
       ...(i === 1 ? [el("div", { role: "alert" }, el("p", {}, t("Requereix validació.", "Requiere validación.")))] : []),
@@ -288,7 +291,8 @@ function app(this: void) {
         accordion(t("Com es pren", "Cómo se toma"), () => [el("div", {}, el("ul", {}, row(t("Dosi i freqüència", "Dosis y frecuencia"), S.dose!), row(t("Administració", "Administración"), "Vía oral"), row(t("Comentaris", "Comentarios"), `${S.comment}\nSegona línia`)),
           i === 0 ? el("ul", {}, ...["Esmorzar", "Dinar"].map((m, k) => el("li", {}, el("img", { alt: "icon" }), el("span", {}, m), el("span", {}, k ? "-" : "1,5")))) : null)]),
         accordion(t("Professional que l'ha prescrit", "Profesional que lo ha prescrito"), () => [el("ul", {}, row(t("Nom complet", "Nombre completo"), S.doctor!), row(t("Especialitat", "Especialidad"), "Zimbrologia"), row(t("Centre", "Centro"), S.centre!))]),
-        ...(i === 0 ? [accordion(t("Última dispensació", "Última dispensación"), () => [el("ul", {}, row(t("Nom del medicament o producte sanitari ", "Nombre del medicamento o producto sanitario"), names()[0]!), row(t("Dia en què es va recollir", "Dia en que se recogió"), "05/06/2031"), row(t("Farmàcia o lloc de dispensació", "Farmacia o lugar de dispensación"), S.pharmacy!))])] : [])));
+        ...(s.itemTrick === "other part" ? [accordion("Avisos de seguretat", () => [el("p", {}, "x")])] : []),
+        ...(i === 0 && s.itemTrick !== "late dispensing" ? [accordion(t("Última dispensació", "Última dispensación"), () => [el("ul", {}, row(t("Nom del medicament o producte sanitari ", "Nombre del medicamento o producto sanitario"), names()[0]!), row(t("Dia en què es va recollir", "Dia en que se recogió"), "05/06/2031"), row(t("Farmàcia o lloc de dispensació", "Farmacia o lugar de dispensación"), S.pharmacy!))])] : [])));
   }
 
   const visits = () => {
@@ -323,10 +327,14 @@ function app(this: void) {
     await wait(s.delay);
     if (me !== run) return;
     const v = visits()[i]!;
+    const attached = () => el("div", {}, el("label", {}, "Document adjunt_01.pdf"), el("button", { "aria-label": "Descarregar document adjunt: Document adjunt_01.pdf", onclick: () => track("DOWNLOAD") }, "Descarregar"));
+    if (s.itemTrick === "late place") setTimeout(() => { for (const h of root.querySelectorAll("h3")) if (h.textContent === "Lloc") h.nextElementSibling!.textContent = S.address!; }, 700);
+    if (s.itemTrick.startsWith("late")) setTimeout(() => root.querySelector("#notes")?.append(...(s.itemTrick.endsWith("attachment") ? [attached()] : [])), 1_000);
     const f = (label: string, value: string) => el("div", {}, el("h3", {}, label), el("p", {}, value));
     root.replaceChildren(el("p", {}, t("Detall de la cita", "Detalle de la cita")), el("h1", {}, s.untitled ? t("Detall de la cita", "Detalle de la cita") : s.title ?? nasty(S.visit!)), el("h2", { class: "sr" }, t("Informació principal de la cita", "Información principal de la cita")),
-      el("div", {}, el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), f(t("Data", "Fecha"), s.wrongDetail ? "Diumenge 1 de juny, 2031" : v.date), f("Hora", v.phone ? `${v.time} (Hora orientativa)` : v.time), v.phone ? f(t("Telèfon de contacte", "Teléfono de contacto"), "+00 000 111") : f(t("Lloc", "Lugar"), S.address!)),
-      el("div", {}, f(t("Servei", "Servicio"), s.title ?? "Servei de zimbre"), ...(s.missingRow ? [] : [f(t("Professional", "Profesional"), S.professional!)]), ...(i === 0 ? [f(t("Observacions", "Observaciones"), S.notes!)] : [])),
+      el("div", {}, el("div", {}, el("p", {}, v.phone ? "Telefònica" : "Presencial")), f(t("Data", "Fecha"), s.wrongDetail ? "Diumenge 1 de juny, 2031" : v.date), f("Hora", v.phone ? `${v.time} (Hora orientativa)` : v.time), v.phone ? f(t("Telèfon de contacte", "Teléfono de contacto"), "+00 000 111") : f(t("Lloc", "Lugar"), s.itemTrick === "late place" ? "-" : S.address!), ...(s.itemTrick === "two places" ? [f("Lloc", "Un altre edifici 7, planta 2")] : [])),
+      el("div", {}, f(t("Servei", "Servicio"), s.title ?? "Servei de zimbre"), ...(s.missingRow ? [] : [f(t("Professional", "Profesional"), S.professional!)]), ...(s.itemTrick === "attachment" ? [f("Altres participants", "2 persones més")] : []), ...(i === 0 ? [s.itemTrick.endsWith("only attachment") ? el("div", { id: "notes" }, el("h3", {}, "Observacions"), s.itemTrick === "only attachment" ? attached() : null) : el("div", { id: "notes" }, el("h3", {}, t("Observacions", "Observaciones")), el("p", {}, S.notes!), ...(s.itemTrick === "attachment" ? [attached()] : []), ...(s.itemTrick === "two paragraphs" ? [el("p", {}, "Vine en dejú 8 hores")] : []))] : [])),
+      s.itemTrick === "other part" ? el("div", {}, el("h2", {}, "Preparació de la prova"), el("p", {}, "x")) : "",
       el("section", {}, el("h2", {}, t("Accions relacionades amb aquesta cita", "Acciones relacionadas con esta cita")), el("button", { onclick: () => track("CANCEL VISIT") }, t("Anul·lar la cita", "Anular la cita"))),
       el("div", {}, el("p", {}, t("Per modificar la cita, contacta amb el centre.", "")), el("div", {}, el("p", {}, t("Telèfon de contacte", "Teléfono de contacto")), el("p", {}, "+00 000 222")), el("div", {}, el("p", {}, t("Centre que ha programat la cita", "Centro que te ha programado la cita")), el("p", {}, S.centre!))));
   }
@@ -411,7 +419,7 @@ function app(this: void) {
     if (s.lateSwap) sessionStorage.ward = "1";
     if (s.error || (changed && s.laterError)) return page(el("div", { role: "alert" }, el("p", {}, t("Error de comunicació amb el sistema.", "Error de comunicación con el sistema."))));
     const recent = s.reports + (s.newReport && at > 1 ? 1 : 0) + (s.onTop ? 1 : 0);
-    const total = recent + (since <= "2020-03-02" ? s.older : 0);
+    const total = recent + (since <= "2020-03-02" ? 2 : 0);
     if (!total) return page(el("div", {}, el("h3", {}, s.emptyText ?? t("Actualment, no consta cap informe clínic ni cap arxiu de prova diagnòstica d'imatge a la teva història clínica.", "Actualmente, no consta ningún informe clínico ni ningún archivo de prueba diagnóstica de imagen en tu historia clínica.")), el("p", {})));
     const last = Math.ceil(total / 10);
     const cards = Array.from({ length: Math.min(10, total - (at - 1) * 10) }, (_, k) => {
@@ -432,6 +440,7 @@ function app(this: void) {
     await load();
     if (me !== run) return;
     document.documentElement.lang = s.lang;
+    if (s.itemTrick === "translated") document.documentElement.className = "translated-ltr";
     if (!s.loggedIn) return void (location.href = `http://localhost:${PORT}/login`);
     localStorage.token = S.token!;
     document.cookie = `session=${S.token}`;
@@ -439,7 +448,6 @@ function app(this: void) {
     if (s.chooser && path() === "/home") history.replaceState(null, "", "/v2/triar-perfil");
     if (path() === "/triar-perfil") return void fetch("/ready"), document.body.replaceChildren(el("h1", {}, t("A quin espai de salut digital vols entrar?", "¿A qué espacio?")));
     if (path() === "/home") {
-      if (s.secondTab && !sessionStorage.opened) { sessionStorage.opened = "1"; window.open("/v2/home"); }
       if (s.loginTab && !sessionStorage.opened) { sessionStorage.opened = "1"; window.open(`http://localhost:${PORT}/login?stay`); }
     }
     if (s.byHand && path() !== s.byHand) setTimeout(() => go(s.byHand), 100);

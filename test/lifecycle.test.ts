@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { SECRET } from "./portal.ts";
 import { fake, processes, sleep, until, World } from "./harness.ts";
@@ -19,7 +19,11 @@ const inWorld = (name: string, body: (w: World) => Promise<void>, options = {}, 
 
 describe("lifecycle", { concurrency: 3 }, () => {
   inWorld("no secret is written by the tool, and nothing is left after logout", async (w) => {
+    // What a developer may have set opens no port and writes no keys.
+    w.env = { ...process.env, NODE_OPTIONS: "--inspect=0", SSLKEYLOGFILE: `${w.root}/keys` };
     await w.login();
+    w.env = process.env;
+    assert.ok(!/SSLKEYLOGFILE|NODE_OPTIONS/.test(execFileSync("/bin/ps", ["-Eww", "-o", "command=", "-p", [...w.chromes(), ...daemons(w)].join(",")], { encoding: "utf8" })));
     for (const args of [["meds"], ["appointments"], ["inspect", "meds"]]) assert.equal((await w.run(...args)).code, 0);
     const session = `${w.base}/session`;
     assert.deepEqual(readdirSync(session).sort(), ["downloads", "owner.json", "profile", "socket"]);
@@ -28,6 +32,7 @@ describe("lifecycle", { concurrency: 3 }, () => {
     const preferences = JSON.parse(readFileSync(`${session}/profile/Default/Preferences`, "utf8"));
     assert.equal(preferences.credentials_enable_service, false);
     assert.equal(preferences.profile.password_manager_enabled, false);
+    assert.equal(preferences.translate.enabled, false); // Nobody else's words, and no page text for Google.
     assert.equal(preferences.download.default_directory, `${session}/downloads`);
     // Nobody but this test (the portal) listens on a port: no debugging port is open.
     const listening = execFileSync("/usr/sbin/lsof", ["-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-t", "-p", [process.pid, ...w.chromes(), ...daemons(w)].join(",")], { encoding: "utf8" });
@@ -50,6 +55,45 @@ describe("lifecycle", { concurrency: 3 }, () => {
     await gone(w);
     assert.equal((await w.run("meds")).code, 3);
   });
+
+  inWorld("a closed window ends the session, although Chrome goes on without one", async (w) => {
+    const login = await w.openLogin();
+    writeFileSync(`${w.root}/pipe.log.tabs`, JSON.stringify([`${w.options.origin}/v2/medicacio`]));
+    await login.type("");
+    await login.sees("Press Enter when you are logged in");
+    assert.equal(daemons(w).length, 1);
+    writeFileSync(`${w.root}/pipe.log.tabs`, "[]");
+    const r = await login.done;
+    assert.equal(r.code, 18, r.out + r.err);
+    await gone(w);
+  }, fake);
+
+  inWorld("data that cannot be deleted is not called deleted", async (w) => {
+    await w.login();
+    const locked = `${w.base}/session/profile/locked`;
+    mkdirSync(`${locked}/in`, { recursive: true });
+    chmodSync(locked, 0o500);
+    const r = await w.run("logout");
+    assert.equal(r.code, 38, r.out);
+    assert.match(r.err, /could not all be deleted[^]*can hold your login[^]*status/);
+    assert.equal((await w.run("status")).code, 38);
+    const rest = left(w)[0]!;
+    chmodSync(`${w.base}/${rest}/profile/locked`, 0o700);
+    assert.equal((await w.run("status")).out, "No session is open.\n");
+    await gone(w);
+  });
+
+  inWorld("a session whose folder was deleted ends, and leaves a newer session alone", async (w) => {
+    await w.login();
+    const [old] = daemons(w);
+    rmSync(`${w.base}/session`, { recursive: true, force: true, maxRetries: 5 });
+    process.kill(old!, "SIGSTOP"); // It notices only once the new one is there.
+    await w.login();
+    process.kill(old!, "SIGCONT");
+    await until(() => !daemons(w).includes(old!));
+    assert.equal((await w.run("meds")).code, 0);
+    assert.equal(daemons(w).length, 1);
+  }, { idleMs: 60_000 });
 
   inWorld("Chrome is killed: everything is removed", async (w) => {
     await w.login();

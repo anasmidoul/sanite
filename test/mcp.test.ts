@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { connect } from "node:net";
+import { chmodSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { fileURLToPath } from "node:url";
-import { socketPath } from "../src/files.ts";
-import { Login, World } from "./harness.ts";
+import { openQuestion, socketPath } from "../src/files.ts";
+import { Login, raw, World } from "./harness.ts";
 import { type Scenario, SECRET } from "./portal.ts";
 
 type Answer = { isError?: boolean; content: { type: string; text: string }[] };
@@ -34,12 +35,6 @@ const read = (answer: Answer) => {
   assert.ok(!answer.isError, answer.content[0]!.text);
   return JSON.parse(answer.content[0]!.text);
 };
-
-/** What the socket answers to one line. Empty means that it hung up. */
-const raw = (w: World, line: string) => new Promise<string>((resolve) => {
-  let text = "";
-  connect(socketPath(w.base)).setEncoding("utf8").on("data", (d: string) => { text += d; }).on("error", () => {}).on("close", () => resolve(text)).write(`${line}\n`);
-});
 
 /** Every list an AI can ask for, with the command that shows the person the same. */
 const LISTS = {
@@ -74,6 +69,23 @@ describe("AI access", { concurrency: 3 }, () => {
     assert.equal((await w.run("meds")).code, 0);
     assert.equal(w.portal.hits.filter((h) => h.endsWith("/medicacio")).length, 1); // Only the person's own command reached LMS.
   }));
+
+  test("does not say without a session whether a booking is open", () => world({}, (w) => client(w, async (call) => {
+    const without = read(await call("check_booking"));
+    assert.match(without.meaning, /The agenda was not read\. This does NOT tell whether anything is booked[^]*No session is open/);
+    mkdirSync(w.base, { mode: 0o700 });
+    openQuestion(w.base);
+    assert.equal(read(await call("check_booking")).meaning, without.meaning);
+    // Nor when the data of an old session cannot be deleted.
+    const old = `${w.base}/new-00000000-0000-4000-8000-000000000000`;
+    mkdirSync(`${old}/profile/locked/in`, { recursive: true, mode: 0o700 });
+    writeFileSync(`${old}/owner.json`, JSON.stringify({ tool: "salud-cli", pid: 999_999, started: "x" }), { mode: 0o600 });
+    chmodSync(`${old}/profile/locked`, 0o500);
+    const { meaning } = read(await call("check_booking"));
+    for (const name of readdirSync(w.base)) if (name !== "booking") chmodSync(`${w.base}/${name}/profile/locked`, 0o700);
+    assert.match(meaning, /^The agenda was not read\.[^]*could not all be deleted/);
+    assert.doesNotMatch(meaning, /salud book/);
+  })));
 
   test("gives what the terminal gives, without the name", () => world({ ward: true, file: "logo" }, async (w) => {
     await w.login("yes");

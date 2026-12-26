@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { agent, type BookingState, type Card, catchFile, type DetailState, type ListState, type Query, type Row, type Shape, type Stillness } from "./agent.ts";
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
-import { SaludError } from "./errors.ts";
+import { codeOf, SaludError } from "./errors.ts";
 import { CARE_LABELS, INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Inspection, type ItemScreen, LABELS, type LinkedPage, PLAIN_LABELS, type Screen } from "./labels.ts";
 
 /** Whose record is open. "representedBy" is the account holder when it is somebody else's record, as LMS marks it. */
@@ -13,12 +13,13 @@ export interface Medication {
   mealDoses: { meal: string; dose: string }[]; route: string | null; duration: string | null; validity: string | null; comments: string | null;
   prescriber: { name: string | null; specialty: string | null; centre: string | null };
   lastDispensing: { product: string | null; date: string | null; place: string | null };
-  availability: string | null; notices: string[]; notFound: string[];
+  availability: string | null; /** LMS shows a block that the tool does not know. */ moreInWindow: boolean; notices: string[]; notFound: string[];
 }
 
 export interface Appointment {
   date: string | null; time: string | null; type: string | null; modality: string | null; centre: string | null;
   place: { label: string; value: string } | null; service: string | null; professional: string | null; notes: string | null;
+  /** LMS shows something else on this visit, such as an attached document. */ moreInWindow: boolean;
   notices: string[]; notFound: string[];
 }
 
@@ -48,17 +49,17 @@ export interface Report {
 export type Reader = "person" | "ai";
 
 /** What LMS's public code opens for a reason. Null: a reason the tool does not know. */
-export type ReasonKind = keyof typeof LABELS.booking.kinds | null;
+type ReasonKind = keyof typeof LABELS.booking.kinds | null;
 export interface Reason { number: number; section: string; title: string; kind: ReasonKind }
 
 /** A free appointment as LMS proposes it. "dateText" is the date in LMS's words, which are always Catalan here. */
-export interface Proposal {
+interface Proposal {
   date: string; time: string; dateText: string; modality: string | null; professional: string | null; service: string | null; centre: string | null;
   place: string | null; notFound: string[];
 }
 
 /** "none": LMS says there are no hours. "closed": it does not let the day be chosen. It shows both also when its own request fails. "outside": the tool did not look. */
-export interface FreeDay { date: string; shown: "hours" | "none" | "closed" | "outside"; hours: string[] }
+interface FreeDay { date: string; shown: "hours" | "none" | "closed" | "outside"; hours: string[] }
 
 export type Outcome =
   | "reasons" | "slots" | "none_online" | "professional_unavailable" | "callback_or_request_only" | "document_request" | "too_many_pending" | "not_available_here"
@@ -193,6 +194,7 @@ export class Lms {
       const expression = `(${agent.toString()})(${JSON.stringify(query)},${JSON.stringify(LABELS)},${JSON.stringify(this.#options.origin)},${JSON.stringify(LOGIN_PATHS.source)})`;
       const answer = await this.#chrome.send("Runtime.evaluate", { expression, contextId: this.#world, returnByValue: true }, this.#session);
       const value = answer.result?.value;
+      if (value?.translated) throw new SaludError("blocked");
       if (!answer.exceptionDetails && value && !value.gone) return value as T;
     } catch (error) {
       if (!(error instanceof ProtocolError)) throw error;
@@ -301,8 +303,7 @@ export class Lms {
    * "passing": only a link on this page is wanted, not its list. "after": the first day was changed. The list must be the one that begins at "day", and "old" is the one before it.
    */
   async #list(screen: Screen, { page = 1, old, passing = false, after }: { page?: number; old?: Card[]; passing?: boolean; after?: { day: string; old: string } } = {}): Promise<ListState> {
-    let held = "";
-    let since = 0;
+    const unchanged = steady();
     // These come all at once, after a loading sign.
     const paged = screen === "reports" || screen === "notifications";
     // LMS shows the medication title once its requests are on their way. No request running after that means they all ended.
@@ -316,10 +317,8 @@ export class Lms {
     const state = await this.#until<ListState>({ op: "list", screen }, (s) => {
       if (s.expired) throw new SaludError("session_expired");
       if (s.captcha) throw new SaludError("blocked");
-      const now = JSON.stringify(s);
-      if (now !== held) { held = now; since = Date.now(); }
+      const still = unchanged(s);
       this.#appeared(s);
-      // Its reports show a loading sign too.
       // LMS's medication page says "nothing prescribed" while the list is still on its way. Believe it only
       // once the page is loaded. Time alone would turn a slow list into an empty one. Its agenda shows a loading
       // sign and no title until every answer is in, so there the signal can come too early and is not needed.
@@ -327,7 +326,7 @@ export class Lms {
       if (paged && s.page && s.page.number !== page) return false;
       if (after && periodOf(s)?.from !== after.day) return false;
       if (!s.onPath || s.busy || !(s.error || s.odd || s.empty || s.cards.length || s.framed)) return false;
-      return Date.now() - since >= needed(s);
+      return still >= needed(s);
     }, (last) => {
       if (!last || last.busy || last.empty) return new SaludError("temporary");
       return new SaludError(!last.header || last.dialog ? "blocked" : "page_changed");
@@ -544,13 +543,14 @@ export class Lms {
       await this.showWindow();
       return result(reason.kind === "request_only" ? "callback_or_request_only" : (reason.kind ?? "unknown_reason"), { reason, left: false });
     }
+    let handing = false;
     try {
       await this.#press({ op: "reason", index: number - 1, signature }, "page_changed");
       const { proposal, notices } = await this.#proposal(reason);
       const free = await this.#freeDay(day ?? proposal.date, proposal.date);
       await this.#check(expected);
       if (time) {
-        const chosen = free.hours.includes(time) ? await this.#choose(reason, free.date, time, choosing) : null;
+        const chosen = free.hours.includes(time) ? await this.#choose(reason, free.date, time, () => { choosing(); handing = true; }) : null;
         // The person, once more: this page goes to them now.
         await this.#check(expected);
         if (chosen) return result("ready", { reason, proposal: chosen.proposal, lmsNotices: [...list.notices, ...chosen.notices], left: false });
@@ -559,7 +559,11 @@ export class Lms {
       }
       return result("slots", { reason, proposal, day: free, lmsNotices: [...list.notices, ...notices], left: await this.#leave() });
     } catch (error) {
-      if (!(error instanceof Ended)) throw error;
+      if (!(error instanceof Ended)) {
+        // LMS's own first proposal can be on screen, ready to send, and nobody asked for it. What blocks stays: the person must see it.
+        if (!handing && !["blocked", "slot_gone"].includes(codeOf(error))) await this.#away();
+        throw error;
+      }
       await this.#check(expected);
       // These two go on with a text that only the patient can write, on the page that is now open.
       const goesOn = error.outcome === "callback_or_request_only" || error.outcome === "document_request";
@@ -673,6 +677,16 @@ export class Lms {
     return where === "calendar" || kind !== null;
   }
 
+  /** Takes a booking page off the screen, also after the command was cancelled, so without any wait that would stop for that. */
+  async #away(): Promise<void> {
+    try {
+      if ((await this.#place()) !== "lms") return;
+      this.#session ??= (await this.#chrome.send("Target.attachToTarget", { targetId: this.#tab, flatten: true })).sessionId as string;
+      await this.#chrome.send("Page.navigate", { url: `${this.#options.origin}/v2${LABELS.appointments.path}` }, this.#session);
+      this.#world = undefined;
+    } catch { /* The error that brought it here is the one to tell. */ }
+  }
+
   /** Goes back to the list of reasons with LMS's own buttons. What was read stays true if this fails, so it only says so. */
   async #leave(): Promise<boolean> {
     try {
@@ -689,11 +703,14 @@ export class Lms {
     return false;
   }
 
-  async #detail(screen: ItemScreen, ready: (state: DetailState) => boolean): Promise<DetailState> {
+  /** "whole": everything that LMS asks for separately is there. The rest may still be on its way, so until then the page must stay the same for longer. */
+  async #detail(screen: ItemScreen, ready: (state: DetailState) => boolean, whole?: (state: DetailState) => boolean): Promise<DetailState> {
+    const unchanged = steady();
     return this.#until<DetailState>({ op: "detail", screen }, (s) => {
       if (s.expired) throw new SaludError("session_expired");
       if (s.error) throw new SaludError("temporary");
-      return s.onPath && !s.busy && ready(s);
+      const still = unchanged(s);
+      return s.onPath && !s.busy && ready(s) && (!whole || still >= (whole(s) ? 600 : this.#options.settleMs));
     }, (last) => new SaludError(!last || last.busy ? "temporary" : "page_changed"));
   }
 
@@ -701,7 +718,10 @@ export class Lms {
     const has = (s: DetailState) => Boolean(s.blocks.what && s.blocks.how && s.blocks.prescriber);
     // Opening a block is the only thing pressed on this page.
     let state = await this.#detail("meds", has);
-    for (let i = 0; Object.values(state.blocks).some((b) => !b.open) && i < 12; i++) {
+    const closed = () => Object.values(state.blocks).some((b) => !b.open);
+    for (let i = 0; i < 12; i++) {
+      if (!closed()) state = await this.#detail("meds", has, (s) => Boolean(s.blocks.dispensing));
+      if (!closed()) break;
       await this.#once({ op: "expand" });
       await sleep(150);
       state = await this.#detail("meds", has);
@@ -737,6 +757,7 @@ export class Lms {
         place: get("lastDispensing.place", "dispensing", R.dispensedPlace),
       },
       availability: availability || null,
+      moreInWindow: state.more,
       notices: state.alerts,
       notFound,
     };
@@ -744,14 +765,16 @@ export class Lms {
 
   async #appointment(card: Card): Promise<Appointment> {
     const R = LABELS.appointmentRows;
-    const state = await this.#detail("appointments", (s) => s.ready && [R.date, R.time].every((labels) => s.rows.some(([label]) => labels.some((l) => sameLabel(l, label)))));
+    const state = await this.#detail("appointments", (s) => s.ready && [R.date, R.time].every((labels) => s.rows.some(([label]) => labels.some((l) => sameLabel(l, label)))),
+      () => false); // LMS asks for the address and the document separately, and nothing tells when both have ended.
     const notFound: string[] = [];
     const get = (field: string, labels: string[], rows = state.rows) => pick(rows, labels, field, notFound);
     const date = get("date", R.date);
     const time = get("time", R.time);
     // The card reads "date · time". If the opened visit does not agree, it is not the visit we asked for.
     if (card.name ? !(same(card.name, `${date} · ${time}`) || card.name.startsWith(`${date} · ${time?.split(" ")[0]}`)) : date) throw new SaludError("page_changed");
-    const place = state.rows.find(([label]) => LABELS.appointmentPlace.some((l) => sameLabel(l, label)));
+    const places = state.rows.filter(([label]) => LABELS.appointmentPlace.some((l) => sameLabel(l, label)));
+    const place = places.length === 1 ? places[0]! : null;
     if (!place) notFound.push("place");
     const modality = state.modality.join(" ") || null;
     if (!modality) notFound.push("modality");
@@ -764,6 +787,7 @@ export class Lms {
       service: get("service", R.service),
       professional: get("professional", R.professional),
       notes: get("notes", R.notes),
+      moreInWindow: state.more,
       notices: state.alerts,
       notFound,
     };
@@ -810,14 +834,12 @@ export class Lms {
 
   /** For inspect, which must also work on pages nobody has described yet: wait until the page stops changing. */
   async #settle({ needsHeader = true, from }: { needsHeader?: boolean; from?: string } = {}): Promise<void> {
-    let held = "";
-    let since = Date.now();
+    const unchanged = steady();
     await this.#until<Stillness>({ op: "still", from }, (s) => {
       if (s.expired) throw new SaludError("session_expired");
       if (s.captcha) throw new SaludError("blocked");
-      const now = JSON.stringify(s);
-      if (now !== held) { held = now; since = Date.now(); }
-      return s.left && (s.header || !needsHeader) && !s.busy && Date.now() - since > this.#options.settleMs;
+      const still = unchanged(s);
+      return s.left && (s.header || !needsHeader) && !s.busy && still > this.#options.settleMs;
     }, (last) => new SaludError(needsHeader && last && !last.header ? "blocked" : "temporary"), 2 * this.#options.loadMs); // Past appointments alone can take over 30 seconds.
   }
 
@@ -898,7 +920,7 @@ function periodOf(list: ListState): { from: string; to: string } | null {
 const sameList = (s: ListState) => JSON.stringify([s.cards, s.page]);
 
 /** LMS's calendar has no weekends. The Friday before loses nothing. */
-export function weekday(day: string): string {
+function weekday(day: string): string {
   const date = new Date(`${day}T00:00:00Z`);
   while (date.getUTCDay() % 6 === 0) date.setUTCDate(date.getUTCDate() - 1);
   return date.toISOString().slice(0, 10);
@@ -939,10 +961,10 @@ const sameLabel = (a: string, b: string) => {
 };
 
 /** The value beside a label. Missing or repeated labels are reported as not found, never guessed. */
-function pick(rows: Row[], labels: string[], field?: string, notFound?: string[]): string | null {
+function pick(rows: Row[], labels: string[], field: string, notFound: string[]): string | null {
   const hits = rows.filter(([label]) => labels.some((l) => sameLabel(l, label)));
   if (hits.length === 1 && hits[0]![1]) return hits[0]![1];
-  if (field) notFound?.push(field);
+  notFound.push(field);
   return null;
 }
 

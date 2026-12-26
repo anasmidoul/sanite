@@ -8,7 +8,7 @@ import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion, questionTime } from "./files.ts";
 import type { Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
-import { booking, clean, EMERGENCY, human, inWindow, json, opened, outline } from "./render.ts";
+import { booking, EMERGENCY, human, inWindow, json, line, opened, outline } from "./render.ts";
 
 const HELP = `salud - see your own prescriptions, appointments, reports, notifications and free slots from La Meva Salut
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
@@ -26,9 +26,10 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
   salud notifications          your notifications, with their whole text (opens none of them)
   salud slots                  the reasons for a primary care visit that La Meva Salut lists, numbered
   salud slots 4                the first free slot for reason number 4, and the free hours of that day
-  salud slots 4 2027-01-14     the same, with the free hours of that day. Reserves nothing.
-                               La Meva Salut receives the reason, and may record that you looked
-  salud book 4 2027-01-14 09:30
+  salud slots 4 YYYY-MM-DD     the same, with the free hours of that day: Monday to Friday, from
+                               today on. Reserves nothing. La Meva Salut receives the reason, and
+                               may record that you looked
+  salud book 4 YYYY-MM-DD 09:30
                                puts exactly that slot on screen in the Chrome window. Only you can
                                send it: the tool never presses the last button
   salud book                   says what became of an earlier booking, if that is still open
@@ -113,13 +114,10 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
   return 0;
 }
 
-/** Text of the page on one line. */
-const flat = (s: string) => clean(s).replaceAll("\n", " ");
-
 /** Shows the agenda and asks what became of an earlier booking. Only the person at the terminal can say so. */
 async function settle(options: Options): Promise<void> {
   const { person, visits, whole } = (await ask("book agenda", options)) as { person: Person; visits: string[][]; whole: boolean };
-  say(`Upcoming appointments of ${flat(person.name)}${whole ? "" : " (PARTIAL: see the rest in the Chrome window)"}\n${visits.map((v) => `\n   ${v.map(flat).join("\n   ")}\n`).join("") || "\n   La Meva Salut shows none.\n"}`);
+  say(`Upcoming appointments of ${line(person.name)}${whole ? "" : " (PARTIAL: see the rest in the Chrome window)"}\n${visits.map((v) => `\n   ${v.map(line).join("\n   ")}\n`).join("") || "\n   La Meva Salut shows none.\n"}`);
   const prepared = new Date(questionTime(options.base)).toLocaleString("en-GB");
   const answer = await prompt(`An earlier booking was prepared on ${prepared}. If it was for another person, open that person's record first.
 La Meva Salut can go on showing an older list for about five minutes, and can leave out appointments without a word.
@@ -166,11 +164,11 @@ The session stays open while you read, but not longer than 60 minutes after logi
   try {
     const lost = ask("book hold", options, left.signal).then(() => { throw new SaludError("session_closed"); });
     lost.catch(() => {});
-    await prompt("Press Enter here after you pressed it, or if you decided not to: ", lost as Promise<never>);
+    await prompt("Press Enter here after you pressed it, or if you decided not to: ", lost);
     tell("Reading your agenda. This can take a minute or more. Please leave the Chrome window alone.");
     const visit = (await ask("book check", options)) as string[] | null;
     if (!visit) throw new SaludError("booking_unknown");
-    say(`\nBOOKED: your agenda in La Meva Salut now shows a visit on ${date} at ${time} that was not there before.\n   ${visit.map(flat).join("\n   ")}`);
+    say(`\nBOOKED: your agenda in La Meva Salut now shows a visit on ${date} at ${time} that was not there before.\n   ${visit.map(line).join("\n   ")}`);
     return 0;
   } catch (error) {
     // From here on nothing that fails may read like "not booked".
@@ -209,7 +207,9 @@ It can also look for free slots, which sends La Meva Salut the reason for the vi
 `;
 
 async function login(options: Options, ai: boolean): Promise<number> {
-  const daemon = spawn(process.execPath, options.daemon, { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], cwd: "/" });
+  // Only what Chrome needs: NODE_OPTIONS can open a debugging port, and SSLKEYLOGFILE makes Chrome write its keys to a file.
+  const env = Object.fromEntries(["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG"].map((name) => [name, process.env[name]]));
+  const daemon = spawn(process.execPath, options.daemon, { env, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], cwd: "/" });
   daemon.setMaxListeners(0);
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   // Ctrl-C or the end of input: leaving drops the channel, and the background process then closes everything.
@@ -221,6 +221,7 @@ async function login(options: Options, ai: boolean): Promise<number> {
     say(`A Chrome window is opening at La Meva Salut. It uses a new, empty profile.
 
 1. Log in there yourself, and answer the cookie notice. This tool sees nothing until you press Enter here.
+   A file you save from that window is deleted when the session ends: move it out of its folder first.
 2. If La Meva Salut asks whose space to open, choose the person.
 3. When you can see the home page, come back here.
 
@@ -236,7 +237,7 @@ Keep only one tab open, and don't use the window while a command is running.
           return 0;
         }
         const person = (await Promise.race([exchange(daemon, "attach"), stopped])) as Person;
-        say(`\nRecord open: ${flat(person.name)}${person.representedBy === null ? "" : `\n(opened from the account of ${flat(person.representedBy)})`}`);
+        say(`\nRecord open: ${line(person.name)}${person.representedBy === null ? "" : `\n(opened from the account of ${line(person.representedBy)})`}`);
         const answer = await question("Is this the right person? Type y or n: ");
         if (/^(y|yes|s|si|sí)$/i.test(answer.trim())) {
           if (ai) say(named(AI_NOTICE));
@@ -251,7 +252,8 @@ Keep only one tab open, and don't use the window while a command is running.
         const code = codeOf(error);
         if (code === "session_closed" || code === "cancelled") throw error;
         tell(`\n${named(ERRORS[code][1])}`);
-        if (code === "person_unclear" || code === "blocked") tell(named("If this keeps happening, type inspect and press Enter: the window stays open for salud inspect only."));
+        // On other pages the tool has let go of the window, and there is nothing to inspect.
+        if ((code === "person_unclear" || code === "blocked") && ((await ask("status", options)) as Status).state === "not confirmed") tell(named("If this keeps happening, type inspect and press Enter: the window stays open for salud inspect only."));
       }
     }
   } finally {

@@ -41,7 +41,8 @@ const FOR_AI: Partial<Record<ErrorCode, string>> = {
   no_link: "There is no link to that page. The centre or the record may not have it, or La Meva Salut did not load it. This does NOT mean there is nothing to see. For slots, the centre may not offer online booking.",
   slot_gone: "La Meva Salut does not show that day and hour as free now, or proposes another one, or the day is out of the tool's reach: it looks from the first day proposed up to four weeks after that week. La Meva Salut shows the same when something fails on its side. Nothing is booked, and nothing is ready to send. Ask the patient before you look for another slot.",
   booking_open: "It is still not known what became of an earlier booking, so no new one is started. Only the patient can settle that, in their own terminal: salud book",
-  booking_waiting: "A page to book or ask for a visit is on screen and waits for the patient. Nothing else is read until then. Wait until the patient says that they sent it, or that they left that page with «Sortir» («Salir» in Spanish). Then call check_booking if you had prepared a booking, or else repeat your request. If the patient did not choose what is on screen, they must not send it, but leave that page.",
+  booking_waiting: "A page to book or ask for a visit is on screen and waits for the patient. Nothing else is read until then. Wait until the patient says that they sent it, or that they left that page with «Sortir» («Salir» in Spanish). Then call check_booking if you had prepared a booking, or else repeat your request. If the patient did not choose what is on screen, they must not send it, but leave that page. If they used salud book in the terminal, they must also press Enter there.",
+  no_booking: "No prepared booking is open. This does NOT mean that nothing is booked: the visit may already have been found or settled. Look with list_appointments.",
   list_changed: CHANGED, no_report: CHANGED,
   pdf_picture: `This report is a picture, not text, so no values are shown. ${ORIGINAL}`,
   pdf_unclear: `The text of this report cannot be read for certain, so no values are shown. ${ORIGINAL}`,
@@ -117,8 +118,14 @@ export function serve(options: Options): void {
       const { ai, ...status } = (await get("ai status").catch((error: unknown) => {
         if (codeOf(error) === "not_logged_in") return { state: "closed", minutesLeft: 0, ai: false, sessionStarted: null };
         throw error;
-      })) as Omit<Status, "state" | "sessionStarted"> & { state: string; sessionStarted: string | null };
-      return { ...status, aiAccess: ai, ...(ai ? {} : { next: status.state === "closed" ? "Only the patient can open a session for you: salud login --ai, in their own terminal." : status.state === "waiting for login" ? messageOf(new SaludError("login_unfinished")) : messageOf(new SaludError("ai_off")) }) };
+      })) as Omit<Status, "state" | "sessionStarted"> & { state: Status["state"] | "closed"; sessionStarted: string | null };
+      const next = {
+        closed: "Only the patient can open a session for you: salud login --ai, in their own terminal.",
+        "waiting for login": messageOf(new SaludError("login_unfinished")),
+        "not confirmed": "The patient has not finished the login in their terminal. AI access comes on only if they started it with salud login --ai, confirm the person and type yes there.",
+        open: messageOf(new SaludError("ai_off")),
+      };
+      return { ...status, aiAccess: ai, ...(ai ? {} : { next: next[status.state] }) };
     });
     list("list_prescriptions", "meds", "The patient's active prescriptions, with dose, duration, prescriber and last dispensing.");
     list("list_finished_prescriptions", "meds --previous", "The patient's finished prescriptions: name and end date only. These are not active.");
@@ -157,8 +164,11 @@ export function serve(options: Options): void {
         const { visit, ...rest } = (await get("ai book check")) as CheckedBooking;
         if (visit) return { ...rest, outcome: "booked", meaning: "The agenda in La Meva Salut now shows a visit on that day at that hour that was not there before.", visit: deepClean(visit) };
       } catch (error) {
-        if (codeOf(error) === "booking_unknown") return { outcome: "unknown", meaning: "UNKNOWN: this session does not know which slot was prepared. This does NOT mean that nothing is booked. Look for the visit with list_appointments. Only the patient can settle it, in their own terminal: salud book" };
-        if (!hasQuestion(options.base) || ["ai_off", "login_unfinished", "busy", "booking_waiting", "still_sending"].includes(codeOf(error))) throw error;
+        if (codeOf(error) === "booking_unknown") return { outcome: "unknown", meaning: "UNKNOWN: this session does not know which slot was prepared. This does NOT mean that nothing is booked. Look for the visit with list_appointments. If it was prepared for another person, only that person's record can show it: ask the patient whose it was. Only the patient can settle it, in their own terminal: salud book" };
+        if (["ai_off", "login_unfinished", "busy", "booking_waiting", "still_sending", "no_booking"].includes(codeOf(error))) throw error;
+        // No session vouches for the person's yes here, so the answer is the same whether or not a booking is open.
+        if (["not_logged_in", "not_deleted", "session_closed", "session_expired", "unsafe_session", "cancelled", "internal"].includes(codeOf(error))) return { outcome: "unknown", meaning: `The agenda was not read. This does NOT tell whether anything is booked: if the patient sent a booking, they must not send it again before they know. ${explain(error)}` };
+        return { outcome: "unknown", meaning: `${explain(error)} ${UNKNOWN}` };
       }
       return { outcome: "unknown", meaning: UNKNOWN };
     });

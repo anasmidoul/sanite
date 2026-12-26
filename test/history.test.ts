@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
-import { connect } from "node:net";
 import { describe, test } from "node:test";
 import { SECRET } from "./portal.ts";
-import { failed, session, until, World } from "./harness.ts";
+import { CONTROL, failed, raw, session, World } from "./harness.ts";
 
 const PREVIOUS = ["meds", "--previous"];
 const PAST = ["appointments", "--past"];
 const from = (day: string) => ["reports", "--from", day];
-// oxlint-disable-next-line no-control-regex
-const CONTROL = /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/;
 
 describe("finished prescriptions and past appointments", { concurrency: 3 }, () => {
   test("finished prescriptions: name and end date, in Catalan and Spanish, and nothing is opened", () => session(async (go, w) => {
@@ -202,14 +199,7 @@ describe("reports from an earlier day", { concurrency: 3 }, () => {
         const r = await w.run(...args);
         assert.deepEqual([r.code, r.out], [2, ""], args.join(" "));
       }
-      for (const command of ["reports --from 2020-02-30", "reports --from 2020-01-31 --window", "previous-meds", "meds --previous x"]) {
-        let answer = "";
-        const socket = connect(`${w.base}/session/socket`).on("data", (d) => { answer += d; }).on("error", () => {});
-        let closed = false;
-        socket.on("close", () => { closed = true; }).write(`${command}\n`);
-        await until(() => closed);
-        assert.equal(answer, "", command);
-      }
+      for (const command of ["reports --from 2020-02-30", "reports --from 2020-01-31 --window", "previous-meds", "meds --previous x"]) assert.equal(await raw(w, command), "", command);
       assert.equal(w.portal.hits.length, before);
       assert.equal((await w.run(...from(madrid(Date.now())))).code, 0);
     } finally { await w.close(); }

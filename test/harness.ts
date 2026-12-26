@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { type Options, PRODUCTION } from "../src/config.ts";
+import { socketPath } from "../src/files.ts";
 import { NORMAL, type Portal, type Scenario, SECRET, startPortal } from "./portal.ts";
 
 const here = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 /** Options for tests that need no real page. */
 export const fake = { chrome: [here("fake-chrome.mjs")] };
+/** What page text must never bring into a terminal. */
+// oxlint-disable-next-line no-control-regex
+export const CONTROL = /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/;
 export interface Result { code: number | null; out: string; err: string }
 
 /** One invented portal, one private folder, and the real command line driving real Chrome. */
@@ -20,6 +25,7 @@ export class World {
   options!: Options;
   /** Everything any command printed, to search for secrets. */
   printed = "";
+  env = process.env;
 
   static async create(scenario: Partial<Scenario> = {}, options: Partial<Options> = {}): Promise<World> {
     const world = new World();
@@ -35,7 +41,7 @@ export class World {
   }
 
   spawn(...args: string[]): ChildProcess {
-    return spawn(process.execPath, [here("cli-entry.ts"), this.config, ...args], { stdio: ["pipe", "pipe", "pipe"] });
+    return spawn(process.execPath, [here("cli-entry.ts"), this.config, ...args], { stdio: ["pipe", "pipe", "pipe"], env: this.env });
   }
 
   async run(...args: string[]): Promise<Result> {
@@ -75,8 +81,7 @@ export class World {
   /** What the person does in the window, seen from the portal. */
   async userLogsIn(): Promise<void> {
     this.portal.scenario.loggedIn = true;
-    const { loginTab, secondTab } = this.portal.scenario;
-    const tabs = 1 + Number(loginTab) + Number(secondTab);
+    const tabs = 1 + Number(this.portal.scenario.loginTab);
     await until(() => this.portal.ready >= tabs, 90_000, () => `the portal did not open; it was asked for: ${this.portal.hits.join(" ") || "nothing"}`);
     await sleep(300);
   }
@@ -111,6 +116,12 @@ export class Login {
   }
   async type(line: string): Promise<void> { this.child.stdin!.write(`${line}\n`); }
 }
+
+/** What the session answers to one line. Empty means that it hung up. */
+export const raw = (w: World, line: string) => new Promise<string>((resolve) => {
+  let text = "";
+  connect(socketPath(w.base)).setEncoding("utf8").on("data", (d: string) => { text += d; }).on("error", () => {}).on("close", () => resolve(text)).write(`${line}\n`);
+});
 
 export const sleep = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 
