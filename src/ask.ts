@@ -2,12 +2,12 @@ import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import { addAbortSignal } from "node:stream";
 import type { Options } from "./config.ts";
-import type { AiCommand, Command, Reply } from "./daemon.ts";
+import type { AiCommand, BookStep, Command, Reply } from "./daemon.ts";
 import { SaludError } from "./errors.ts";
 import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts";
 
 /** Sends one command to the background process. */
-export async function ask(name: Command | AiCommand, options: Options, signal?: AbortSignal): Promise<unknown> {
+export async function ask(name: Command | AiCommand | BookStep, options: Options, signal?: AbortSignal): Promise<unknown> {
   let answer: string | null = null;
   for (const end = Date.now() + 15_000; answer === null; ) {
     await cleanLeftovers(options.base);
@@ -26,7 +26,7 @@ export async function ask(name: Command | AiCommand, options: Options, signal?: 
 }
 
 /** Returns null if nobody answers at the socket. */
-const talk = (name: Command | AiCommand, options: Options, signal?: AbortSignal) =>
+const talk = (name: Command | AiCommand | BookStep, options: Options, signal?: AbortSignal) =>
   new Promise<string | null>((resolve) => {
     let text = "";
     let connected = false;

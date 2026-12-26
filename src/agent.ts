@@ -11,6 +11,11 @@ export type Query =
   | { op: "detail"; screen: ItemScreen }
   | { op: "expand" }
   | { op: "follow"; to: LinkedPage }
+  | { op: "booking" | "change" | "leave" }
+  | { op: "reason"; index: number; signature: string }
+  | { op: "week"; after: string }
+  | { op: "day"; day: string }
+  | { op: "hour" | "choose"; day: string; time: string }
   | { op: "still"; from?: string }
   | { op: "inspect.open"; screen: ItemScreen }
   | { op: "inspect"; menuOnly: boolean; labels: string[]; careLabels: string[]; tags: string[]; roles: string[] };
@@ -38,6 +43,21 @@ export interface DetailState {
   blocks: Record<string, { open: boolean; rows: Row[]; meals: Row[] }>;
   /** Appointment. */
   ready: boolean; modality: string[]; rows: Row[]; contact: Row[];
+}
+
+/** Online booking: what is on screen, whichever of its pages it is. */
+export interface BookingState {
+  /** "unknown" is a booking page the tool must not touch. "elsewhere" is any other page of LMS. */
+  where: keyof Labels["booking"]["paths"] | "unknown" | "elsewhere";
+  header: boolean; busy: boolean; captcha: boolean; expired: boolean; dialog: boolean; title: string;
+  /** A message, a question or a field that the tool does not know. */ strange: boolean;
+  /** Something is missing, or in another shape. */ odd: boolean;
+  /** LMS's messages by their name in labels.ts. "notices": the same in full, but for the one that holds the patient's phone number. */
+  said: string[]; notices: string[];
+  reasons: { section: string; title: string }[];
+  kind: "slot" | "request" | "document" | null; rows: Partial<Record<keyof Labels["booking"]["rows"] | "centre" | "modality", string>>;
+  /** The Monday shown, the days that are not hidden, and the hours of the one chosen day. */
+  week: string | null; days: { day: string; open: boolean; chosen: boolean }[]; hours: { time: string; chosen: boolean }[];
 }
 
 /** Whether any page is ready. "left" is whether the page it came from is gone. The size only serves to notice that it still changes. */
@@ -69,12 +89,26 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     if (!(el instanceof HTMLElement)) return { pressed: false };
     // Pressing a notification, or "mark all as read", cannot be undone. In that page only the next button may ever be pressed.
     if (onPath(L.notifications.path) && main?.contains(el) && el !== nextPage()) return { pressed: false };
+    if (forbidden(el) || (bookingPage && !menu?.contains(el) && [main, ...dialogs].some((part) => part?.contains(el)) && !bookingControls().includes(el))) return { pressed: false };
     el.click();
     return { pressed: true };
   };
 
+  /** Whether pressing it could send, book, cancel, mark as read or upload something, because of what it is, what is in it, or what it is in. */
+  function forbidden(el: Element) {
+    const letters = (s: string) => s.normalize("NFKD").replace(/\(.*/s, "").replace(/[^a-z]/gi, "").toLowerCase();
+    const never = L.never.names.flatMap((name) => ["", ...L.never.before].map((b) => letters(b + name)));
+    const family = [...el.querySelectorAll("*")];
+    for (let e: Element | null = el; e; e = e.parentElement) family.push(e);
+    return family.some((e) => {
+      const label = e.getAttribute("aria-label") ?? "";
+      return L.never.ids.includes(e.id) || e.matches('input[type="file"]') || (e instanceof HTMLLabelElement && e.control !== null && e.control !== el) || L.never.notification.some((n) => label.startsWith(n)) ||
+        [label, e.getAttribute("title") ?? "", e.getAttribute("value") ?? "", text(e), e.textContent ?? ""].some((name) => never.includes(letters(name)));
+    });
+  }
+
   const main = all(document, '[role="region"],main').find((el) => is(el.getAttribute("aria-label"), L.main)) ?? null;
-  const dialogs = all(document, 'dialog,[role="dialog"]');
+  const dialogs = all(document, 'dialog,[role="dialog"],[role="alertdialog"]');
   const menu = dialogs.find((d) => all(d, "h1,h2,h3").some((h) => is(text(h), L.profileMenu)));
   const otherDialog = () => dialogs.some((d) => d !== menu);
   const busy = () => all(main, '[role="progressbar"],[aria-busy="true"]').length > 0;
@@ -220,6 +254,103 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     };
   }
 
+  const bookingPage = /^\/v2\/(cites-agenda\/solicitud|gestions-tramits|pxm)\b/.test(location.pathname);
+  const bookingAt = (page: keyof Labels["booking"]["paths"]) => onPath(L.booking.paths[page]);
+
+  /** The reasons under LMS's own section headings. Below them are links to other pages, which are not reasons. */
+  function reasons() {
+    const B = L.booking;
+    let section: string | null = null;
+    let odd = false;
+    const bare = new Set<string>();
+    const found: { el: Element; reason: BookingState["reasons"][number] }[] = [];
+    for (const el of bookingAt("list") ? all(main, 'h1,h2,h3,h4,[role="link"]') : []) {
+      if (el.parentElement!.closest('[role="link"]')) continue;
+      if (el.getAttribute("role") !== "link") {
+        section = is(text(el), B.sections) ? text(el) : is(text(el), B.otherSections) ? "" : null;
+        if (section) bare.add(section);
+        continue;
+      }
+      if (section === "") continue;
+      const title = leaves(el).map(text).filter((t) => !is(t, B.linkAction))[0];
+      const label = el.getAttribute("aria-label");
+      if (title && is(title, B.assistant)) continue;
+      if (!section || !title || (label !== null && !is(label, B.linkTo.map((l) => `${l} ${title}`)))) { odd = true; continue; }
+      bare.delete(section);
+      found.push({ el, reason: { section, title } });
+    }
+    return { found, odd: odd || bare.size > 0 };
+  }
+
+  const cells = () => (bookingAt("calendar") ? ([...(main?.querySelectorAll('td[role="gridcell"][data-ymd]') ?? [])] as HTMLElement[]) : []);
+  const isChosen = (cell: Element) => cell.getAttribute("aria-selected") === "true";
+  const openDay = (cell: Element) => seen(cell) && cell.getAttribute("aria-disabled") !== "true";
+  const hourGroup = () => (bookingAt("calendar") ? all(main, '[role="radiogroup"]').find((g) => is(g.getAttribute("aria-label"), L.booking.hours)) : undefined);
+  const hourButtons = () => all(hourGroup() ?? null, '[role="radio"]');
+  const chooseButton = () => (bookingAt("calendar") ? (all(main, "button") as HTMLButtonElement[]).find((b) => labelled(b, L.booking.choose) && !b.disabled) : undefined);
+  const changeLink = () => (bookingAt("proposal") ? all(main, "button").find((b) => labelled(b, L.booking.change)) : undefined);
+  const nextWeek = () => (bookingAt("calendar") ? all(main, "button").find((b) => labelled(b, L.booking.nextWeek)) : undefined);
+
+  /** The next step out of these pages: LMS's own button, or its answer to a question the tool knows. */
+  function wayOut() {
+    const asked = dialogs.find((d) => d !== menu);
+    if (!asked) return all(main, "button").find((b) => labelled(b, bookingAt("calendar") ? L.booking.back : L.booking.leave));
+    const question = L.booking.questions.find(({ ask }) => leaves(asked).some((el) => is(text(el), ask)));
+    return question && all(asked, "button").find((b) => labelled(b, question.answer));
+  }
+
+  /** The only things that may ever be pressed inside LMS's booking pages, or in a window over them. */
+  function bookingControls(): (Element | undefined)[] {
+    const loggingOut = dialogs.find((d) => leaves(d).some((el) => is(text(el), L.logoutQuestion)));
+    return [...reasons().found.map((f) => f.el), changeLink(), nextWeek(), ...cells().filter(openDay), ...hourButtons(), chooseButton(), wayOut(), ...all(loggingOut ?? null, "button").filter((b) => is(text(b), L.logoutAccept))];
+  }
+
+  function booking(): BookingState {
+    const B = L.booking;
+    const where = (Object.keys(B.paths) as (keyof typeof B.paths)[]).find(bookingAt) ?? (bookingPage ? "unknown" : "elsewhere");
+    const { found, odd } = reasons();
+    const messages = all(main, '[role="alert"],[role="status"]').flatMap((el) => (all(el, "p").length ? all(el, "p") : [el])).map(text).filter(Boolean);
+    const named = messages.map((m) => Object.entries(B.messages).find(([, starts]) => starts.some((s) => norm(m).startsWith(norm(s))))?.[0]);
+    const group = hourGroup();
+    // A field may only be the optional comment, or the hours.
+    const fields = all(main, 'input,select,textarea,fieldset,iframe,[role="radiogroup"],[role="radio"],[role="checkbox"],[role="combobox"],[contenteditable]')
+      .filter((f) => !(group?.contains(f) || (where === "proposal" && f.tagName === "TEXTAREA")));
+
+    const heading = all(main, "h2").find((h) => is(text(h), B.slot));
+    const kind = where !== "proposal" ? null : all(main, "p").some((p) => is(text(p), B.document)) ? "document" : all(main, "h2").some((h) => is(text(h), B.request)) ? "request" : heading ? "slot" : null;
+    const rows: BookingState["rows"] = {};
+    if (kind === "slot") {
+      const box = heading!.closest("section");
+      const lines = all(box, "p");
+      const isLabel = (el: Element | undefined) => is(text(el), Object.values(B.rows).flat());
+      for (const [name, labels] of Object.entries(B.rows)) {
+        const [at, ...more] = lines.flatMap((p, i) => (is(text(p), labels) ? [i] : []));
+        // Its place and its id must both say that this is the value of that label.
+        if (at !== undefined && !more.length && lines[at + 1]?.id === `proposal-${name}-value`) rows[name as keyof typeof rows] = text(lines[at + 1]);
+      }
+      // The centre has no label: it is the line between the service and the professional.
+      const service = lines.findIndex((p) => p.id === "proposal-service-value");
+      const centre = lines[service + 1];
+      if (service !== -1 && centre && !centre.id && !isLabel(centre) && isLabel(lines[service + 2])) rows.centre = text(centre);
+      const kinds = leaves(box ?? heading!).map(text).filter((t) => is(t, B.visitKinds));
+      if (kinds.length === 1) rows.modality = kinds[0]!;
+    }
+
+    const week = cells();
+    const chosen = week.filter((c) => seen(c) && isChosen(c));
+    // LMS can leave the hours of a day of another week on screen. Hours belong to the one day chosen in this week, or to none.
+    const hours = chosen.length === 1 ? hourButtons().map((r) => ({ time: text(r), chosen: r.getAttribute("aria-checked") === "true" })) : [];
+    return {
+      where, header: header(), busy: busy() || all(main, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), B.hoursLoading)), captcha: captcha(), expired: expired(), dialog: otherDialog(),
+      title: text(all(main, "h1")[0]),
+      strange: where !== "list" && (named.includes(undefined) || fields.length > 0 || (kind === "slot" && leaves(main!).some((el) => is(text(el), B.mustWrite)))),
+      odd: odd || hours.some((h) => !/^\d{2}:\d{2}$/.test(h.time)) || (where === "calendar" && week.length > 0 && (week.length !== 7 || chosen.length > 1)),
+      said: named.filter((n) => n !== undefined), notices: [...new Set(messages.filter((_, i) => named[i] !== "phone" && named[i] !== "updated" && (named[i] || where === "list")))],
+      reasons: found.map((f) => f.reason), kind, rows,
+      week: week[0]?.dataset.ymd ?? null, days: week.filter(seen).map((c) => ({ day: c.dataset.ymd!, open: openDay(c), chosen: isChosen(c) })), hours,
+    };
+  }
+
   /** The block around one accordion button: the largest ancestor that holds no other accordion button. */
   function blockOf(button: Element) {
     let el = button;
@@ -334,6 +465,29 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       const place = under === null ? main : under.length ? all(main, "h2").find((h) => is(text(h), under))?.parentElement : document;
       return otherDialog() ? { pressed: false, dialog: true } : press(all(place ?? null, 'a,button,[role="button"],[role="link"]').find((el) => labelled(el, link)));
     }
+    case "booking":
+      return booking();
+    case "reason": {
+      const { found } = reasons();
+      return press(!otherDialog() && JSON.stringify(found.map((f) => f.reason)) === q.signature ? found[q.index]?.el : undefined);
+    }
+    case "change":
+      return press(otherDialog() ? undefined : changeLink());
+    case "week":
+      // Pressing twice must not skip a week.
+      return press(!otherDialog() && cells()[0]?.dataset.ymd === q.after ? nextWeek() : undefined);
+    case "day":
+      return press(otherDialog() ? undefined : cells().find((c) => c.dataset.ymd === q.day && openDay(c)));
+    case "hour":
+    case "choose": {
+      const { days, hours, dialog } = booking();
+      if (dialog || !days.some((d) => d.chosen && d.day === q.day)) return { pressed: false };
+      const chosen = hours.filter((h) => h.chosen).map((h) => h.time).join();
+      if (q.op === "choose") return press(chosen === q.time ? chooseButton() : undefined);
+      return chosen === q.time ? { pressed: true } : press(hourButtons().find((b) => text(b) === q.time));
+    }
+    case "leave":
+      return press(wayOut());
     case "since": {
       // The field cannot be typed in. This takes one step towards the wanted day, from whatever is on screen now.
       const field = (all(main, "input") as HTMLInputElement[]).find((i) => i.readOnly && i.getAttribute("aria-haspopup") === "dialog" && [...(i.labels ?? [])].some((l) => is(text(l), L.reportSince)));

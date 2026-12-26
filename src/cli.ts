@@ -3,13 +3,14 @@ import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { ask } from "./ask.ts";
 import type { Options } from "./config.ts";
-import { type Command, isCommand, isList, type LoginMessage, type Reply, type Status } from "./daemon.ts";
+import { type Command, isBook, isCommand, isList, isSlots, type LoginMessage, type Reply, type Status } from "./daemon.ts";
 import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
-import type { OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
+import { hasQuestion, questionTime } from "./files.ts";
+import type { Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
-import { clean, human, inWindow, json, opened, outline } from "./render.ts";
+import { booking, clean, EMERGENCY, human, inWindow, json, opened, outline } from "./render.ts";
 
-const HELP = `salud - see your own prescriptions, appointments, reports and notifications from La Meva Salut
+const HELP = `salud - see your own prescriptions, appointments, reports, notifications and free slots from La Meva Salut
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
 
   salud login                  open a Chrome window; you log in, then press Enter here
@@ -23,6 +24,14 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
   salud reports 3              the text of report number 3 of the list you last saw, as it is written
   salud reports 3 --window     the original of report number 3, in the Chrome window
   salud notifications          your notifications, with their whole text (opens none of them)
+  salud slots                  the reasons for a primary care visit that La Meva Salut lists, numbered
+  salud slots 4                the first free slot for reason number 4, and the free hours of that day
+  salud slots 4 2027-01-14     the same, with the free hours of that day. Reserves nothing.
+                               La Meva Salut receives the reason, and may record that you looked
+  salud book 4 2027-01-14 09:30
+                               puts exactly that slot on screen in the Chrome window. Only you can
+                               send it: the tool never presses the last button
+  salud book                   says what became of an earlier booking, if that is still open
   salud login --ai             as login, and an AI program may read this session through salud mcp
   salud mcp                    for AI programs: they start it themselves
   salud status                 whether a session is open
@@ -32,14 +41,14 @@ Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
                                notifications, booking
   salud inspect page           the same for the page you have open; presses nothing
 
-The lists can also be printed as JSON: put --json at the end.
+The lists and slots can also be printed as JSON: put --json at the end.
 
 Your health data is printed on this screen and saved nowhere by this tool. If you run it
 inside an AI assistant, that assistant's provider receives everything printed.`;
 
 /** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|status|logout|inspect|mcp|help)\b)/g, `${typed} `);
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|notifications|slots|book|status|logout|inspect|mcp|help)\b)/g, `${typed} `);
 
 const say = (text: string) => process.stdout.write(`${text}\n`);
 const tell = (text: string) => process.stderr.write(`${text}\n`);
@@ -51,12 +60,18 @@ export async function main(args: string[], options: Options): Promise<number> {
     if (["", "help", "--help", "-h"].includes(command)) return say(named(HELP)), 0;
     if (command === "login" || command === "login --ai") return await login(options, command !== "login");
     if (command === "mcp") return (await import("./mcp.ts")).serve(options), 0;
+    if (command === "book") {
+      if (!hasQuestion(options.base)) return say(messageOf(new SaludError("no_booking"))), 0;
+      await settle(options);
+      return say(named("Settled. A new booking can be prepared.")), 0;
+    }
     const asJson = args.at(-1) === "--json";
     const name = (asJson ? args.slice(0, -1) : args).join(" ");
-    if (!isCommand(name) || (asJson && !isList(name))) throw new SaludError("usage");
-    return await run(name, asJson, options);
+    if (!isCommand(name) || (asJson && !isList(name) && !isSlots(name))) throw new SaludError("usage");
+    return await (isBook(name) ? book(name, options) : run(name, asJson, options));
   } catch (error) {
     tell(`salud: ${named(messageOf(error))}`);
+    if (codeOf(error) === "no_link" && /^(slots|book)$/.test(args[0]!)) tell("Your centre may not offer online booking in La Meva Salut.");
     return ERRORS[codeOf(error)][0];
   }
 }
@@ -64,6 +79,7 @@ export async function main(args: string[], options: Options): Promise<number> {
 async function run(name: Command, asJson: boolean, options: Options): Promise<number> {
   const report = /^reports \d/.test(name);
   if (isList(name) || report || name.startsWith("inspect")) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
+  if (isSlots(name)) tell(`${EMERGENCY}\n${name === "slots" ? "" : `${SENDS}\n`}Reading La Meva Salut. This can take two minutes or more. Nothing is reserved or booked. Please leave the Chrome window alone.`);
   let data: unknown;
   try {
     data = await ask(name, options);
@@ -83,6 +99,8 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     const result = data as OpenedReport;
     if (result.pdf === null) return say(inWindow(result)), 0;
     say(opened(result, await readPdf(new Uint8Array(Buffer.from(result.pdf, "base64"))), process.stdout.columns || 80));
+  } else if (isSlots(name)) {
+    say(booking(data as Booking, asJson));
   } else if (isList(name)) {
     say((asJson ? json : human)(data as ReadResult));
   } else {
@@ -95,13 +113,98 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
   return 0;
 }
 
+/** Text of the page on one line. */
+const flat = (s: string) => clean(s).replaceAll("\n", " ");
+
+/** Shows the agenda and asks what became of an earlier booking. Only the person at the terminal can say so. */
+async function settle(options: Options): Promise<void> {
+  const { person, visits, whole } = (await ask("book agenda", options)) as { person: Person; visits: string[][]; whole: boolean };
+  say(`Upcoming appointments of ${flat(person.name)}${whole ? "" : " (PARTIAL: see the rest in the Chrome window)"}\n${visits.map((v) => `\n   ${v.map(flat).join("\n   ")}\n`).join("") || "\n   La Meva Salut shows none.\n"}`);
+  const prepared = new Date(questionTime(options.base)).toLocaleString("en-GB");
+  const answer = await prompt(`An earlier booking was prepared on ${prepared}. If it was for another person, open that person's record first.
+La Meva Salut can go on showing an older list for about five minutes, and can leave out appointments without a word.
+Is that booking settled? It is if you see it in this list, or if you know that it was not booked.
+If you are not sure, call your centre first. Type settled to go on, or press Enter to stop: `);
+  if (answer.trim().toLowerCase() !== "settled") throw new SaludError("booking_open");
+  await ask("book settled", options);
+}
+
+const SENDS = "La Meva Salut will receive the reason you chose. It may record that you looked at it.";
+
+/** Prepares one booking, hands the window to the person, and then looks at the agenda. Only the person can send it. */
+async function book(name: Command, options: Options): Promise<number> {
+  const prepare = async () => {
+    tell(`${EMERGENCY}\n${SENDS}\nPreparing the booking. This can take three minutes or more. Nothing is sent. Please leave the Chrome window alone.`);
+    const before = hasQuestion(options.base);
+    return (await ask(name, options).catch((error: unknown) => {
+      if (before || !hasQuestion(options.base)) throw error;
+      // The slot was already chosen, and may be on screen.
+      tell(`\nsalud: ${named(messageOf(error))}`);
+      throw new SaludError("booking_unknown");
+    })) as Booking;
+  };
+  let result: Booking;
+  try {
+    result = await prepare();
+  } catch (error) {
+    if (codeOf(error) !== "booking_open") throw error;
+    tell(`${named(messageOf(error))} Reading them now.`);
+    await settle(options);
+    result = await prepare();
+  }
+  say(booking(result, false));
+  if (result.outcome !== "ready") return ERRORS.slot_gone[0];
+  say(`
+NOTHING IS BOOKED YET. Check it in the Chrome window and press «Enviar sol·licitud» («Enviar solicitud» in Spanish) yourself.
+The session stays open while you read, but not longer than 60 minutes after login.
+`);
+  const { date, time } = result.proposal!;
+  const left = new AbortController();
+  // Without this, Ctrl-C while the agenda is read would leave "nothing is booked yet" as the last word.
+  const stopped = () => { tell(`\nsalud: ${named(messageOf(new SaludError("booking_unknown")))}`); process.exit(ERRORS.booking_unknown[0]); };
+  process.once("SIGINT", stopped);
+  try {
+    const lost = ask("book hold", options, left.signal).then(() => { throw new SaludError("session_closed"); });
+    lost.catch(() => {});
+    await prompt("Press Enter here after you pressed it, or if you decided not to: ", lost as Promise<never>);
+    tell("Reading your agenda. This can take a minute or more. Please leave the Chrome window alone.");
+    const visit = (await ask("book check", options)) as string[] | null;
+    if (!visit) throw new SaludError("booking_unknown");
+    say(`\nBOOKED: your agenda in La Meva Salut now shows a visit on ${date} at ${time} that was not there before.\n   ${visit.map(flat).join("\n   ")}`);
+    return 0;
+  } catch (error) {
+    // From here on nothing that fails may read like "not booked".
+    if (codeOf(error) !== "booking_unknown") tell(`\nsalud: ${named(messageOf(error))}`);
+    throw new SaludError("booking_unknown");
+  } finally {
+    left.abort();
+    process.removeListener("SIGINT", stopped);
+  }
+}
+
+/** One question at the terminal. "meanwhile" can end it. Ctrl-C and the end of the input do too. */
+async function prompt(text: string, meanwhile?: Promise<never>): Promise<string> {
+  if (process.stdin.readableEnded) throw new SaludError("cancelled");
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  const closed = new Promise<never>((_, reject) => { terminal.once("close", () => reject(new SaludError("cancelled"))); });
+  closed.catch(() => {});
+  try {
+    return await Promise.race([terminal.question(text), closed, ...(meanwhile ? [meanwhile] : [])]);
+  } finally {
+    terminal.removeAllListeners("close");
+    terminal.close();
+  }
+}
+
 const AI_NOTICE = `
 AI ACCESS, FOR THIS SESSION ONLY
 Any AI program on this Mac that you have connected to "salud mcp" can then read what you can read here:
 prescriptions, appointments, the list of reports, the text of a report and notifications.
+It can also look for free slots, which sends La Meva Salut the reason for the visit, and put a booking on screen.
 - Everything it reads goes to the company that runs that AI, under that company's terms. This tool cannot take it back.
 - The tool leaves out your name, but the texts themselves can hold it: a report can show your name and
   identity numbers, and a notification or a comment can name you too.
+- The AI cannot send a booking. Only you can, in the Chrome window.
 - The AI cannot log in, choose the person, or turn this access on. salud logout ends it.
 `;
 
@@ -133,7 +236,6 @@ Keep only one tab open, and don't use the window while a command is running.
           return 0;
         }
         const person = (await Promise.race([exchange(daemon, "attach"), stopped])) as Person;
-        const flat = (s: string) => clean(s).replaceAll("\n", " ");
         say(`\nRecord open: ${flat(person.name)}${person.representedBy === null ? "" : `\n(opened from the account of ${flat(person.representedBy)})`}`);
         const answer = await question("Is this the right person? Type y or n: ");
         if (/^(y|yes|s|si|sí)$/i.test(answer.trim())) {

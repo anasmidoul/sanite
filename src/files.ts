@@ -5,7 +5,7 @@ import { rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { SaludError } from "./errors.ts";
 
-// Layout: <base>/session/{owner.json, socket, profile/, downloads/}. "session" is created by an atomic rename,
+// Layout: <base>/session/{owner.json, socket, profile/, downloads/}, and sometimes <base>/booking. "session" is created by an atomic rename,
 // so it always holds owner.json and there can only be one.
 const OWNER = "owner.json";
 export const sessionDir = (base: string) => `${base}/session`;
@@ -32,6 +32,17 @@ export function checkSocket(base: string): boolean {
   if (!s.isSocket() || !mine(s)) throw new SaludError("unsafe_session");
   return true;
 }
+
+/**
+ * An open question: the person may have sent a booking, and the agenda has not shown it yet. It lies beside the session, because it must
+ * outlive it, and holds nothing but a time.
+ */
+const questionPath = (base: string) => `${base}/booking`;
+export const hasQuestion = (base: string) => stat(questionPath(base)) !== undefined;
+export const openQuestion = (base: string) => writeFileSync(questionPath(base), new Date().toISOString(), { mode: 0o600, flag: "wx" });
+/** When the open booking was prepared. */
+export const questionTime = (base: string) => readFileSync(questionPath(base), "utf8");
+export const closeQuestion = (base: string) => rmSync(questionPath(base), { force: true });
 
 /** When a process started, to tell it from a later one that reuses its number. */
 function startOf(pid: number): string | null {
