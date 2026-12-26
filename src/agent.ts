@@ -7,6 +7,7 @@ export type Query =
   | { op: "open"; screen: ItemScreen; index: number; signature: string }
   | { op: "next"; page: number }
   | { op: "file"; index: number; signature: string }
+  | { op: "since"; day: string }
   | { op: "detail"; screen: ItemScreen }
   | { op: "expand" }
   | { op: "follow"; to: LinkedPage }
@@ -14,7 +15,11 @@ export type Query =
   | { op: "inspect.open"; screen: ItemScreen }
   | { op: "inspect"; menuOnly: boolean; labels: string[]; careLabels: string[]; tags: string[]; roles: string[] };
 
-export interface Card { section: string; name: string; before: string[]; after: string[] }
+export interface Card {
+  section: string; name: string; before: string[]; after: string[];
+  /** Past visits only: the second heading. "before" then holds the kind of visit, and "after" the lines without a label. */
+  titles?: string[];
+}
 
 export interface ListState {
   onPath: boolean; header: boolean; busy: boolean; titled: boolean; framed: boolean; captcha: boolean; expired: boolean; dialog: boolean;
@@ -114,7 +119,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     return { number: Number(number), next: !next.disabled, total: total ? Number(total) : null };
   }
 
-  function cards(screen: ItemScreen) {
+  function cards(screen: Exclude<Screen, "reports">) {
     const S = L[screen];
     let section: string | null = null;
     const found: { el: Element; card: Card }[] = [];
@@ -139,10 +144,13 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
         const after = lines.slice(at + 1).map(text);
         // Only what carries the mark of a real card may ever be pressed: "Vigència: ..." or "date · time".
         // LMS leaves that line empty for a visit without a date.
-        const marked = screen === "meds" ? after.some((t) => L.meds.validity.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name) || (!name && heading.length > 1);
+        const mark = screen === "meds" ? L.meds.validity : screen === "previous-meds" ? L["previous-meds"].ended : null;
+        const marked = mark ? after.some((t) => mark.some((v) => norm(t).startsWith(norm(v)))) : /\S · \S/.test(name) || (!name && heading.length > 1);
         if (section === null || !marked) { odd = true; continue; }
         filled.add(section);
-        found.push({ el, card: { section, name, before, after } });
+        // The kind and the title of a visit can each be missing. Only their place in the card tells which is which.
+        const [beside, inside] = [true, false].map((b) => all(el, "p").filter((p) => (p.parentElement === heading[0]!.parentElement) === b).map(text));
+        found.push({ el, card: screen === "past-appointments" ? { section, name, before: inside!, after: beside!, titles: heading.slice(1).map(text) } : { section, name, before, after } });
       } else if (section && (el.tagName === "H3" || (button && !isPager(el)) || (/^(LI|ARTICLE|TR)$/.test(el.tagName) && !all(el, "button h3,a h3,[role=button] h3").length))) {
         odd = true; // Something is listed that is not a card we understand.
       }
@@ -296,6 +304,18 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       const { under, link } = L.links[q.to];
       const place = under === null ? main : under.length ? all(main, "h2").find((h) => is(text(h), under))?.parentElement : document;
       return otherDialog() ? { pressed: false, dialog: true } : press(all(place ?? null, 'a,button,[role="button"],[role="link"]').find((el) => labelled(el, link)));
+    }
+    case "since": {
+      // The field cannot be typed in. This takes one step towards the wanted day, from whatever is on screen now.
+      const field = (all(main, "input") as HTMLInputElement[]).find((i) => i.readOnly && i.getAttribute("aria-haspopup") === "dialog" && [...(i.labels ?? [])].some((l) => is(text(l), L.reportSince)));
+      const calendar = dialogs.find((d) => is(d.getAttribute("aria-label"), L.reportSince));
+      if (dialogs.some((d) => d !== menu && d !== calendar)) return { pressed: false, dialog: true };
+      if (!calendar) return field?.value === q.day.split("-").reverse().join("/") ? { pressed: false, set: true } : press(field);
+      const days = (all(calendar, "td[data-ymd]") as HTMLElement[]).filter((d) => !d.hasAttribute("data-outside-month"));
+      const month = days[0]?.dataset.ymd!.slice(0, 7);
+      // LMS also accepts a press on a day of the month before or after, so only the month on show counts.
+      if (month === q.day.slice(0, 7)) return press(days.find((d) => d.dataset.ymd === q.day && d.getAttribute("aria-disabled") === "false"));
+      return { ...press(all(calendar, "button").find((b) => month && is(b.getAttribute("aria-label"), month > q.day ? L.monthBefore : L.monthAfter))), month: true };
     }
     case "still":
       return { left: !q.from || !onPath(q.from), header: header(), busy: all(document, '[role="progressbar"],[aria-busy="true"]').length > 0, captcha: captcha(), expired: expired(), size: document.body.innerText.length + document.querySelectorAll("*").length };

@@ -1,6 +1,16 @@
 // Texts copied from La Meva Salut's public translation files (Catalan, Spanish), read on 24 December 2026.
 // They are used only to recognise parts of the page.
 
+const MEDS_ERRORS = [
+  "S'ha produït un error a l'hora de carregar la teva medicació. Si us plau, torna-ho a provar més tard.",
+  "Se ha producido un error al cargar tu medicación. Por favor, inténtalo de nuevo más tarde.",
+];
+const AGENDA_ERRORS = [
+  "No s'han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.",
+  "No se han podido cargar las citas por un error técnico. La disponibilidad de citas no se puede confirmar en este momento.",
+  "Error de comunicació amb el sistema.", "Error de comunicación con el sistema.",
+];
+
 export const LABELS = {
   main: ["Contingut principal", "Contenido principal"],
   profileButton: ["Obrir el menú de perfil", "Abrir el menú de perfil"],
@@ -40,13 +50,24 @@ export const LABELS = {
       "Ara mateix no consta cap medicament ni producte sanitari prescrit. Si creus que n'hi hauria d'haver algun, contacta amb el teu professional de salut.",
       "Actualmente no consta ningún medicamento ni producto sanitario prescrito. Si crees que debería haber alguno, contacta con tu profesional de salud.",
     ],
-    errors: [
-      "S'ha produït un error a l'hora de carregar la teva medicació. Si us plau, torna-ho a provar més tard.",
-      "Se ha producido un error al cargar tu medicación. Por favor, inténtalo de nuevo más tarde.",
-    ],
+    errors: MEDS_ERRORS,
     notices: [] as string[],
     unnamed: ["Prescripció sense nom", "Prescripción sin nombre"],
     validity: ["Vigència", "Vigencia"],
+  },
+  "previous-meds": {
+    path: "/medicacio/historial",
+    title: ["Medicació anterior", "Medicación anterior"],
+    // The title is the only heading above the cards.
+    sections: { finished: ["Medicació anterior", "Medicación anterior"] },
+    otherSections: ["Accions relacionades", "Acciones relacionadas"],
+    empty: [
+      "Ara mateix no consta cap medicament ni producte sanitari prescrit en els darrers 3 anys que ja no sigui vigent. Si creus que n'hi hauria d'haver algun, contacta amb el teu professional de salut.",
+      "Actualmente no consta ningún medicamento ni producto sanitario prescrito en los últimos 3 años que ya no esté vigente. Si crees que debería haber alguno, contacta con tu profesional de salud.",
+    ],
+    errors: MEDS_ERRORS,
+    notices: [] as string[],
+    ended: ["Finalitzat el", "Finalizado el"],
   },
 
   medDetail: {
@@ -80,14 +101,22 @@ export const LABELS = {
       "Actualment no tens cap cita pendent.", "Actualmente no tienes ninguna cita pendiente.",
       "No consta cap cita registrada.", "No consta ninguna cita registrada.",
     ],
-    errors: [
-      "No s'han pogut carregar les cites per un error tècnic. La disponibilitat de cites no es pot confirmar en aquest moment.",
-      "No se han podido cargar las citas por un error técnico. La disponibilidad de citas no se puede confirmar en este momento.",
-      "Error de comunicació amb el sistema.", "Error de comunicación con el sistema.",
-    ],
+    errors: AGENDA_ERRORS,
     notices: [
       "Consulta les cites que tens programades per a visites i proves diagnòstiques. És possible que no es mostrin totes ja que els centres sanitaris s'estan incorporant progressivament a l'agenda.",
       "Consulta las citas que tienes programadas para visitas y pruebas diagnósticas. Es posible que no se muestren todas ya que los centros sanitarios se están incorporando progresivamente a la agenda.",
+    ],
+  },
+  "past-appointments": {
+    path: "/cites-agenda/agenda/cites-anteriors",
+    title: ["Cites anteriors", "Citas anteriores"],
+    sections: { past: ["Llistat de cites anteriors", "Listado de citas anteriores"] },
+    otherSections: [] as string[],
+    empty: ["No consta cap cita registrada.", "No consta ninguna cita registrada."],
+    errors: AGENDA_ERRORS,
+    notices: [
+      "Consulta la informació i els documents adjunts de les cites anteriors. Pot ser que no es mostrin totes les cites perquè alguns centres sanitaris encara s'estan incorporant a l'agenda.",
+      "Consulta la información y los documentos adjuntos de las citas anteriores. Es posible que no se muestren todas las citas porque algunos centros sanitarios todavía se están incorporando a la agenda.",
     ],
   },
   reports: {
@@ -105,6 +134,10 @@ export const LABELS = {
   },
   reportDocument: ["Document", "Documento"],
   reportImage: ["Imatge", "Imagen"],
+  /** The first date of the reports filter, and the name of its calendar. The rest of the calendar is always in Catalan. */
+  reportSince: ["Des de", "Desde"],
+  monthBefore: ["Mes anterior"],
+  monthAfter: ["Mes següent"],
 
   /**
    * Links on one screen that open another one. Pressing them changes nothing. Without them, going straight to the address
@@ -137,10 +170,13 @@ export const LABELS = {
 };
 
 export type Labels = typeof LABELS;
-export const SCREENS = ["meds", "appointments", "reports"] as const;
-export type Screen = (typeof SCREENS)[number];
-/** Screens whose items open on a page of their own. */
-export type ItemScreen = Exclude<Screen, "reports">;
+/** Every list the tool can read, by the command that asks for it. */
+export const LISTS = {
+  meds: "meds", "meds --previous": "previous-meds", appointments: "appointments", "appointments --past": "past-appointments", reports: "reports",
+} as const;
+export type Screen = (typeof LISTS)[keyof typeof LISTS];
+/** Screens whose items the tool opens, each on a page of its own. */
+export type ItemScreen = "meds" | "appointments";
 
 export type LinkedPage = keyof Labels["links"];
 
