@@ -51,18 +51,23 @@ SEE YOUR RECORD
       Shows the page with those messages in the Chrome window, also the older page that salud notifications
       cannot read. Nobody knows whether opening that older page marks them as read.
 
-BOOK A VISIT
+FIND A FREE HOUR
 
   salud slots
+      Only looks, and never books. It asks what the visit is for, and shows the free days and hours.
+      Under the hours you see the command that books one of them.
+
+BOOK A VISIT
+
+  salud book
       Goes with you step by step: what the visit is for, then a free day and hour, then you say yes or no.
       You see the centre, the day and the hour before you say yes, and the professional if the site gives the name.
       Nothing is booked before you type yes. The tool cannot cancel a visit afterwards.
       Some centres still use La Meva Salut's older booking site. The tool then opens it in a second tab.
       For most visits there you must first write in that window why you want the visit. The tool never
       writes it for you.
-  salud book
-      The same as salud slots. But if the tool could not tell whether an earlier visit was booked, it first
-      shows your next visits and asks you about it.
+      If the tool could not tell whether an earlier visit was booked, this first shows your next visits
+      and asks you about it.
 
   If you already know what you want, you can skip the questions. First run salud slots once after each login,
   note the number of your reason, and press Enter to stop. Write the day like 2033-01-05 or 05/01/2033.
@@ -127,9 +132,9 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     if (command === "book" && (!asks || hasQuestion(options.base))) {
       if (!hasQuestion(options.base)) return say(messageOf(new SaludError("no_booking"))), 0;
       await settle(options);
-      return say(named("Settled. To book another visit: salud slots")), 0;
+      return say(named("Settled. To book another visit: salud book")), 0;
     }
-    if (command === "book" || (command === "slots" && asks)) return await guide(options);
+    if (command === "book" || (command === "slots" && asks)) return await guide(options, command === "book");
     const asJson = args.at(-1) === "--json";
     const name = (asJson ? args.slice(0, -1) : args).join(" ");
     if (!isCommand(name) || (asJson && !isList(name) && !isSlots(name))) throw new SaludError("usage");
@@ -210,33 +215,38 @@ async function slots(name: Command, options: Options, asJson = false): Promise<B
   return result;
 }
 
-/** Books a visit by asking one thing after another. Each step is one of the commands that can also be typed alone. */
-async function guide(options: Options): Promise<number> {
-  say("Booking a visit, step by step. Nothing is booked before you type yes at the end.\n\nSTEP 1 OF 3: WHAT IS THE VISIT FOR?\n");
+/** Finds a free hour, and with "books" also books it, by asking one thing after another. Each step is one of the commands that can also be typed alone. */
+async function guide(options: Options, books: boolean): Promise<number> {
+  const step = (n: 1 | 2 | 3, text: string) => `STEP ${n} OF ${books ? 3 : 2}: ${text}\n`;
+  say(`${books ? "Booking a visit, step by step. Nothing is booked before you type yes at the end." : "Looking for free hours. This books nothing."}\n\n${step(1, "WHAT IS THE VISIT FOR?")}`);
   const first = await slots("slots", options);
   for (let before = ""; first.reasons.length; ) {
     const number = (await prompt(`\n${before}Type the number of what the visit is for, or press Enter to stop: `)).trim();
     if (!number) break;
     if (!first.reasons.some((r) => String(r.number) === number)) { say("That number is not in the list."); continue; }
-    say("\nSTEP 2 OF 3: WHICH DAY AND HOUR?\n");
+    say(`\n${step(2, books ? "WHICH DAY AND HOUR?" : "WHICH DAY?")}`);
     let found = await slots(`slots ${number}` as Command, options);
-    while (found.proposal && found.day) {
+    for (let chosen = ""; found.proposal && found.day; ) {
       const { date, hours } = found.day;
       const offered = found.older?.link === false ? [] : hours; // Without that site's list of the visits the tool books nothing there.
       const example = found.older?.days.find((d) => d !== date) ?? found.proposal.date;
-      const answer = tidy((await prompt(`\nType ${offered.length ? `one of these hours, like ${offered[0]}, to go on, or ` : ""}another day, like ${example}, to see its hours. Press Enter to go back: `)).trim());
+      const time = offered.includes(chosen) ? chosen : offered[0];
+      if (!books && time) say(named(`\nTo book ${time} on ${date}, stop here and type the line below. For another hour, change its last part.\n   salud book ${number} ${date} ${time}`));
+      const answer = tidy((await prompt(`\nType ${books && offered.length ? `one of these hours, like ${offered[0]}, to go on, or ` : ""}another day, like ${example}, to see its hours. Press Enter to go back: `)).trim());
       if (!answer) break;
+      chosen = answer;
+      if (!books && offered.includes(answer)) continue;
       if (offered.includes(answer)) {
-        say("\nSTEP 3 OF 3: IS THIS RIGHT?\n");
+        say(`\n${step(3, "IS THIS RIGHT?")}`);
         return book(`book ${number} ${date} ${answer}` as Command, options);
       }
       const other = `slots ${number} ${answer}`;
       if (isSlots(other)) found = await slots(other as Command, options);
       else if (hours.includes(answer)) sayWindow(messageOf(new SaludError("no_list")));
-      else say(/^\d\d:\d\d$/.test(answer) ? `${answer} is not one of the free hours in this list.` : `The tool did not understand that. Type ${offered.length ? `an hour of this list, for example ${offered[0]}, or ` : ""}a day from Monday to Friday, from today on, for example ${example}.`);
+      else say(/^\d\d:\d\d$/.test(answer) ? `${answer} is not one of the free hours in this list.` : `The tool did not understand that. Type ${books && offered.length ? `an hour of this list, for example ${offered[0]}, or ` : ""}a day from Monday to Friday, from today on, for example ${example}.`);
     }
     if (!found.left) break; // The window shows a page that is now the person's.
-    say(`\nSTEP 1 OF 3: WHAT IS THE VISIT FOR?\n\n${booking(first, false).split(/\n(?:La Meva Salut says|Note):/)[0]}`);
+    say(`\n${step(1, "WHAT IS THE VISIT FOR?")}\n${booking(first, false).split(/\n(?:La Meva Salut says|Note):/)[0]}`);
     before = found.proposal ? "" : `For number ${number}, no free slot was shown: see the answer above this list. You can try another number.\n`;
   }
   say(stoppedText(options));
@@ -312,7 +322,7 @@ The session stays open while you read, but not longer than 60 minutes after logi
       if (answer !== "yes") {
         tell("\nMaking sure that the last button was not pressed. Please wait a few seconds.");
         if (await ask("book drop", options)) {
-          say(named("\nNOT BOOKED. The last button was not pressed, and the tool has left that page. To choose another visit: salud slots"));
+          say(named("\nNOT BOOKED. The last button was not pressed, and the tool has left that page. To choose another visit: salud book"));
           return ERRORS.cancelled[0];
         }
       }
@@ -375,7 +385,8 @@ Ready. Now you can type:
    salud appointments    your next visits
    salud reports         your reports and lab results, each with a number
    salud notifications   the messages that La Meva Salut has sent you
-   salud slots           book a visit, step by step
+   salud slots           looks for free hours, and books nothing
+   salud book            books a visit, step by step
    salud window          shows the Chrome window
    salud help            everything else
 The Chrome window is now at the corner of your screen, with only its edge in sight. Don't close it: the tool works there.

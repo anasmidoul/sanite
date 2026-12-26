@@ -56,6 +56,7 @@ salud meds
 salud reports
 salud reports 1
 salud slots
+salud book
 salud logout
 ```
 
@@ -85,10 +86,10 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud reports --from 2020-01-31` | The same list, but from that day on: any day from 1990-01-01 up to today. `31/01/2020` is fine too. The numbers can change, so use the ones of the last list you saw |
 | `salud notifications` | The messages that La Meva Salut has sent you: date, title, whole text, whether it shows them as unread, and the text of their link. It opens none of them |
 | `salud notifications --window` | Shows the page with those messages in the Chrome window. On an account with La Meva Salut's older page, nobody knows whether that marks them as read |
-| `salud slots` | **Books a visit step by step.** It lists what a visit can be for, and you type a number. It shows the first free slot and the free hours of that day, and you type an hour or another day. Then it shows exactly that visit, and you type yes or no. See [below](#booking) |
+| `salud slots` | **Looks for free hours. It never books.** It lists what a visit can be for, and you type a number. It shows the first free slot and the free hours of that day, and you can type another day. Under the hours it prints the command that books one of them. See [below](#free-slots) |
 | `salud slots 4` | Without questions: the first free slot for reason number 4 of that list, and the free hours of its day. With a day at the end, such as `salud slots 4 2033-01-05`, it shows the free hours of that day instead, from Monday to Friday. First run `salud slots` once after each login, to see the list. It reserves nothing. See [below](#free-slots) |
 | `salud book 4 2033-01-05 09:30` | Without the first questions: shows you exactly that slot, and books it if you type yes |
-| `salud book` | The same as `salud slots`. But if the tool could not tell whether an earlier visit was booked, it first shows your next visits and asks you about it |
+| `salud book` | **Books a visit step by step.** You choose what the visit is for, the day and the hour. Then it shows exactly that visit, and you type yes or no. If the tool could not tell whether an earlier visit was booked, it first shows your next visits and asks you about it. See [below](#booking) |
 | `salud login --ai` | The same as `login`, and for this session an AI program may read your record and book a visit. See [below](#use-with-an-ai-assistant) |
 | `salud inspect meds` | The structure of a page without your data, to [report a problem](#reporting-a-problem). Also for `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` and `booking` |
 | `salud inspect page` | The same for the La Meva Salut page you have open, such as eConsulta. It presses nothing |
@@ -158,7 +159,7 @@ This is not for emergencies. Call 112, or 061 Salut Respon.
 
 ### Booking
 
-`salud slots` takes you there step by step: what the visit is for, then the day and the hour, then yes or no. If you already know the first two, `salud book 4 2033-01-05 09:30` goes
+`salud book` takes you there step by step: what the visit is for, then the day and the hour, then yes or no. If you already know the first two, for example from `salud slots`, `salud book 4 2033-01-05 09:30` goes
 straight to the last step. It uses the numbers of the last list of reasons.
 You can type a day as `2033-01-05` or `5/1/2033`, and an hour as `09:30` or `9:30`.
 
@@ -175,7 +176,7 @@ If you type `no`, press Ctrl-C, or press Enter without having pressed that butto
   not show at once. Look again later, or call your centre. The tool never tries again by itself.
 - NOT BOOKED is said only if that slot is still on screen and the page has noted no press of the last button since the tool chose the reason. After NOT BOOKED, that button does nothing on that page. If you have
   gone to another page of La Meva Salut meanwhile, or have it open in a second tab, the result is UNKNOWN. A second tab that you have already closed, or that shows another site by now, goes unnoticed.
-- After UNKNOWN, or if you close the terminal before the answer, the next `salud book`, also without a slot, first shows your upcoming appointments and when the earlier booking was prepared. `salud slots` does this at its last step.
+- After UNKNOWN, or if you close the terminal before the answer, the next `salud book`, also without a slot, first shows your upcoming appointments and when the earlier booking was prepared.
   Once you know what became of it, type `settled`. If it was for another person, open that person's record first. To remember this, the tool
   keeps one small file, `~/Library/Caches/salud-cli/booking`. It holds only a date and a time, and whether the booking was on the older booking site. It stays after logout, until the question is settled.
 - If you press the button yourself, do it only after the tool has said that the slot is ready. If the command stops before that, the tool opens your agenda, unless you have already pressed. After exit code 7 the page stays too.
@@ -283,7 +284,7 @@ At `salud login --ai`, confirm the person, read the notice and type yes. `salud 
 - The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots. On the [older booking site](#the-older-booking-site) it can neither see slots nor book.
 - **It can really book a primary care visit for you**, in two steps: it puts the slot on screen, and then it presses the last button. It is told to do that only if you ask for that visit, but the tool cannot check it.
   AI programs normally ask you before such a step: read that question, and never choose to always allow `send_booking`. An AI program can only send what an AI program prepared, once, and only if it names exactly that reason, day and hour again. It can never send a booking that you prepared. While a booking or a
-  request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book` or `salud slots`, pressed Enter in the terminal. The 15-minute limit still counts then, except while the tool waits for your yes or no in the terminal. It does not notice other
+  request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. The 15-minute limit still counts then, except while the tool waits for your yes or no in the terminal. It does not notice other
   pages on which you go on by hand, such as La Meva Salut's questions about a reason: ask the AI nothing until you are done there. After UNKNOWN, only you can allow a new booking, in the terminal: `salud book`.
 - An AI program gets at most about three minutes for one answer. With about 20 or more upcoming visits, fewer if La Meva Salut is slow, the list does not finish and
   the AI gets an error. `salud appointments` in the terminal has no such limit.
