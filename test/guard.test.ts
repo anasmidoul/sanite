@@ -253,8 +253,8 @@ describe("what may never be pressed", () => {
     // The same words in the forms that a page can give them. Whatever else speaks of cancelling beside them stops the press.
     const [see, both] = ["Consulta o anul·la les teves cites", `<a href="#">${DENTIST}</a>`];
     const pressed = async (html: string) => (await press({ op: "older.visits", person }, "/x", start(both, html))).pressed;
-    for (const html of [`<a href="#"><span>${see}</span><span>›</span></a>`, `<a href="#">Consulta o <b>anul·la</b> les teves cites</a>`, `<a href="#" id="anulacio" title="${see} (s'obre aquí)">${see}</a>`, `<div><p>${see}</p><a href="#" aria-label="${see}">›</a></div>`]) assert.equal(await pressed(html), true, html);
-    for (const html of [`<a href="#"><span>${see}</span><span>Anul·la</span></a>`, `<a href="#" title="Anul·la">${see}</a>`, `<a href="#">${see}<i aria-label="Cancel·la la cita"></i></a>`]) assert.equal(await pressed(html), false, html);
+    for (const html of [`<a href="#"><span>${see}</span><span>›</span></a>`, `<a href="#">Consulta o <b>anul·la</b> les teves cites</a>`, `<a href="#" id="anulacio" title="${see} (s'obre aquí)">${see}</a>`, `<div><p>${see}</p><a href="#" aria-label="${see}">›</a></div>`, `<div><p>${see}</p><a href="#" id="consultaAnulacio"><i></i></a></div>`]) assert.equal(await pressed(html), true, html);
+    for (const html of [`<a href="#"><span>${see}</span><span>Anul·la</span></a>`, `<a href="#" title="Anul·la">${see}</a>`, `<a href="#">${see}<i aria-label="Cancel·la la cita"></i></a>`, `<p>Consulta o <a href="#">anul·la</a> les teves cites</p>`, `<p>Consulta o <button>anul·la</button> les teves cites</p>`, `<div><span>${see}</span><button id="anular-totes"><i></i></button></div>`]) assert.equal(await pressed(html), false, html);
     // Of several, only the one in the words of the manual.
     assert.deepEqual([await link("Les teves cites", "Cites programades"), await link("Les teves cites", "Veure les teves cites")], [false, true]);
     // Words that cannot be pressed are a title or a sentence.

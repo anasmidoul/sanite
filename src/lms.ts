@@ -223,11 +223,12 @@ export class Lms {
   /** For the person: where it was before, and in front of everything. */
   async showWindow(tab = this.#tab): Promise<void> {
     await this.#move(async () => {
-      const back = this.#shownAt;
+      if (!this.#shownAt) return;
+      const { windowId, bounds } = await this.#chrome.send("Browser.getWindowForTarget", { targetId: this.#home });
+      const set = (to: object) => this.#chrome.send("Browser.setWindowBounds", { windowId, bounds: to });
+      if (bounds.windowState !== "normal") await set({ windowState: "normal" }); // Minimised by the person: until then it cannot be moved.
+      await set(this.#shownAt);
       this.#shownAt = undefined;
-      if (!back) return;
-      const { windowId } = await this.#chrome.send("Browser.getWindowForTarget", { targetId: this.#home });
-      await this.#chrome.send("Browser.setWindowBounds", { windowId, bounds: back });
     });
     this.#chrome.letKeyboard();
     if (tab) await this.#chrome.send("Target.activateTarget", { targetId: tab }).catch(() => {});
