@@ -3,8 +3,8 @@ import { agent, type BookingState, type Card, catchFile, type DetailState, type 
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { codeOf, SaludError } from "./errors.ts";
-import { older, type OlderQuery, type OlderState } from "./older.ts";
-import { CARE_LABELS, INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Inspection, type ItemScreen, LABELS, type LinkedPage, PLAIN_LABELS, type Screen } from "./labels.ts";
+import { older, type OlderQuery, type OlderState, type OlderWords } from "./older.ts";
+import { CARE_LABELS, INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Inspection, type ItemScreen, LABELS, type LinkedPage, OLDER_WORDS, PLAIN_LABELS, type Screen } from "./labels.ts";
 
 /** Whose record is open. "representedBy" is the account holder when it is somebody else's record, as LMS marks it. */
 export interface Person { name: string; representedBy: string | null }
@@ -76,8 +76,8 @@ export interface Booking {
   left: boolean;
   /** With the reasons only: names this list, in this session. */
   list?: string;
-  /** Only on the older booking site. "days": those of the month shown that can be chosen. "write": the patient must first write there why they want the visit. */
-  older?: { days: string[]; write: boolean };
+  /** Only on the older booking site. "days": those of the month shown that can be chosen. "write": the patient must first write there why they want the visit. "others": what else its first page offers, in its own words. "link": whether the tool found the way to its list of visits, without which it books nothing. "seen": then, what to report. */
+  older?: { days: string[]; write: boolean; others?: string[]; link?: boolean; seen?: string | undefined };
 }
 
 /** An answer of LMS that ends the search for a slot. It is not a failure. */
@@ -263,7 +263,7 @@ export class Lms {
       if (this.cancelled) throw new SaludError("cancelled");
       const place = await this.#place();
       const home = this.#tab === this.#home;
-      if (place === "closed") throw new SaludError(home ? "session_closed" : "temporary");
+      if (place === "closed") throw home ? new SaludError("session_closed") : new SaludError("temporary", 49);
       if (this.#at(place)) {
         away = undefined;
         const state = await this.#ask<T>(query);
@@ -276,7 +276,7 @@ export class Lms {
         away ??= Date.now();
         if (place === "queue") throw new SaludError("blocked");
         // LMS may pass through its login host for a moment while it renews the session by itself.
-        if (Date.now() - away > this.#options.detourMs) throw new SaludError(!home ? "temporary" : ["login", "signed out", "logged out"].includes(place) ? "session_expired" : place === "chooser" ? "person_unclear" : "blocked");
+        if (Date.now() - away > this.#options.detourMs) throw !home ? new SaludError("temporary", 50) : new SaludError(["login", "signed out", "logged out"].includes(place) ? "session_expired" : place === "chooser" ? "person_unclear" : "blocked");
       }
       if (Date.now() > end && away === undefined) throw onTimeout(last); // Away from LMS, the limit above decides what happened.
       await sleep(250);
@@ -311,8 +311,8 @@ export class Lms {
     return this.#opened !== undefined;
   }
 
-  async #press(query: Query | OlderQuery, failure: "person_unclear" | "page_changed" | "temporary"): Promise<void> {
-    await this.#until<{ pressed: boolean }>(query, (r) => r.pressed, () => new SaludError(failure), 10_000);
+  async #press(query: Query | OlderQuery, failure: "person_unclear" | "page_changed" | "temporary", check?: number): Promise<void> {
+    await this.#until<{ pressed: boolean }>(query, (r) => r.pressed, () => new SaludError(failure, check), 10_000);
   }
 
   /** Opens LMS's own profile menu, which says whose record is open. "old": it also leads to the older page of notifications. */
@@ -377,12 +377,12 @@ export class Lms {
       return still >= needed(s);
     }, (last) => {
       if (!last || last.busy || last.empty) return new SaludError("temporary");
-      return new SaludError(!last.header || last.dialog ? "blocked" : "page_changed");
+      return new SaludError(!last.header || last.dialog ? "blocked" : "page_changed", 1);
     }, (screen === "appointments" || screen === "past-appointments" ? this.#options.agendaMs : this.#options.loadMs) + this.#options.emptyMs[screen]);
     if (state.dialog) throw new SaludError("blocked");
     if (state.error) throw new SaludError("temporary");
-    if (state.framed) throw new SaludError(state.cards.length || state.empty ? "page_changed" : "old_screen");
-    if (!passing && (state.odd || !state.titled)) throw new SaludError("page_changed");
+    if (state.framed) throw state.cards.length || state.empty ? new SaludError("page_changed", 2) : new SaludError("old_screen");
+    if (!passing && (state.odd || !state.titled)) throw new SaludError("page_changed", 3);
     return state;
   }
 
@@ -412,7 +412,7 @@ export class Lms {
       list = await this.#list(screen);
       const signature = JSON.stringify(list.cards);
       for (const [index, card] of list.cards.entries()) {
-        await this.#press({ op: "open", screen, index, signature }, "page_changed");
+        await this.#press({ op: "open", screen, index, signature }, "page_changed", 4);
         items.push(screen === "meds" ? await this.#medication(card) : await this.#appointment(card));
         await this.#once({ op: "back" });
         if (JSON.stringify((await this.#list(screen)).cards) !== signature) throw new SaludError("temporary");
@@ -462,7 +462,7 @@ export class Lms {
     await this.#toNotifications(true);
     await this.#settle({ from: LABELS.appointments.path });
     const { onPath, error } = await this.#until<ListState>({ op: "list", screen: "notifications" }, () => true, () => new SaludError("temporary"));
-    if (!onPath || error) throw new SaludError(error ? "temporary" : "page_changed");
+    if (!onPath || error) throw new SaludError(error ? "temporary" : "page_changed", 5);
     await this.#check(expected);
     await this.showWindow();
   }
@@ -476,7 +476,7 @@ export class Lms {
     const cards: Card[] = [];
     for await (const page of this.#pages("notifications", first)) cards.push(...page);
     const items = cards.map(toNotification);
-    if (first.unread !== items.filter((n) => n.unread).length) throw new SaludError("page_changed");
+    if (first.unread !== items.filter((n) => n.unread).length) throw new SaludError("page_changed", 6);
     await this.#check(expected);
     return { screen: "notifications", readAt: new Date().toISOString(), person: expected, items, allPagesRead: !first.pager || first.page?.total === items.length, lmsNotices: first.notices };
   }
@@ -489,9 +489,9 @@ export class Lms {
     const day = weekday(from);
     // One press at a time, each from what is on screen by then. So a press that came too soon is made good by the next one.
     for (let i = 0; ; i++) {
-      const step = await this.#until<{ pressed: boolean; set?: boolean; month?: boolean; dialog?: boolean }>({ op: "since", day }, (r) => r.set || r.pressed, (last) => new SaludError(last?.dialog ? "blocked" : "page_changed"), 10_000);
+      const step = await this.#until<{ pressed: boolean; set?: boolean; month?: boolean; dialog?: boolean }>({ op: "since", day }, (r) => r.set || r.pressed, (last) => new SaludError(last?.dialog ? "blocked" : "page_changed", 7), 10_000);
       if (step.set) break;
-      if (i > 1000) throw new SaludError("page_changed");
+      if (i > 1000) throw new SaludError("page_changed", 8);
       if (!step.month) await sleep(250);
     }
     return this.#list("reports", { after: { day: day.split("-").reverse().join("/"), old: sameList(usual) } });
@@ -502,7 +502,7 @@ export class Lms {
     yield first.cards;
     for (let list = first; list.page?.next; ) {
       const { number, total } = list.page;
-      await this.#press({ op: "next", page: number }, "page_changed");
+      await this.#press({ op: "next", page: number }, "page_changed", 9);
       const period = JSON.stringify(periodOf(list));
       list = await this.#list(screen, { page: number + 1, old: list.cards });
       // A list that grew or shrank meanwhile would show an item twice, or not at all.
@@ -572,7 +572,7 @@ export class Lms {
       const expression = `(${catchFile.toString()})(${JSON.stringify(this.#options.origin)},${JSON.stringify(LOGIN_PATHS.source)},${0.8 * this.#options.loadMs})`;
       const { result } = await this.#chrome.send("Runtime.evaluate", { expression }, this.#session);
       if (!result.objectId) throw new SaludError("temporary");
-      if (!(await this.#once<{ pressed: boolean }>({ op: "file", index, signature }))?.pressed) throw new SaludError("page_changed");
+      if (!(await this.#once<{ pressed: boolean }>({ op: "file", index, signature }))?.pressed) throw new SaludError("page_changed", 10);
       const file = this.#chrome.send("Runtime.awaitPromise", { promiseObjectId: result.objectId }, this.#session);
       file.catch(() => {});
       // LMS may end the session meanwhile. The tool must not stay attached to a login page.
@@ -604,7 +604,7 @@ export class Lms {
     await this.#visit("appointments", expected);
     const agenda = await this.#list("appointments", { passing: !time });
     if (time) {
-      if (agenda.pager) throw new SaludError("page_changed");
+      if (agenda.pager) throw new SaludError("page_changed", 11);
       if (agenda.cards.some((card) => visitTime(card.name) === `${day} ${time}`)) return this.#refuse(expected, new SaludError("visit_exists"));
     }
     await this.#toBooking();
@@ -615,7 +615,7 @@ export class Lms {
     this.#older = isOld(list);
     if (this.#older) return reader === "ai" ? result("not_available_here") : this.#olderBooking({ number, day, time }, expected, choosing);
     if (!list.reasons.length) throw new SaludError("temporary");
-    if (!LABELS.booking.title.some((l) => same(l, list.title))) throw new SaludError("page_changed");
+    if (!LABELS.booking.title.some((l) => same(l, list.title))) throw new SaludError("page_changed", 12);
 
     const reasons = list.reasons.map((r, i): Reason => ({ number: i + 1, ...r, kind: (Object.keys(LABELS.booking.kinds) as NonNullable<ReasonKind>[]).find((k) => LABELS.booking.kinds[k].some((l) => sameLabel(l, r.title))) ?? null }));
     const signature = JSON.stringify(list.reasons);
@@ -632,7 +632,7 @@ export class Lms {
       return result(reason.kind === "request_only" ? "callback_or_request_only" : (reason.kind ?? "unknown_reason"), { reason, left: false });
     }
     try {
-      await this.#press({ op: "reason", index: number - 1, signature }, "page_changed");
+      await this.#press({ op: "reason", index: number - 1, signature }, "page_changed", 13);
       const { proposal, notices } = await this.#proposal(reason);
       const free = await this.#freeDay(day ?? proposal.date, proposal.date);
       await this.#check(expected);
@@ -668,11 +668,11 @@ export class Lms {
     // Its title can be there before its button. Without that site for this patient it stays empty and says nothing.
     const unchanged = steady();
     const page = await this.#bookingPage("list", (s) => isOld(s) && (s.opens || unchanged(s) >= this.#options.settleMs));
-    if (!page.opens) throw new SaludError(page.notices.length ? "temporary" : "no_link");
+    if (!page.opens) throw page.notices.length ? new SaludError("temporary", 51) : new SaludError("no_link");
     await this.#check(expected);
     const known = (await this.#tabs()).map((t) => t.id);
     // Asked a single time: no answer is no "no".
-    if (!(await this.#once<{ pressed: boolean }>({ op: "access" }))?.pressed) throw new SaludError("temporary");
+    if (!(await this.#once<{ pressed: boolean }>({ op: "access" }))?.pressed) throw new SaludError("temporary", 52);
     this.#second = true;
     for (const end = Date.now() + this.#options.loadMs; ; await sleep(250)) {
       const opened = (await this.#tabs()).filter((t) => t.opener === this.#home && !known.includes(t.id));
@@ -683,13 +683,21 @@ export class Lms {
       if (this.cancelled) throw new SaludError("cancelled");
       if (Date.now() < end) continue;
       const strange = opened.find((t) => t.place === "queue" || t.place === "other");
-      if (!strange) throw new SaludError("temporary");
+      if (!strange) throw new SaludError("temporary", 53);
       await this.#use(strange.id); // Only to show it, also after this.
       await this.showWindow();
       throw new SaludError(strange.place === "queue" ? "blocked" : "other_site");
     }
     await this.#use(this.#site);
-    return this.#olderPage(expected, (s) => (s.reasons.length ? 1_000 : false));
+    // The site first asks the centre's own system who this is, which can take long.
+    return this.#olderPage(expected, 14, (s) => (s.reasons.length ? 1_000 : false), this.#options.loadMs);
+  }
+
+  /** What that site shows, for whoever mends this tool: yes and no and, of its first page, words of a fixed list. Nothing about the patient. */
+  async #seen(check: number, expected: Person): Promise<string | undefined> {
+    const s = await this.#once<OlderState>({ op: "older", person: expected.name }).catch(() => undefined);
+    const words = [14, 15, 54].includes(check) ? await this.#once<OlderWords>({ op: "older.words", person: "", want: OLDER_WORDS.join(" ") }).catch(() => undefined) : undefined;
+    return s && seenOf(s, check, words);
   }
 
   /** Closes the tab of the older site. Never while that site may still be sending something. */
@@ -706,24 +714,24 @@ export class Lms {
     await this.#use(this.#home);
   }
 
-  /** Waits for a page of the older site. "ready" says for how long it must have stayed the same, or false if it is not the page wanted. */
-  async #olderPage(expected: Person, ready: (s: OlderState) => number | false): Promise<OlderState> {
+  /** Waits for a page of the older site. "ready" says for how long it must have stayed the same, or false if it is not the page wanted. After "patience" it will not become that any more. */
+  async #olderPage(expected: Person, check: number, ready: (s: OlderState) => number | false, patience = 3 * this.#options.settleMs): Promise<OlderState> {
     const unchanged = steady();
     return this.#until<OlderState>({ op: "older", person: expected.name }, (s) => {
-      const still = unchanged(s);
+      const still = unchanged({ ...s, others: [] }); // Such a button can change its words all the time, like a clock.
       if (s.busy) return false;
-      if (s.popup && still > 1_500) throw new SaludError("blocked");
+      if (s.popup && still > 1_500) throw new SaludError("blocked", check);
       const quiet = !s.popup && ready(s);
-      // Its first page can stay on screen until its server has the next one. Any other page that stays is not the one wanted.
-      if (quiet === false && !s.popup && !s.reasons.length && still > 3 * this.#options.settleMs) throw new SaludError("page_changed");
+      // Its first page can stay on screen until its server has the next one, and an empty one is still on its way. Any other page that stays is not the one wanted.
+      if (quiet === false && !s.popup && !s.reasons.length && !s.blank && still > patience) throw new SaludError("page_changed", check);
       return quiet !== false && still >= quiet;
-    }, (last) => new SaludError(last && !last.busy ? "page_changed" : "temporary"), this.#options.agendaMs);
+    }, (last) => new SaludError(last && !last.busy && !last.blank ? "page_changed" : "temporary", check), this.#options.agendaMs);
   }
 
-  /** The visits that the older site lists. Its first page must be on screen. */
-  async #olderVisits(expected: Person): Promise<{ at: string | null; lines: string[] }[]> {
-    await this.#press({ op: "older.visits", person: expected.name }, "page_changed");
-    const { visits, person } = await this.#olderPage(expected, (s) => (s.onVisits ? this.#options.settleMs : false));
+  /** The visits that the older site lists. "first": its first page, which is on screen and can stay there for a while after the press. */
+  async #olderVisits(expected: Person, first: OlderState): Promise<{ at: string | null; lines: string[] }[]> {
+    await this.#press({ op: "older.visits", person: expected.name }, "page_changed", 15);
+    const { visits, person } = await this.#olderPage(expected, 16, (s) => (s.onVisits && JSON.stringify(s.reasons) !== JSON.stringify(first.reasons) ? this.#options.settleMs : false));
     if (person === false) throw new SaludError("person_changed"); // It may show no name.
     return visits.map(({ when, lines }) => ({ at: olderTime(when), lines }));
   }
@@ -740,69 +748,74 @@ export class Lms {
     let forget: (() => void) | undefined;
     try {
       if (time) {
-        await this.#enter(expected);
-        if ((await this.#olderVisits(expected)).some((v) => v.at === `${day} ${time}`)) throw new SaludError("visit_exists");
+        // Without that list nobody could tell whether the visit is booked.
+        const start = await this.#enter(expected);
+        if (!start.link) throw new SaludError("no_list", 54);
+        if ((await this.#olderVisits(expected, start)).some((v) => v.at === `${day} ${time}`)) throw new SaludError("visit_exists");
       }
-      const { reasons: found } = await this.#enter(expected);
+      const { reasons: found, others, link } = await this.#enter(expected);
       const reasons = found.map(({ title }, i): Reason => ({ number: i + 1, section: "", title, kind: "slots" }));
       const signature = JSON.stringify(found);
       if (!number) {
         this.#reasons.set("person", signature);
-        return result("reasons", { reasons, list: this.#name(signature) });
+        return result("reasons", { reasons, list: this.#name(signature), older: { days: [], write: false, others, link, seen: link ? undefined : await this.#seen(54, expected) } });
       }
       if (this.#reasons.get("person") !== signature) throw new SaludError("list_changed");
       const reason = reasons[number - 1];
       if (!reason) throw new SaludError("no_reason", reasons.length);
 
-      /** It never goes on under another reason, for another person, or past a question. */
+      const { kind } = found[number - 1]!;
+      const alone = found.filter((r) => r.kind === kind).length === 1;
+      /** It never goes on under another reason, for another person, or past a question. A reason can have a second title on its own page, but not that of another one in the list. */
       const right = (s: OlderState) => {
         if (s.person === false) throw new SaludError("person_changed");
-        if (!s.person || s.kind !== found[number - 1]!.kind || s.odd) throw new SaludError("page_changed");
+        if (!s.person || s.kind !== kind || !(alone || s.title === reason.title) || s.odd) throw new SaludError("page_changed", 17);
         return s;
       };
-      await this.#press({ op: "older.reason", person, want: reason.title }, "page_changed");
+      await this.#press({ op: "older.reason", person, want: reason.title }, "page_changed", 18);
       /**
        * Hours can be on their way without any sign of it, and then come under another day. So nothing is chosen, and no hours count, before the page has stayed the same for this long.
        * shortcut: if the site needs even longer for them and shows no sign of it, the wrong ones could still be taken. Then its requests must be watched.
        */
       const quiet = 3 * this.#options.settleMs;
-      let s = right(await this.#olderPage(expected, (now) => (now.already ? 1_000 : now.month === null ? false : quiet)));
+      let s = right(await this.#olderPage(expected, 19, (now) => (now.already ? 1_000 : now.month === null ? false : quiet)));
       if (s.already) return result("has_visit", { reason, lmsNotices: [s.already] });
       /** The site opens with its first free day chosen, and with the hours of that one. */
       const first = s.hours.length ? s.chosen : null;
       for (let i = 0; i < OLDER_MONTHS_AHEAD && s.next && (day ? monthOf(s) < day.slice(0, 7) : !weekdays(s).length); i++) {
         const { month } = s;
-        await this.#press({ op: "older.month", person, want: month! }, "page_changed");
-        s = right(await this.#olderPage(expected, (now) => (now.month === null || now.month === month ? false : quiet)));
+        await this.#press({ op: "older.month", person, want: month! }, "page_changed", 20);
+        s = right(await this.#olderPage(expected, 21, (now) => (now.month === null || now.month === month ? false : quiet)));
       }
       const days = weekdays(s);
       const date = day ?? days[0];
       if (!date) return result("none_online", { reason });
       const open = days.includes(date);
       if (open && date !== first) {
-        await this.#press({ op: "older.day", person, want: date }, "page_changed");
-        s = right(await this.#olderPage(expected, (now) => (now.chosen !== date || now.stale ? false : quiet)));
+        await this.#press({ op: "older.day", person, want: date }, "page_changed", 22);
+        s = right(await this.#olderPage(expected, 23, (now) => (now.chosen !== date || now.stale ? false : quiet)));
       }
       const { centre } = s;
       const slot = (at: string): Proposal => ({ date, time: at, dateText: "", modality: null, professional: null, service: null, centre, place: null, notFound: centre ? [] : ["centre"] });
       const hours = open ? s.hours : [];
-      if (open && s.strange) throw new SaludError("page_changed"); // Hours in a form that the tool does not know must not pass for none.
-      if (!time) return result("slots", { reason, proposal: slot(hours[0] ?? ""), day: { date, shown: hours.length ? "hours" : open ? "none" : monthOf(s) === date.slice(0, 7) ? "closed" : "outside", hours }, older: { days, write: false } });
+      if (open && s.strange) throw new SaludError("page_changed", 24); // Hours in a form that the tool does not know must not pass for none.
+      if (!time) return result("slots", { reason, proposal: slot(hours[0] ?? ""), day: { date, shown: hours.length ? "hours" : open ? "none" : monthOf(s) === date.slice(0, 7) ? "closed" : "outside", hours }, older: { days, write: false, link } });
 
       if (!hours.includes(time)) throw new SaludError("slot_gone");
       forget = choosing(true);
-      await this.#press({ op: "older.hour", person, want: `${date} ${time}` }, "page_changed");
-      s = right(await this.#olderPage(expected, (now) => (now.chosen === date && now.hour === time ? 1_000 : false)));
-      if (!s.send) throw new SaludError("page_changed");
+      await this.#press({ op: "older.hour", person, want: `${date} ${time}` }, "page_changed", 25);
+      s = right(await this.#olderPage(expected, 26, (now) => (now.chosen === date && now.hour === time ? 1_000 : false)));
+      if (!s.send) throw new SaludError("page_changed", 27);
       stays = true;
       if (s.pressed) throw new SaludError("booking_unknown");
       this.#ready = JSON.stringify([s.title, s.chosen, s.hour, s.hours, s.centre]);
       return result("ready", { reason, proposal: slot(time), left: false, older: { days: [], write: s.text !== null } });
     } catch (error) {
-      stays ||= ["blocked", "page_changed"].includes(codeOf(error));
+      stays ||= ["blocked", "page_changed", "no_list"].includes(codeOf(error));
       // Only the page itself can tell that nobody has sent it.
       if (forget && (await this.#once<OlderState>({ op: "older", person }).catch(() => undefined))?.pressed === false) forget();
-      throw error;
+      const seen = error instanceof SaludError && error.count && ["page_changed", "blocked", "temporary", "no_list"].includes(error.code) && this.#site && this.#tab === this.#site && (await this.#seen(error.count, expected));
+      throw seen ? new SaludError(error.code, error.count, seen) : error;
     } finally {
       if (!stays) await this.#leaveSite().catch(() => {}); // What came before is what to tell.
     }
@@ -815,6 +828,7 @@ export class Lms {
       if (s.expired) throw new SaludError("session_expired");
       if (s.captcha) throw new SaludError("blocked");
       const still = unchanged(s);
+      const odd = s.odd && !isOld(s); // On its older page nothing is read but one button.
       if (s.busy) return false;
       if (s.where === "unknown" || s.strange || s.dialog) {
         if (still > 1_500) throw new SaludError("blocked");
@@ -823,10 +837,10 @@ export class Lms {
       if (still < quiet) return false;
       // LMS comes here by itself, from any of these pages, once it has counted the appointments that are still to come.
       if (s.where === "refused" && s.said.length) throw s.said.includes("pending") ? new Ended("too_many_pending", s.notices) : new SaludError("temporary");
-      if (s.where !== where || !(s.odd || ready(s))) return false;
-      if (s.odd) throw new SaludError("page_changed");
+      if (s.where !== where || !(odd || ready(s))) return false;
+      if (odd) throw new SaludError("page_changed", 28);
       return true;
-    }, (last) => new SaludError(!last || last.busy ? "temporary" : last.header ? "page_changed" : "blocked"), this.#options.agendaMs);
+    }, (last) => new SaludError(!last || last.busy ? "temporary" : last.header ? "page_changed" : "blocked", 29), this.#options.agendaMs);
   }
 
   /** What LMS proposes for the reason. Everything but a day and an hour ends the search. */
@@ -834,7 +848,7 @@ export class Lms {
     const ends = { none: "none_online", unavailable: "professional_unavailable" } as const;
     const s = await this.#bookingPage("proposal", (now) => now.kind !== null || ["error", ...Object.keys(ends)].some((m) => now.said.includes(m)), this.#options.settleMs);
     // LMS falls back to another reason when it loses the one chosen.
-    if (!sameLabel(s.title, reason.title)) throw new SaludError("page_changed");
+    if (!sameLabel(s.title, reason.title)) throw new SaludError("page_changed", 30);
     if (s.said.includes("error")) throw new SaludError("temporary");
     for (const [message, outcome] of Object.entries(ends)) if (s.said.includes(message)) throw new Ended(outcome, s.notices);
     if (s.kind !== "slot") throw new Ended(s.kind === "document" ? "document_request" : "callback_or_request_only", s.notices);
@@ -846,7 +860,7 @@ export class Lms {
       return null;
     };
     const [dateText, date, time] = [s.rows.date ?? "", toDay(s.rows.date ?? ""), /^(\d{2}:\d{2})h?$/.exec(s.rows.time ?? "")?.[1]];
-    if (!date || !time) throw new SaludError("page_changed");
+    if (!date || !time) throw new SaludError("page_changed", 31);
     const modality = get("modality");
     // LMS shows a place only for a visit in person.
     const place = modality && !sameLabel(modality, LABELS.booking.visitKinds[0]!) ? (s.rows.place ?? null) : get("place");
@@ -858,24 +872,24 @@ export class Lms {
     const last = addDays(mondayOf(first), 7 * WEEKS_AHEAD);
     // Every week makes LMS ask its server for each day.
     if (day < first || mondayOf(day) > last) return { date: day, shown: "outside", hours: [] };
-    await this.#press({ op: "change" }, "page_changed");
+    await this.#press({ op: "change" }, "page_changed", 32);
     const ready = (s: BookingState) => !s.days.some((d) => d.chosen) || s.hours.length > 0 || s.said.includes("noHours") || s.said.includes("hoursError");
     // Nothing on the page tells when LMS has asked for every day, so only a long quiet time counts.
     const settled = (week: string) => this.#bookingPage("calendar", (s) => s.week === week && ready(s), this.#options.settleMs);
     let week = mondayOf(first);
     let state = await settled(week);
     for (; week < mondayOf(day); state = await settled(week)) {
-      await this.#press({ op: "week", after: week }, "page_changed");
+      await this.#press({ op: "week", after: week }, "page_changed", 33);
       week = addDays(week, 7);
     }
     const cell = () => state.days.find((d) => d.day === day);
     if (cell()?.open && !cell()!.chosen) {
-      await this.#press({ op: "day", day }, "page_changed");
+      await this.#press({ op: "day", day }, "page_changed", 34);
       state = await settled(week);
-      if (cell()?.open && !cell()!.chosen) throw new SaludError("page_changed");
+      if (cell()?.open && !cell()!.chosen) throw new SaludError("page_changed", 35);
     }
     const now = cell();
-    if (!now) throw new SaludError("page_changed");
+    if (!now) throw new SaludError("page_changed", 36);
     if (state.said.includes("error") || state.said.includes("hoursError")) throw new SaludError("temporary");
     const hours = now.chosen ? state.hours.map((h) => h.time) : [];
     return { date: day, shown: hours.length ? "hours" : now.chosen ? "none" : "closed", hours };
@@ -883,10 +897,10 @@ export class Lms {
 
   /** Takes one hour of the day chosen in the calendar back to the proposal. This sends nothing. Null if LMS then proposes another slot. */
   async #choose(reason: Reason, day: string, time: string, choosing: Choosing): Promise<{ proposal: Proposal; notices: string[]; shown: string } | null> {
-    await this.#press({ op: "hour", day, time }, "page_changed");
+    await this.#press({ op: "hour", day, time }, "page_changed", 37);
     await this.#bookingPage("calendar", (s) => s.days.some((d) => d.chosen && d.day === day) && s.hours.filter((h) => h.chosen).map((h) => h.time).join() === time);
     choosing();
-    await this.#press({ op: "choose", day, time }, "page_changed");
+    await this.#press({ op: "choose", day, time }, "page_changed", 38);
     const chosen = await this.#proposal(reason);
     return chosen.proposal.date === day && chosen.proposal.time === time ? chosen : null;
   }
@@ -965,8 +979,7 @@ export class Lms {
     if (this.#older) {
       if (reader === "ai") throw new SaludError("booking_open"); // That site is only for the person.
       // LMS's agenda can leave out these visits. The site's own list has them.
-      await this.#enter(expected);
-      const found = (await this.#olderVisits(expected)).find((v) => v.at === `${day} ${time}`);
+      const found = (await this.#olderVisits(expected, await this.#enter(expected))).find((v) => v.at === `${day} ${time}`);
       if (found) await this.#leaveSite(); // If not, the list stays open for the person.
       return found?.lines ?? null;
     }
@@ -981,8 +994,7 @@ export class Lms {
     const result = { person: expected, visits: cards.map((c) => [c.name, ...[...c.before, ...c.after].filter(Boolean)]), whole: !pager };
     if (!older) return { ...result, site: null };
     try {
-      await this.#enter(expected);
-      const site = await this.#olderVisits(expected);
+      const site = await this.#olderVisits(expected, await this.#enter(expected));
       if (site.length) await this.#leaveSite(); // If not, its list stays open for the person.
       return { ...result, site: site.map((v) => v.lines) };
     } catch (error) {
@@ -1051,7 +1063,7 @@ export class Lms {
       if (s.error) throw new SaludError("temporary");
       const still = unchanged(s);
       return s.onPath && !s.busy && ready(s) && (!whole || still >= (whole(s) ? 600 : this.#options.settleMs));
-    }, (last) => new SaludError(!last || last.busy ? "temporary" : "page_changed"));
+    }, (last) => new SaludError(!last || last.busy ? "temporary" : "page_changed", 39));
   }
 
   async #medication(card: Card): Promise<Medication> {
@@ -1066,9 +1078,9 @@ export class Lms {
       await sleep(150);
       state = await this.#detail("meds", has);
     }
-    if (Object.values(state.blocks).some((b) => !b.rows.length)) throw new SaludError("page_changed");
+    if (Object.values(state.blocks).some((b) => !b.rows.length)) throw new SaludError("page_changed", 40);
     const unnamed = LABELS.meds.unnamed.some((l) => same(l, card.name));
-    if (!unnamed && !same(state.title, card.name)) throw new SaludError("page_changed");
+    if (!unnamed && !same(state.title, card.name)) throw new SaludError("page_changed", 41);
 
     const notFound: string[] = [];
     const get = (field: string, block: string, labels: string[]) => pick(state.blocks[block]?.rows ?? [], labels, field, notFound);
@@ -1112,7 +1124,7 @@ export class Lms {
     const date = get("date", R.date);
     const time = get("time", R.time);
     // The card reads "date · time". If the opened visit does not agree, it is not the visit we asked for.
-    if (card.name ? !(same(card.name, `${date} · ${time}`) || card.name.startsWith(`${date} · ${time?.split(" ")[0]}`)) : date) throw new SaludError("page_changed");
+    if (card.name ? !(same(card.name, `${date} · ${time}`) || card.name.startsWith(`${date} · ${time?.split(" ")[0]}`)) : date) throw new SaludError("page_changed", 42);
     const places = state.rows.filter(([label]) => LABELS.appointmentPlace.some((l) => sameLabel(l, label)));
     const place = places.length === 1 ? places[0]! : null;
     if (!place) notFound.push("place");
@@ -1195,7 +1207,7 @@ export class Lms {
     try {
       if (this.#second) await this.showWindow();
       await this.#press({ op: "person.open", despiteDialog: true }, "person_unclear");
-      await this.#press({ op: "logout" }, "page_changed");
+      await this.#press({ op: "logout" }, "page_changed", 43);
       let accepted = false;
       let atLogin = false;
       for (const end = Date.now() + 2 * this.#options.detourMs; Date.now() < end && !this.cancelled; await sleep(100)) {
@@ -1235,6 +1247,15 @@ const MONTHS = [
   ["gener", "enero"], ["febrer", "febrero"], ["març", "marzo"], ["abril"], ["maig", "mayo"], ["juny", "junio"], ["juliol", "julio"], ["agost", "agosto"],
   ["setembre", "septiembre"], ["octubre"], ["novembre", "noviembre"], ["desembre", "diciembre"],
 ];
+/** A page of the older site for whoever mends this tool. It gives no word of that page but those of the tool's own list. It must not tell that the patient has a visit, nor for what: so less of the list of visits, and of the first page behind a reason, which can say that there is one already. Nor which reason was chosen: so nothing of the box, which some of them do not have. */
+export function seenOf(s: OlderState, check: number, found?: OlderWords): string {
+  const facts: (keyof OlderState)[] = check === 16 ? ["busy", "blank", "popup", "frame", "link"] : check === 17 ? ["person", "title", "odd"] : check === 19 ? ["busy", "blank", "popup", "frame", "odd"]
+    : ["busy", "blank", "popup", "frame", "known", "link", "reasons", "person", "centre", "month", "next", "days", "chosen", "hours", "hour", "stale", "strange", "send", "odd"];
+  const yes = (v: unknown) => (v === null || v === false || (Array.isArray(v) && !v.length) ? "no" : "yes");
+  const rows = [...new Set(found?.words.map((row) => `[${row.map((at) => OLDER_WORDS[at] ?? "…").join(" ")}]`))].join(" ") || "none";
+  return `check ${check}: ${facts.map((name) => `${name} ${yes(s[name])}`).join(", ")}${found ? `, hidden ${yes(found.hidden)}\nwords: ${found.held ? "left out, because a day or an hour is on that page" : `${rows}; lines with other words: ${!found.more ? "none" : found.more > 5 ? "more than 5" : "1 to 5"}`}` : ""}`;
+}
+
 /** "Dimecres 13 de gener, 2027" as 2027-01-13. Null if it is anything else, or a day that does not exist. */
 export function toDay(text: string): string | null {
   const [, day, month, year] = /^\p{L}+ (\d{1,2}) (?:de |d['\u2019])(\p{L}+), (\d{4})$/u.exec(text.trim()) ?? [];
@@ -1246,7 +1267,7 @@ export function toDay(text: string): string | null {
 /** "gener 2027", the title of the older site's calendar, as "2027-01". */
 function monthOf({ month }: OlderState): string {
   const first = toDay(`x 1 de ${month?.replace(/ (\d{4})$/, ", $1")}`);
-  if (!first) throw new SaludError("page_changed");
+  if (!first) throw new SaludError("page_changed", 44);
   return first.slice(0, 7);
 }
 /** The commands take no day of a weekend. */
@@ -1262,7 +1283,7 @@ function visitTime(name: string): string | null {
   const [date, time] = name.split(" · ");
   if (!date) return null;
   const day = toDay(date);
-  if (!day) throw new SaludError("page_changed");
+  if (!day) throw new SaludError("page_changed", 45);
   const hour = /^\d{2}:\d{2}/.exec(time ?? "")?.[0];
   return hour ? `${day} ${hour}` : null;
 }
@@ -1292,21 +1313,21 @@ function weekday(day: string): string {
 
 function toFinished(card: Card): Finished {
   const mark = LABELS["previous-meds"].ended.find((l) => card.after[0]?.startsWith(l));
-  if (!mark || card.after.length !== 1 || card.before.length) throw new SaludError("page_changed");
+  if (!mark || card.after.length !== 1 || card.before.length) throw new SaludError("page_changed", 46);
   const endDate = card.after[0]!.slice(mark.length).trim() || null;
   return { name: card.name || null, endDate, notFound: [...(card.name ? [] : ["name"]), ...(endDate ? [] : ["endDate"])] };
 }
 
 function toPastVisit(card: Card): PastVisit {
   const [date, time, ...more] = card.name.split(" · ");
-  if (more.length || card.before.length > 1 || card.titles!.length > 1) throw new SaludError("page_changed");
+  if (more.length || card.before.length > 1 || card.titles!.length > 1) throw new SaludError("page_changed", 47);
   const visit = { date: date || null, time: time || null, type: card.titles![0] || null, modality: card.before[0] || null, lines: card.after.filter(Boolean) };
   return { ...visit, notFound: Object.entries(visit).flatMap(([field, value]) => (value?.length ? [] : [field])) };
 }
 
 function toNotification(card: Card): Notification {
   const [date] = card.before as [string];
-  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date)) throw new SaludError("page_changed");
+  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date)) throw new SaludError("page_changed", 48);
   const [body, link] = card.after as [string, string?];
   const notFound = Object.entries({ title: card.name, body, linkText: link }).flatMap(([field, value]) => (value === "" ? [field] : []));
   return { date, title: card.name || null, body: body || null, unread: card.section === "unread", linkText: link || null, notFound };

@@ -75,4 +75,12 @@ describe("booking step by step", { concurrency: 3 }, () => {
     assert.match(none.text, /NOT BOOKED YET\. The box in the Chrome window[^]*Write it there\. Then type yes again, or no\./);
     assert.deepEqual([none.w.portal.scenario.siteVisits, none.w.portal.clicks.filter((c) => c.startsWith("SITE")), existsSync(`${none.w.base}/booking`)], [[], [], false]);
   });
+
+  test("where the tool could not check a booking it still shows the hours, and does not ask for one", async () => {
+    const { text, code, w } = await talk({ older: true, siteTrick: "no visits button" }, "slots", [[REASON, "4"], [DAY, "10:10"], [DAY, "7/1/2033"], [DAY, "x"], [DAY, ""], [REASON, ""]], STOPPED);
+    assert.equal(code, 0, text);
+    assert.match(text, /\nFree hours on 2033-01-04 \(Tuesday\)\n {3}09:30 {2}10:10\n[^]*\nType another day, like 2033-01-07, to see its hours[^]*The tool did not find the list of your visits on your centre's older booking site\. So it books nothing there[^]*\nFree hours on 2033-01-07 \(Friday\)\n {3}12:00\n[^]*did not understand that\. Type a day from Monday to Friday/);
+    assert.doesNotMatch(text, /one of these hours|STEP 3 OF 3/);
+    assert.deepEqual([w.portal.clicks.filter((c) => /^SITE|visits/.test(c)), existsSync(`${w.base}/booking`)], [[], false]);
+  });
 });

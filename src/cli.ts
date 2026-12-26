@@ -8,7 +8,7 @@ import { codeOf, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion, readQuestion } from "./files.ts";
 import type { Agenda, Booking, OpenedReport, Outline, Person, ReadResult } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
-import { booking, EMERGENCY, heading, human, inWindow, json, line, opened, outline, PAGES, SITE } from "./render.ts";
+import { booking, EMERGENCY, heading, human, inWindow, json, line, opened, outline, PAGES, REPORT, SITE } from "./render.ts";
 
 const HELP = `salud: see your own health record from La Meva Salut in this terminal, and book a visit
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
@@ -134,7 +134,10 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     tell(codeOf(error) === "cancelled" && /^(slots|book)$/.test(args[0]!) ? `\n${stoppedText(options)}` : `salud: ${named(messageOf(error))}`);
     if (/^(blocked|page_changed|temporary|other_site|session_closed|session_expired)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !hasQuestion(options.base)) tell(NOTHING);
     if (codeOf(error) === "no_link" && /^(slots|book)$/.test(args[0]!)) tell("Your centre may not offer online booking in La Meva Salut.");
-    if (codeOf(error) === "page_changed" && /^(slots|book)$/.test(args[0]!)) tell(named("You can go on there yourself. To help to fix this, report what this prints: salud inspect page"));
+    const seen = error instanceof SaludError && error.seen;
+    if (seen) tell(`If the tool keeps stopping there, report the lines below: they help to fix it. ${REPORT}\n${seen}`);
+    // The lines of its first page mostly have words. For any other page its structure helps more.
+    if (/^(page_changed|no_list)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !/\nwords: (?!left out)/.test(seen || "")) tell(named(seen ? "To help more, report also what this prints: salud inspect page" : "You can go on there yourself. To help to fix this, report the check number and what this prints: salud inspect page"));
     if (codeOf(error) === "old_screen") tell(named(args[0] === "notifications" ? "To see it in the Chrome window: salud notifications --window\nNobody knows whether opening that older page marks your notifications as read." : "You can read that page yourself in the Chrome window. To help to add it here, report what this prints: salud inspect meds (or appointments, or reports)"));
     return ERRORS[codeOf(error)][0];
   }
@@ -212,16 +215,18 @@ async function guide(options: Options): Promise<number> {
     let found = await slots(`slots ${number}` as Command, options);
     while (found.proposal && found.day) {
       const { date, hours } = found.day;
+      const offered = found.older?.link === false ? [] : hours; // Without that site's list of the visits the tool books nothing there.
       const example = found.older?.days.find((d) => d !== date) ?? found.proposal.date;
-      const answer = tidy((await prompt(`\nType ${hours.length ? `one of these hours, like ${hours[0]}, to go on, or ` : ""}another day, like ${example}, to see its hours. Press Enter to go back: `)).trim());
+      const answer = tidy((await prompt(`\nType ${offered.length ? `one of these hours, like ${offered[0]}, to go on, or ` : ""}another day, like ${example}, to see its hours. Press Enter to go back: `)).trim());
       if (!answer) break;
-      if (hours.includes(answer)) {
+      if (offered.includes(answer)) {
         say("\nSTEP 3 OF 3: IS THIS RIGHT?\n");
         return book(`book ${number} ${date} ${answer}` as Command, options);
       }
       const other = `slots ${number} ${answer}`;
       if (isSlots(other)) found = await slots(other as Command, options);
-      else say(/^\d\d:\d\d$/.test(answer) ? `${answer} is not one of the free hours in this list.` : `The tool did not understand that. Type ${hours.length ? `an hour of this list, for example ${hours[0]}, or ` : ""}a day from Monday to Friday, from today on, for example ${example}.`);
+      else if (hours.includes(answer)) say(messageOf(new SaludError("no_list")));
+      else say(/^\d\d:\d\d$/.test(answer) ? `${answer} is not one of the free hours in this list.` : `The tool did not understand that. Type ${offered.length ? `an hour of this list, for example ${offered[0]}, or ` : ""}a day from Monday to Friday, from today on, for example ${example}.`);
     }
     if (!found.left) break; // The window shows a page that is now the person's.
     say(`\nSTEP 1 OF 3: WHAT IS THE VISIT FOR?\n\n${booking(first, false).split(/\n(?:La Meva Salut says|Note):/)[0]}`);
@@ -412,7 +417,7 @@ Keep only one tab open, and don't use the window while a command is running.
       } catch (error) {
         const code = codeOf(error);
         if (code === "session_closed" || code === "cancelled") throw error;
-        tell(`\n${named(ERRORS[code][1])}`);
+        tell(`\n${named(messageOf(error))}`);
         // On other pages the tool has let go of the window, and there is nothing to inspect.
         if ((code === "person_unclear" || code === "blocked") && ((await ask("status", options)) as Status).state === "not confirmed") tell(named("If this keeps happening, type inspect and press Enter: the window stays open for salud inspect only."));
       }

@@ -2,13 +2,18 @@
 // Written from its public manual (March 2022) and its public styles and scripts (December 2026), without having seen a page behind its login.
 // So it goes by the words on the page and by jQuery UI's calendar, which looks the same everywhere, and it stops where something else is on screen.
 
-/** "want": the title of a reason, the month on show, a day, "day hour", or the whole slot that was prepared. */
-export interface OlderQuery { op: "older" | "older.visits" | "older.reason" | "older.month" | "older.day" | "older.hour" | "older.send" | "older.drop"; person: string; want?: string }
+/** "want": the title of a reason, the month on show, a day, "day hour", the whole slot that was prepared, or the words that may be told. */
+export interface OlderQuery { op: "older" | "older.words" | "older.visits" | "older.reason" | "older.month" | "older.day" | "older.hour" | "older.send" | "older.drop"; person: string; want?: string }
+
+/** "held": the page shows a day or an hour, so its words stay there. "words": rows of positions in the list given. "more": how many rows have other words. */
+export interface OlderWords { held: boolean; words: number[][]; more: number; hidden: boolean }
 
 export interface OlderState {
-  busy: boolean; /** An error, a question or something else lies over the page. */ popup: boolean;
+  busy: boolean; /** Its main part has no words yet. */ blank: boolean; /** An error, a question or something else lies over the page. */ popup: boolean; /** Part of it is in a frame, which the tool does not read. */ frame: boolean;
+  /** Whether anything on the page has the words of such a reason and is no visit, and whether the way to the list of visits is there. */ known: boolean; link: boolean;
   /** Only on the first page: the reasons with a day and an hour that the tool knows. Two titles of the same "kind" mean the same reason. */
   reasons: { title: string; kind: number }[];
+  /** What else can be pressed there, in its own words. The tool never presses it. */ others: string[];
   /** On the page of one reason. */ title: string | null; kind: number;
   /** Whether the name on it is the one asked for. Null: it shows none. The name itself never leaves the page. */ person: boolean | null;
   centre: string | null;
@@ -22,7 +27,7 @@ export interface OlderState {
   /** Its last button, which books. */ send: "on" | "off" | null;
   /** A field that the tool does not know. */ odd: boolean;
   /** Whether the last button was pressed since the tool went for an hour, by the person or by the tool. Null: on this page the tool did not. */ pressed: boolean | null;
-  /** Whether the page speaks of visits at all, and those it lists with a day and an hour. */ onVisits: boolean; visits: { when: string; lines: string[] }[];
+  /** Whether the page speaks of visits, with nothing on it that can be one in a form that the tool cannot read, and those it lists with a day and an hour. */ onVisits: boolean; visits: { when: string; lines: string[] }[];
 }
 
 /** Runs inside a page of that site, in an isolated world, as one self-contained function. It reads only what is displayed, and presses only what "press" is given below. */
@@ -38,21 +43,30 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
   const fold = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2018\u2019]/g, "'").toLowerCase();
   /** Also when the sign is on what is around it, such as its row or the whole field. */
   const off = (el: Element) => el.closest(':disabled,.disabled,[aria-disabled="true"]') !== null;
-  const main = all(document, 'main,[role="main"]')[0] ?? document.body;
+  const mains = all(document, 'main,[role="main"]');
+  const main = mains.find((el) => said(el)) ?? mains[0] ?? document.body;
   /** The smallest elements that say something of this kind. */
   const saying = (test: (words: string) => boolean) => {
     const fits = (el: Element) => { const words = said(el); return words.length < 120 && test(fold(words)); };
     return all(main, "*").filter((el) => fits(el) && ![...el.children].some(fits));
   };
 
-  /** The reasons with a day and an hour. The others send a request at once or ask something first, so the tool leaves them to the person. */
-  const kindOf = (words: string) => (/no presencial|telef|en lin[ie]a/.test(words) ? -1 : [
-    /^(visita|cita) presencial\b.*\b(metg|medic)/, /^(visita|cita) presencial\b.*(infermer|enfermer)/, /^(visita|cita) presencial\b.*pediatr/,
-    /^cita (amb|con)\b.*(treballador|trabajador).* social/, /^cita (amb|con)\b.*odont/, /^(seguiment|seguimiento)\b.*cronic/, /^cura d/, /^administracion? de .*(injectable|inyectable)/,
-  ].findIndex((kind) => kind.test(words)));
+  /** The reasons with a day and an hour. The others send a request at once or ask something first, so the tool leaves them to the person. The words of the manual, and others for the same visits. */
+  const kindOf = (words: string) => {
+    const visit = /^(demanar? |pedir |pide )?((visita|cita|consulta) presencial|(visita|cita) (amb|con))\b/.test(words) ? words : "";
+    return /no presencial|telef|en lin[ie]a|video|corr(eu|eo)\b|econsulta|informe|trucad|llamad|virtual|distancia|\b(xat|chat)\b/.test(words) ? -1 : [
+      /\b(metg|medic[ao]?\b|medicina\b)/.test(visit), /infermer|enfermer/.test(visit), /pediatr/.test(visit), /\bsocial\b/.test(visit), /odont|dentist/.test(visit),
+      /^(seguiment|seguimiento)\b.*cronic/.test(words), words.startsWith("cura d"), /^administracion? de .*(injectable|inyectable)/.test(words),
+    ].indexOf(true);
+  };
   const reasons = saying((words) => kindOf(words) !== -1).map((el) => ({ el, title: said(el), kind: kindOf(fold(said(el))) }));
-  // The pictures of the manual have it as "Veure las teves cites" and "Verure las teves cites".
-  const visitsLink = saying((words) => /^ve\w*r\w*( \S+){0,3} cit[ae]s$/.test(words))[0];
+  const CONTROLS = 'a,button,input[type="submit"],input[type="button"],[role="button"],[role="link"],[onclick]';
+  const pressable = (el: Element) => el.closest(CONTROLS) !== null || getComputedStyle(el).cursor === "pointer";
+  // The way to the list of visits, in these forms only: behind any other button a page without visits could pass for that list. The pictures of the manual have it as "Veure las teves cites" and "Verure las teves cites".
+  const ways = saying((words) => /^((ve\w*r\w*|consultar?|gestionar?|gestion? de|mostrar?|ll?ista(t|do)? de|agenda de) )?((les|las|tus|mis|sus|teves|meves|seves|totes|todas|properes|proxim[ea]s) )*cit[ae]s( (programad[ea]s|pendents|pendientes|properes|proxim[ea]s))?$/.test(words));
+  const usual = ways.find((el) => /^ve/i.test(said(el)));
+  const [way, ...moreWays] = ways.filter(pressable);
+  const visitsLink = usual ?? (moreWays.length ? undefined : way);
 
   const calendar = all(main, ".ui-datepicker")[0];
   const dayOf = (cell: HTMLElement) => `${cell.dataset.year}-${String(Number(cell.dataset.month) + 1).padStart(2, "0")}-${said(cell).padStart(2, "0")}`;
@@ -100,27 +114,60 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
 
   // A visit without an hour, such as one by phone, still ends the lines of the one before it.
   const DATE = /^[a-z]+,? \d{1,2} d(e |')[a-z]+ del? \d{4}(,? a (les|la|las) \d{1,2}:\d{2}( ?h\.?)?)?$/;
-  const dates = saying((words) => DATE.test(words));
-  const visits = dates.filter((el) => /:/.test(said(el))).flatMap((el) => {
+  // The day and the hour can each be in a part of its own.
+  const timed = saying((words) => DATE.test(words) && words.includes(":"));
+  const dates = [...timed, ...saying((words) => DATE.test(words)).filter((el) => !timed.some((t) => t.contains(el)))];
+  const visits = timed.flatMap((el) => {
     let card = el;
     for (let up = card.parentElement; up && up !== main && main.contains(up) && dates.filter((d) => up!.contains(d)).length === 1; up = up.parentElement) card = up;
     // What it offers to press, such as "Anul·lar cita", says nothing about the visit.
     const buttons = all(card, 'a,button,input,[role="button"]').map(said).filter(Boolean);
     const lines = card.innerText.split("\n").map((l) => l.trim());
-    // A long sentence that speaks of a cancelled visit can stand next to one that still has its own button for that.
-    const cancelled = lines.filter((l) => /\b(anul|cancel)(.?l)?(ad[ao]|at)\b/.test(fold(l)) && (l.split(" ").length < 6 || !buttons.some((b) => /^(anul|cancel)/.test(fold(b)))));
+    // A long sentence that speaks of a cancelled visit can stand next to one that still has its own button for that. And "Si una cita ha estat anul·lada, ..." is about any visit.
+    const cancelled = lines.filter((l) => !/^si /i.test(l) && /\b(anul|cancel)(.?l)?(ad[ao]|at)\b/.test(fold(l)) && (l.split(" ").length < 6 || !buttons.some((b) => /^(anul|cancel)/.test(fold(b)))));
     return cancelled.length ? [] : [{ when: said(el), lines: lines.filter((l) => buttons.reduce((rest, b) => rest.replace(b, ""), l).trim()) }];
   });
+  /** The words of a visit, which can be a link too: the smallest part around them with a day in it has no reason of another kind. */
+  const ofVisit = (el: Element) => {
+    let part = el;
+    while (part !== main && !dates.some((d) => part.contains(d))) part = part.parentElement!;
+    return part !== main && new Set(reasons.filter((r) => part.contains(r.el)).map((r) => r.kind)).size === 1;
+  };
+  const rest = reasons.filter((r) => !ofVisit(r.el));
   // The list of the visits can have the words of the link to it as its title, and the same reasons on it.
-  const pressable = (el: Element) => el.closest('a,button,input,[role="button"],[role="link"],[onclick]') !== null || getComputedStyle(el).cursor === "pointer";
-  const first = visitsLink !== undefined && !onReason && reasons.length > 0 && (!dates.length || pressable(visitsLink));
+  const sure = !onReason && rest.length > 0 && (dates.length ? usual !== undefined && pressable(usual) : visitsLink !== undefined);
+  // Without that link several reasons can be the first page too, or a list of visits that the tool does not understand. With days on it they must be something to press: in such a list they are only words.
+  const links = dates.length ? rest.filter((r) => pressable(r.el)) : rest;
+  const first = sure || (!onReason && new Set(links.map((r) => r.kind)).size > 1);
+  const offered = links.length ? links : rest;
+  const blank = !said(main);
+  const MONTH = "(gen(er)?|ene(ro)?|febr?(ero?)?|mar([cz]o?)?|abr(il)?|maig|mayo?|jun(y|io)?|jul(iol?)?|ag(o|osto?)?|set(embre)?|sep(t|tiembre)?|oct(ubre)?|nov(i?embre)?|des(embre|(?! de\\b))|dic(iembre)?)";
+  /** A day in any form, such as "4/1/2033", "24/12", "4 gen." or "Gener 4". "24-48 h", "Pas 1/3" and "33 des de les 8" are none. */
+  const DAY = new RegExp(`\\b\\d{1,4}([/.-])\\d{1,2}\\1\\d{1,4}\\b|(?<!paso? )\\b[0-3]?\\d/(0?[1-9]|1[0-2])\\b|\\b\\d{1,2} ?(de |d')?${MONTH}\\b|\\b${MONTH}\\.? \\d{1,2}\\b`);
+  /** An hour, but not those of a centre or a phone, such as "8:00 - 20:00 h" and "des de les 8 h", nor "fins a 2 hores abans". */
+  const hasHour = (l: string) => /(?<![\d:.,/])(?<!(des de|desde|fins a|hasta|partir de) (l[ea]s )?)([01]?\d|2[0-3])([:.h]\d\d(?!\.?\d)| ?h(ores|oras)?\b)/.test(l.replace(/\d{1,2}:\d\d( ?h)? ?(-|\u2013|a|i|y)( l[ea]s)? ?\d{1,2}:\d\d/g, ""));
+  /** What can be a visit that the tool has not read: the page without the days above, and without longer sentences, such as a notice, unless they have a day and an hour. */
+  const lines = dates.reduce((text, el) => text.replace(el.innerText, ""), page).split(/[\n\t]/).map((l) => fold(l).trim()).filter((l) => l && (l.split(/\s+/).length < 12 || (DAY.test(l) && hasHour(l))));
+  // Also in two lines, such as "5" above "GEN".
+  const showsDay = lines.some((l, i) => DAY.test(l) || DAY.test(`${l} ${lines[i + 1] ?? ""}`));
+  const showsHour = lines.some(hasHour);
+  /** An hour beside a day, a visit without one or a reason that is of no visit above, or a day beside such a reason. Alone, each can be an address, a phone's hours or what the site offers. */
+  const unread = showsHour ? showsDay || dates.length > timed.length || rest.length > 0 : showsDay && rest.length > 0;
+  /** What can be pressed there and is neither a reason above nor that link. The words can stand next to it, in its row. */
+  const more = () => all(main, CONTROLS).filter((el) => !el.parentElement!.closest(CONTROLS) && !el.closest('header,footer,nav,[role="navigation"]')).map((el) => {
+    let row = el;
+    while (!said(row) && row !== main) row = row.parentElement!;
+    return row;
+  }).filter((row) => row !== main && said(row).length < 200 && ![visitsLink, ...reasons.map((r) => r.el)].some((el) => el && (row.contains(el) || el.contains(row)))).map(said);
 
   const mark = document.documentElement.dataset;
   const state: OlderState = {
-    busy: document.readyState !== "complete" || all(document, '.loader-container,[aria-busy="true"],[role="progressbar"]').length > 0,
+    busy: document.readyState !== "complete" || all(document, '.loader-container,[aria-busy="true"],[role="progressbar"]').length > 0, blank,
     // Every page has an empty layer ready for that, without size or words.
     popup: all(document, '#errorDiv,#overlay-back,.popup,[class*="popup-"],.modal,dialog,[role="dialog"],[role="alertdialog"],iframe[src*="captcha" i],iframe[src*="challenges." i]').some((el) => el.offsetHeight > 0 || said(el)),
-    reasons: first ? reasons.filter((r, i) => reasons.findIndex((o) => o.title === r.title) === i).map(({ title, kind }) => ({ title, kind })) : [],
+    frame: all(document, "iframe,frame,object,embed").some((el) => el.offsetHeight > 50), known: rest.length > 0, link: visitsLink !== undefined,
+    reasons: first ? offered.filter((r, i) => offered.findIndex((o) => o.title === r.title) === i).map(({ title, kind }) => ({ title, kind })) : [],
+    others: first ? [...new Set(more())] : [],
     title: onReason ? (reasons[0]?.title ?? null) : null, kind: onReason ? (reasons[0]?.kind ?? -1) : -1,
     person: same || (differs ? false : null),
     centre: /\n\s*(?:centre|centro)\b[\s:]*([^\n]+)/i.exec(page.slice(page.search(/\bCIP\b/)))?.[1]?.trim() ?? null,
@@ -130,11 +177,11 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
     strange: !hours.length && numbers,
     text: boxes[0] ? (boxes[0].value.trim() ? "written" : "empty") : null, send: last && !moreLast.length ? (off(last) || getComputedStyle(last).pointerEvents === "none" ? "off" : "on") : null,
     odd: fields.length > boxes.length || boxes.length > 1, pressed: mark.salud ? mark.salud === "pressed" : null,
-    onVisits: !first && !onReason && /\bcit(a|es|as)\b/.test(fold(page)), visits,
+    onVisits: !blank && !sure && !onReason && /\bcit(a|es|as)\b/.test(fold(page)) && !unread, visits,
   };
 
   /** Whatever finds a control: only "older.send" may press what sends, and nothing here may press what cancels, saves or ends something. */
-  const FINAL = /submit|envia|confirm|accept|acept|an[ul]+.?l?ar|cancel|descarreg|descarg|descon|sortir|salir|esborr|elimin|borrar/;
+  const FINAL = /submit|envia|confirm|accept|acept|an[ul]+.?l?a(r|\b)|cancel|descarreg|descarg|descon|sortir|salir|esborr|elimin|borrar/;
   const isFinal = (el: Element): boolean => {
     const around = el.parentElement?.closest('a,button,label,[role="button"],[role="link"],[role="option"],[role="menuitem"]');
     return [el, ...el.querySelectorAll("*")].some((e) => {
@@ -164,10 +211,21 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
   switch (q.op) {
     case "older":
       return state;
+    case "older.words": {
+      // For whoever mends this tool. "hidden": a reason that the tool knows is there, but not on screen, or not in the main part.
+      const hidden = [...document.querySelectorAll("body *")].some((el) => !(seen(el) && main.contains(el)) && kindOf(fold(el.textContent!.replace(/\s+/g, " ").trim())) !== -1);
+      // A day or an hour can be that of a visit, and the words around it would tell what it is for.
+      if (onReason || dates.length || showsDay || showsHour) return { held: true, words: [], more: 0, hidden };
+      // Only places in the given list leave the page. What has any other word is only counted: "cita amb la ..." would already tell of the midwife, whom the site does not offer to everybody.
+      const list = q.want!.split(" ").map(fold);
+      const rows = saying((words) => /\p{L}/u.test(words) && words.split(" ").length < 15).map((el) => fold(said(el)).split(/[^\p{L}\p{N}\u00b7]+/u).filter(Boolean).map((word) => list.indexOf(word)));
+      const whole = rows.filter((row) => !row.includes(-1));
+      return { held: false, words: whole.slice(0, 60), more: rows.length - whole.length, hidden };
+    }
     case "older.visits":
       return press(state.reasons.length ? visitsLink : undefined);
     case "older.reason": {
-      const text = state.reasons.length ? reasons.find((r) => r.title === q.want)?.el : undefined;
+      const text = state.reasons.length ? offered.find((r) => r.title === q.want)?.el : undefined;
       if (!text || text.closest("a,button")) return press(text);
       // The link can stand next to the words, in a row that says nothing else.
       let row = text;

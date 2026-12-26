@@ -7,7 +7,7 @@ export const ERRORS = {
   person_unclear: [5, "Could not tell whose record is open. Choose a person in the La Meva Salut window, then try again. If you have already finished salud login, run salud logout and then salud login."],
   person_changed: [6, "The record now open is not the person you confirmed at login. Nothing is shown. Choose that person again in the Chrome window, or run salud logout and then salud login."],
   blocked: [7, "La Meva Salut is showing something that needs you, so the tool stopped. Look at the Chrome window. It can be a waiting room, a check, a notice, a refusal, or a page that is not in Catalan or Spanish or that Chrome has translated. The tool will not work around it. If you see a visit there that you did not choose, do not send it: leave that page."],
-  page_changed: [8, "The page does not look as expected, so nothing is shown. This does NOT mean that there is nothing. Check it in the Chrome window."],
+  page_changed: [8, "The page does not look as expected, so nothing is shown (check {count}). This does NOT mean that there is nothing. See it in the Chrome window."],
   old_screen: [9, "Your account has the older version of this page, which this tool cannot read yet. This does NOT mean that it is empty."],
   temporary: [10, "La Meva Salut did not answer properly. This does NOT mean that there is nothing. Try again in a few minutes."],
   busy: [11, "Another salud command is still running. Wait for it to finish. If it is asking you something in another terminal window, answer it there."],
@@ -38,6 +38,7 @@ export const ERRORS = {
   still_sending: [37, "La Meva Salut may still be sending a booking or a request, so the tool leaves that page alone. Wait a little and try again. If you see that nothing is being sent, leave that page yourself in the Chrome window, or close it if it is in a second tab."],
   not_deleted: [38, "The temporary data could not all be deleted. It is still in ~/Library/Caches/salud-cli and can hold your login and pages you saw. If your disk is full, free some space. Then run: salud status"],
   other_site: [39, "La Meva Salut opened your centre's booking page in a new tab, but this tool does not know that page, or it did not load. You can go on there yourself in the Chrome window. To help to add it here, report only the name of that site, which stands at the start of its address, never the whole address."],
+  no_list: [40, "The tool did not find the list of your visits on your centre's older booking site. So it books nothing there: it could not check the result. You can book that visit there yourself, in the Chrome window. If that site is not open there, press «Accedir» («Acceder») on La Meva Salut's page."],
   unsupported: [19, "This version only works on macOS."],
 } as const satisfies Record<string, readonly [number, string]>;
 
@@ -45,16 +46,23 @@ export type ErrorCode = keyof typeof ERRORS;
 
 export class SaludError extends Error {
   readonly code: ErrorCode;
-  /** Takes the place of {count} in the message. */
+  /** Takes the place of {count} in the message, or says which check of the tool failed. */
   readonly count: number | undefined;
-  constructor(code: ErrorCode, count?: number) {
+  /** What was on the page instead, in the tool's own words only. */
+  readonly seen: string | undefined;
+  constructor(code: ErrorCode, count?: number, seen?: string) {
     super(code);
     this.code = code;
     this.count = count;
+    this.seen = seen;
   }
 }
 
 /** Unknown failures become "internal": their own message could hold page text. */
 export const codeOf = (error: unknown): ErrorCode => (error instanceof SaludError ? error.code : "internal");
 
-export const messageOf = (error: unknown): string => ERRORS[codeOf(error)][1].replace("{count}", String(error instanceof SaludError ? error.count : ""));
+export const messageOf = (error: unknown): string => {
+  const text: string = ERRORS[codeOf(error)][1];
+  const count = error instanceof SaludError ? error.count : undefined;
+  return text.includes("{count}") || count === undefined ? text.replace("{count}", String(count)) : `${text} (check ${count})`;
+};
