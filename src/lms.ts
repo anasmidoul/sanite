@@ -1,8 +1,8 @@
-import { agent, type Card, type DetailState, type ListState, type Query, type Row, type Shape } from "./agent.ts";
+import { agent, type Card, catchFile, type DetailState, type ListState, type Query, type Row, type Shape } from "./agent.ts";
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { SaludError } from "./errors.ts";
-import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, LABELS, type Screen } from "./labels.ts";
+import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type ItemScreen, LABELS, type Screen } from "./labels.ts";
 
 /** Whose record is open. "representedBy" is the account holder when it is somebody else's record, as LMS marks it. */
 export interface Person { name: string; representedBy: string | null }
@@ -21,8 +21,19 @@ export interface Appointment {
   notices: string[]; notFound: string[];
 }
 
+export interface Report {
+  number: number; date: string | null; title: string | null;
+  /** LMS joins the two in one line, "centre - service", and nothing tells where one ends if a name has a dash too. */
+  centreAndService: string | null;
+  pdf: boolean; image: boolean; notFound: string[];
+}
+
+export interface OpenedReport { readAt: string; person: Person; report: Report; /** The PDF in base64, or null if it was opened in the window. */ pdf: string | null }
+
 export interface ReadResult {
-  screen: Screen; readAt: string; person: Person; items: (Medication | Appointment)[]; allPagesRead: boolean; lmsNotices: string[];
+  screen: Screen; readAt: string; person: Person; items: (Medication | Appointment | Report)[]; allPagesRead: boolean; lmsNotices: string[];
+  /** Reports only: the dates LMS says it searched. */
+  period?: { from: string; to: string } | null;
 }
 
 export interface Outline { menu: Shape | null; list: Shape; detail: Shape | null }
@@ -59,6 +70,10 @@ export class Lms {
   /** The page last opened by this tool, and when its title was first seen. */
   #document = "";
   #opened: number | undefined;
+  /** The reports in the order last shown to the user, so that a number keeps meaning the same report. */
+  #shown: { cards: Card[]; total: number | null } | undefined;
+  /** A report is open in a tab of its own. */
+  #second = false;
   cancelled = false;
 
   constructor(chrome: Chrome, options: Options) {
@@ -165,6 +180,7 @@ export class Lms {
   }
 
   async #goTo(path: string): Promise<void> {
+    if (this.#second) await this.showWindow(); // A page behind another tab may stand still.
     await this.#until({ op: "person.read" }, () => true, () => new SaludError("temporary"));
     try {
       // Only to learn when the page has stopped loading. Ends when the tab is released.
@@ -215,22 +231,24 @@ export class Lms {
   }
 
   /** Waits until the list has settled into cards or LMS's own empty message. Everything else is an error. */
-  async #list(screen: Screen): Promise<ListState> {
+  async #list(screen: Screen, page = 1): Promise<ListState> {
     let held = "";
     let since = 0;
     // LMS shows the medication title once its requests are on their way. No request running after that means they all ended.
     const loaded = () => (this.#chrome.idle.get(this.#document) ?? 0) > (this.#opened ?? Infinity);
-    const needed = (s: ListState) => (s.cards.length ? (loaded() ? 600 : this.#options.settleMs) : s.empty ? this.#options.emptyMs[screen] : 3_000);
+    const needed = (s: ListState) => (s.cards.length ? (screen === "reports" || loaded() ? 600 : this.#options.settleMs) : s.empty ? this.#options.emptyMs[screen] : 3_000);
     const state = await this.#until<ListState>({ op: "list", screen }, (s) => {
       if (s.expired) throw new SaludError("session_expired");
       if (s.captcha) throw new SaludError("blocked");
       const now = JSON.stringify(s);
       if (now !== held) { held = now; since = Date.now(); }
       this.#appeared(s);
+      // Its reports show a loading sign too.
       // LMS's medication page says "nothing prescribed" while the list is still on its way. Believe it only
       // once the page is loaded. Time alone would turn a slow list into an empty one. Its agenda shows a loading
       // sign and no title until every answer is in, so there the signal can come too early and is not needed.
       if (s.empty && screen === "meds" && !loaded()) return false;
+      if (screen === "reports" && s.page && s.page.number !== page) return false;
       if (!s.onPath || s.busy || !(s.error || s.odd || s.empty || s.cards.length || s.framed)) return false;
       return Date.now() - since >= needed(s);
     }, (last) => {
@@ -249,6 +267,7 @@ export class Lms {
     await this.#watch(screen);
     await this.#check(expected);
     const list = await this.#list(screen);
+    if (screen === "reports") return this.#reports(list, expected);
     const signature = JSON.stringify(list.cards);
     const items: ReadResult["items"] = [];
     for (const [index, card] of list.cards.entries()) {
@@ -261,7 +280,101 @@ export class Lms {
     return { screen, readAt: new Date().toISOString(), person: expected, items, allPagesRead: !list.pager, lmsNotices: list.notices };
   }
 
-  async #detail(screen: Screen, ready: (state: DetailState) => boolean): Promise<DetailState> {
+  /** Every page of the list of reports. Only while a page is in use is it also the one on screen. */
+  async *#pages(first: ListState): AsyncGenerator<Card[]> {
+    yield first.cards;
+    for (let list = first; list.page?.next; ) {
+      const { number, total } = list.page;
+      await this.#press({ op: "next", page: number }, "page_changed");
+      list = await this.#list("reports", number + 1);
+      // A list that grew or shrank meanwhile would show a report twice, or not at all.
+      if (!list.page || list.page.total !== total || !list.cards.length) throw new SaludError("temporary");
+      yield list.cards;
+    }
+  }
+
+  /** Everything LMS shows about a report is on the list itself. No report is opened. */
+  async #reports(first: ListState, expected: Person): Promise<ReadResult> {
+    const cards: Card[] = [];
+    for await (const page of this.#pages(first)) cards.push(...page);
+    await this.#check(expected);
+    this.#shown = { cards, total: first.page?.total ?? null };
+    const isFilter = (s: string) => LABELS.filter.some((l) => s.startsWith(l));
+    const dates = first.notices.find(isFilter)?.match(/\d{2}\/\d{2}\/\d{4}/g) ?? [];
+    return {
+      screen: "reports", readAt: new Date().toISOString(), person: expected, items: cards.map((card, i) => toReport(card, i + 1)),
+      period: dates.length === 2 ? { from: dates[0]!, to: dates[1]! } : null,
+      allPagesRead: !cards.length || first.page?.total === cards.length,
+      lmsNotices: first.notices.filter((s) => !isFilter(s)),
+    };
+  }
+
+  /** Opens one report by its number. The PDF stays in memory: it is returned, or shown in a new tab of the window. */
+  async openReport(number: number, inWindow: boolean, expected: Person): Promise<OpenedReport> {
+    await this.#goTo(LABELS.reports.path);
+    await this.#watch("reports");
+    await this.#check(expected);
+    const first = await this.#list("reports");
+    const read: Card[] = [];
+    for await (const cards of this.#pages(first)) {
+      const index = number - 1 - read.length;
+      const card = cards[index];
+      read.push(...cards);
+      // The whole list up to here, because two reports can have the same date, title and place.
+      const shown = this.#shown;
+      if (shown && (shown.total !== (first.page?.total ?? null) || JSON.stringify(shown.cards.slice(0, read.length)) !== JSON.stringify(read))) throw new SaludError("list_changed");
+      if (!card) continue;
+      const report = toReport(card, number);
+      if (!report.pdf) throw new SaludError("no_pdf");
+      const file = await this.#file(index, JSON.stringify(cards));
+      await this.#check(expected);
+      const on = (body: string, more: object) => this.#chrome.send("Runtime.callFunctionOn", { objectId: file, functionDeclaration: `function(){${body}}`, returnByValue: true, ...more }, this.#session);
+      let pdf: string | null = null;
+      try {
+        if (inWindow) {
+          this.#second = true;
+          if (!(await on("return Boolean(open(URL.createObjectURL(this)))", { userGesture: true })).result.value) throw new SaludError("temporary");
+        } else {
+          pdf = (await on(`return new Promise((done)=>{const r=new FileReader();r.onload=()=>done(String(r.result).split(",")[1]||"");r.onerror=()=>done("");this.size>${MAX_PDF}?done(""):r.readAsDataURL(this)})`, { awaitPromise: true })).result.value;
+          if (!pdf) throw new SaludError("pdf_broken");
+        }
+      } catch (error) {
+        throw error instanceof ProtocolError ? new SaludError("temporary") : error;
+      }
+      return { readAt: new Date().toISOString(), person: expected, report, pdf };
+    }
+    throw new SaludError("no_report", read.length);
+  }
+
+  /** Presses LMS's "Descarregar" and catches the file before it is saved. Returns Chrome's handle for it. */
+  async #file(index: number, signature: string): Promise<string> {
+    try {
+      // The second lock: from here on this Chrome saves no file at all, whoever asks for it.
+      await this.#chrome.send("Browser.setDownloadBehavior", { behavior: "deny" });
+      if ((await this.#place()) !== "lms") throw new SaludError("temporary");
+      const expression = `(${catchFile.toString()})(${JSON.stringify(this.#options.origin)},${JSON.stringify(LOGIN_PATHS.source)},${0.8 * this.#options.loadMs})`;
+      const { result } = await this.#chrome.send("Runtime.evaluate", { expression }, this.#session);
+      if (!result.objectId) throw new SaludError("temporary");
+      if (!(await this.#once<{ pressed: boolean }>({ op: "file", index, signature }))?.pressed) throw new SaludError("page_changed");
+      const file = this.#chrome.send("Runtime.awaitPromise", { promiseObjectId: result.objectId }, this.#session);
+      file.catch(() => {});
+      // LMS may end the session meanwhile. The tool must not stay attached to a login page.
+      for (let place: Place = "lms"; place === "lms" || place === "moving"; place = await this.#place()) {
+        const answer = await Promise.race([file, sleep(250)]);
+        if (answer) {
+          if (answer.result?.objectId) return answer.result.objectId;
+          break;
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof ProtocolError)) throw error;
+    }
+    // LMS says nothing on screen when it cannot fetch a report. If it ended the session, this says so.
+    await this.#until({ op: "person.read" }, () => true, () => new SaludError("temporary"));
+    throw new SaludError("temporary");
+  }
+
+  async #detail(screen: ItemScreen, ready: (state: DetailState) => boolean): Promise<DetailState> {
     return this.#until<DetailState>({ op: "detail", screen }, (s) => {
       if (s.expired) throw new SaludError("session_expired");
       if (s.error) throw new SaludError("temporary");
@@ -357,6 +470,7 @@ export class Lms {
       await sleep(500);
     }
     const list = await shape();
+    if (screen === "reports") return { menu, list, detail: null }; // Its only buttons save a file.
     const opened = await this.#once<{ pressed: boolean }>({ op: "inspect.open", screen });
     if (!opened?.pressed) return { menu, list, detail: null };
     await settled();
@@ -380,6 +494,7 @@ export class Lms {
   /** Presses LMS's own logout and accepts its question. Returns whether LMS then said the session is closed. */
   async logOut(): Promise<boolean> {
     try {
+      if (this.#second) await this.showWindow();
       await this.#press({ op: "person.open", despiteDialog: true }, "person_unclear");
       await this.#press({ op: "logout" }, "page_changed");
       let accepted = false;
@@ -397,6 +512,15 @@ export class Lms {
     } catch { /* Chrome is closed next in any case. */ }
     return false;
   }
+}
+
+const MAX_PDF = 20_000_000;
+
+function toReport(card: Card, number: number): Report {
+  const notFound: string[] = [];
+  const get = (field: string, value: string | undefined) => value || (notFound.push(field), null);
+  const [place, ...files] = card.after;
+  return { number, date: get("date", card.before[0]), title: get("title", card.name), centreAndService: get("centreAndService", place), pdf: files.includes("pdf"), image: files.includes("image"), notFound };
 }
 
 const sameLabel = (a: string, b: string) => {

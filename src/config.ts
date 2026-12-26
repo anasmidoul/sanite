@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
+import type { Screen } from "./labels.ts";
 
 export interface Options {
   /** The only site the tool may attach to. */
@@ -23,7 +24,7 @@ export interface Options {
   /** How long a page must stay unchanged when nothing else shows that it has loaded. */
   settleMs: number;
   /** How long LMS must keep saying "nothing here" before the tool believes it. */
-  emptyMs: { meds: number; appointments: number };
+  emptyMs: Record<Screen, number>;
 }
 
 // There is deliberately no flag or environment variable for any of this. Tests build their own Options.
@@ -44,6 +45,6 @@ export const PRODUCTION: Options = {
   loadMs: 45_000,
   detourMs: 8_000,
   settleMs: 6_000,
-  // LMS's medication page can show its "nothing prescribed" text while the list is still loading. Its agenda does not.
-  emptyMs: { meds: 30_000, appointments: 3_000 },
+  // LMS's medication page can show its "nothing prescribed" text while the list is still loading. The others do not.
+  emptyMs: { meds: 30_000, appointments: 3_000, reports: 3_000 },
 };

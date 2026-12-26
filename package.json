@@ -2,14 +2,15 @@
   "name": "salud-cli",
   "version": "0.1.0",
   "private": true,
+  "description": "Unofficial command-line tool that shows you your own prescriptions, appointments and reports from La Meva Salut",
   "license": "MIT",
-  "description": "Unofficial command-line tool that shows you your own prescriptions and appointments from La Meva Salut",
   "type": "module",
   "bin": {
     "salud": "dist/main.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "engines": {
     "node": ">=24"
@@ -29,5 +30,8 @@
     "@types/node": "^24.19.5",
     "oxlint": "^1.99.0",
     "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
   }
 }

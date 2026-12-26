@@ -1,6 +1,7 @@
 import type { Shape } from "./agent.ts";
-import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS } from "./labels.ts";
-import type { Appointment, Medication, ReadResult } from "./lms.ts";
+import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Screen } from "./labels.ts";
+import type { Appointment, Medication, OpenedReport, Person, ReadResult, Report } from "./lms.ts";
+import type { PdfPage } from "./pdf.ts";
 
 /** Page text is untrusted: drops terminal control characters and characters that reorder text. Keeps line breaks. */
 export const clean = (s: string) =>
@@ -11,39 +12,77 @@ const deepClean = (value: unknown): unknown =>
   typeof value === "string" ? clean(value) : Array.isArray(value) ? value.map(deepClean) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, deepClean(v)])) : value;
 
 // Facts about LMS itself, from its public pages and code, that a list on its own would not reveal.
-const LIMITS = {
+const LIMITS: Record<Screen, string[]> = {
   meds: ["Medicines dispensed by a hospital are not shown in La Meva Salut."],
   appointments: ["La Meva Salut may leave out visits: some centres are not connected yet, and it hides a source that fails to load."],
+  reports: ["OLDER REPORTS MAY BE MISSING. La Meva Salut lists only the period above, and always starts with the last two years. For older ones, change the first date (\"Des de\" / \"Desde\") in the Chrome window."],
+};
+const KINDS: Record<Screen, [json: string, words: string]> = {
+  meds: ["activePrescriptions", "active prescriptions"], appointments: ["upcomingAppointments", "upcoming appointments"], reports: ["reports", "reports"],
 };
 const EMPTY = "If you expected something here, look at the Chrome window before you rely on this.";
 const PARTIAL = "This list has more pages than the tool can read. It is PARTIAL. See the rest in the Chrome window.";
+const MISCOUNT = "The number of reports read does not match La Meva Salut's own count, or it gave none. This list may be PARTIAL. Check it in the Chrome window.";
+const partial = (screen: Screen) => (screen === "reports" ? MISCOUNT : PARTIAL);
 
 export function json(result: ReadResult): string {
-  const { screen, readAt, person, items, allPagesRead, lmsNotices } = result;
+  const { screen, readAt, person, items, allPagesRead, lmsNotices, period } = result;
   return JSON.stringify(deepClean({
     schemaVersion: 1,
     source: "La Meva Salut",
-    kind: screen === "meds" ? "activePrescriptions" : "upcomingAppointments",
+    kind: KINDS[screen][0],
     readAt,
     person: person.name,
     representedBy: person.representedBy,
     status: items.length ? "ok" : "empty",
+    ...(period === undefined ? {} : { period }),
     allPagesRead,
     lmsNotices,
-    limits: [...(allPagesRead ? [] : [PARTIAL]), ...(items.length ? [] : [EMPTY]), ...LIMITS[screen]],
+    limits: [...(allPagesRead ? [] : [partial(screen)]), ...(items.length ? [] : [EMPTY]), ...LIMITS[screen]],
     items,
   }), null, 2);
 }
 
 export function human(result: ReadResult): string {
-  const { screen, person, items, allPagesRead, lmsNotices } = result;
-  const out: string[] = [`Person: ${line(person.name)}${person.representedBy === null ? "" : ` (opened from the account of ${line(person.representedBy)})`}`, `Read:   ${new Date(result.readAt).toLocaleString("en-GB")}`, ""];
-  const what = screen === "meds" ? "active prescriptions" : "upcoming appointments";
-  if (!allPagesRead) out.push(`WARNING: ${PARTIAL}`, "");
-  out.push(items.length ? `${items.length} ${items.length === 1 ? what.slice(0, -1) : what}` : `La Meva Salut shows no ${what}.`, "");
-  for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : appointment(item, i + 1)), "");
+  const { screen, person, items, allPagesRead, lmsNotices, period } = result;
+  const out = heading(person, result.readAt);
+  if (period !== undefined) out.push(`Period: ${period ? `${period.from} to ${period.to}` : "(not found on the page)"}`);
+  out.push("");
+  const what = KINDS[screen][1];
+  if (!allPagesRead) out.push(`WARNING: ${partial(screen)}`, "");
+  out.push(items.length ? `${items.length} ${items.length === 1 ? what.slice(0, -1) : what}` : `La Meva Salut shows no ${what}${screen === "reports" ? " for this period" : ""}.`, "");
+  for (const [i, item] of items.entries()) out.push(...("asNeeded" in item ? medication(item, i + 1) : "number" in item ? report(item) : appointment(item, i + 1)), "");
   for (const notice of lmsNotices) out.push(`La Meva Salut says: ${block(notice, 4)}`);
   for (const limit of [...(items.length ? [] : [EMPTY]), ...LIMITS[screen]]) out.push(`Note: ${limit}`);
+  return out.join("\n");
+}
+
+const heading = (person: Person, readAt: string) => [
+  `Person: ${line(person.name)}${person.representedBy === null ? "" : ` (opened from the account of ${line(person.representedBy)})`}`, `Read:   ${new Date(readAt).toLocaleString("en-GB")}`,
+];
+
+export const inWindow = ({ person, readAt, report: r }: OpenedReport) => [
+  ...heading(person, readAt), "", ...report(r), "",
+  "This report is open in a new tab of the Chrome window. Close that tab when you finish. The tool saves no file.",
+  "It also closes when the session does: after 15 minutes without a command.",
+].join("\n");
+
+/** Breaks a line that starts at the margin and has no columns to keep, so that the terminal does not break it at its own first column. */
+const fold = (text: string, columns: number) => (/^ |\S {2}/.test(text) ? [text] : text.match(new RegExp(`.{1,${Math.max(20, columns - 3)}}(?= |$)|.{${Math.max(20, columns - 3)}}`, "gu")) ?? [text]).map((l) => `   ${l.trimEnd()}`.trimEnd());
+
+/** The text of one report. Every line of the page is set in, so it can never look like a line of this tool. */
+export function opened({ person, readAt, report: r }: OpenedReport, pages: PdfPage[], columns: number): string {
+  const out = [...heading(person, readAt), "", ...report(r), ""];
+  const width = Math.max(...pages.map((p) => p.width)) + 3;
+  if (width > columns) out.push(`WARNING: make this window at least ${width} characters wide. In a narrower one, lines break and a value can end up under the wrong name.`, "");
+  for (const [i, page] of pages.entries()) {
+    out.push(`--- Page ${i + 1} of ${pages.length} ---`, ...(page.lines.length ? page.lines : ["(no text)"]).flatMap((l) => fold(line(l), columns)));
+    if (page.sideways.length) out.push("--- Written sideways on this page ---", ...page.sideways.flatMap((l) => fold(line(l), columns)));
+    if (page.pictures) out.push(`Note: this page also has ${page.pictures} picture(s). What they show is not printed here.`);
+    out.push("");
+  }
+  out.push("Note: this is the text of the report as it is written. Colours, drawings and marks are not shown. Text that is hidden on the page, for example white on white, is printed too.",
+    "Note: before you rely on a value, compare it with the original: repeat the command with --window at the end.", "Note: only a health professional can interpret the results.");
   return out.join("\n");
 }
 
@@ -85,6 +124,14 @@ function appointment(a: Appointment, n: number): string[] {
     field("Professional", a.professional),
     field("Notes", a.notes),
     ...a.notices.map((x) => field("LMS warning", x)),
+  ];
+}
+
+function report(r: Report): string[] {
+  return [
+    `${r.number}. ${line(r.date ?? "(date not found on the page)")}  ${line(r.title ?? "(title not found on the page)")}`,
+    field("Centre - service", r.centreAndService),
+    field("Files", [r.pdf && "PDF", r.image && "image"].filter(Boolean).join(", ") || "none"),
   ];
 }
 

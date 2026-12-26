@@ -1,7 +1,7 @@
 # salud
 
-A command-line tool for macOS that shows you **your own** active prescriptions and upcoming appointments
-from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
+A command-line tool for macOS that shows you **your own** active prescriptions, upcoming appointments and
+reports from [La Meva Salut](https://lamevasalut.gencat.cat), the Catalan public health portal.
 
 You log in yourself, in a normal Chrome window. The tool then reads what the site shows on screen and prints it
 in your terminal. It only reads. It never asks for your password, and it cannot book, change or cancel anything.
@@ -18,8 +18,8 @@ in your terminal. It only reads. It never asks for your password, and it cannot 
 - **Don't run it inside an AI assistant unless you mean to share the result.** If you run `salud` from Claude Code,
   Cursor, Codex or a similar tool, everything it prints is sent to that AI provider. Use a separate terminal app.
 - **Use it only for a record you are allowed to see**: your own, or one La Meva Salut lets you open as a representative.
-- **It has only been tried briefly on a real account.** No real prescription or appointment has been checked field by field
-  yet. See [What was tested](#what-was-tested).
+- **It has only been tried briefly on a real account.** No real prescription, appointment or report has been checked
+  field by field yet. See [What was tested](#what-was-tested).
 
 ## Install
 
@@ -39,6 +39,8 @@ If you skip `npm link`, write `node dist/main.js` wherever this page says `salud
 salud login          # opens Chrome. Log in, wait for the home page, come back and press Enter
 salud meds           # active prescriptions
 salud appointments   # upcoming appointments
+salud reports        # numbered list of reports and lab results
+salud reports 3      # the text of report number 3
 salud logout         # logs out, closes Chrome, deletes its data
 ```
 
@@ -53,15 +55,35 @@ If you can open several people's records, choose the person in the Chrome window
 | `salud login` | Opens a new Chrome window and starts a session |
 | `salud meds [--json]` | Name, active ingredient, dose, route, duration, validity, comments, prescriber, last dispensing, availability |
 | `salud appointments [--json]` | Date, time, type, centre, place, service, professional, notes |
+| `salud reports [--json]` | Number, date, title, centre and service of each report, whether it has a PDF or an image, and the period searched. It opens none of them |
+| `salud reports 3` | The text of report number 3, laid out as on its pages. If it cannot be read for certain, it shows no values and says why |
+| `salud reports 3 --window` | Opens the original of report number 3 in a new tab of the Chrome window |
 | `salud status` | Whether a session is open. Shows no health data |
 | `salud logout` | Presses La Meva Salut's own "Tancar sessió" and accepts its question, closes Chrome and deletes the profile |
-| `salud inspect meds`<br>`salud inspect appointments` | The structure of the page without your data, to [report a problem](#reporting-a-problem) |
+| `salud inspect meds`<br>`salud inspect appointments`<br>`salud inspect reports` | The structure of the page without your data, to [report a problem](#reporting-a-problem) |
 
 While a command runs, leave the Chrome window alone. The session closes by itself after 15 minutes without a
 command, or 60 minutes in total. Then you log in again. The tool never logs in for you or keeps a session alive.
 
 Medical text is printed exactly as La Meva Salut shows it, in Catalan or Spanish. The tool does not translate or
 interpret it. It only removes characters that could control your terminal.
+
+### Reading a report
+
+`salud reports 3` presses La Meva Salut's own "Descarregar" for that report. That button normally saves a file. The tool takes
+the PDF from the page's memory instead and stops the saving, so there is no file to download, find or delete.
+
+The text is printed as it is written. Nothing is converted, corrected or explained. Each value stays on the line of its name, unit
+and range, and in its column. A missing unit stays missing. The tool shows **no values at all** when
+
+- the report is a scan or mostly a picture (exit code 23),
+- a value cannot be tied to one row for certain, texts overlap, two numbers touch and may belong to two cells, or the file does not say which characters its shapes stand for (24),
+- something lies over the text or is kept out of sight: a stamp, a note, a crossing-out, a filled-in form field, a hidden layer or
+  invisible text (24),
+- the file is damaged, cut short, locked with a password or larger than 20 MB (25).
+
+`--window` then shows you the original. Do that too before you rely on a value: colours, drawings, ticked boxes and
+pictures are not printed. Text that the page hides behind a shape or in white **is** printed, and the tool cannot tell.
 
 ### When something goes wrong
 
@@ -82,16 +104,18 @@ Every failure has its own message on the error output and its own exit code, and
 | 15 | Stopped before finishing |
 | 16 / 17 | The login is not finished / more than one tab is open |
 | 18 | The Chrome window was closed |
+| 20 / 21 / 22 | No report with that number / it has no document / the list changed, so the number may mean another report |
+| 23 / 24 / 25 | The report is a picture / cannot be read for certain / is damaged, locked or too large. No values are shown |
 | 1, 2, 12, 14, 19 | Internal fault, wrong command, unsafe session folder, Chrome missing, not macOS |
 
 `(not found on the page)` beside a field means the page did not show it, or showed it in a way the tool does not
-recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool read.
+recognise. `WARNING: ... PARTIAL` means the list has more pages than the tool read or, for reports, that the count did not match.
 
 ### JSON
 
 `--json` prints one object: `schemaVersion`, `source`, `kind`, `readAt`, `person`, `representedBy`
 (the account holder, when the record is somebody else's), `status` (`ok` or `empty`), `allPagesRead`, `lmsNotices`,
-`limits` and `items`. A field that was not found is `null`, and its name is listed in
+`limits` and `items`. For reports there is also `period`, with `from` and `to` as La Meva Salut writes them. A field that was not found is `null`, and its name is listed in
 that item's `notFound`. If the command fails, nothing is printed on the standard output, so check the exit code.
 
 ## Known limits
@@ -101,8 +125,18 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
 - La Meva Salut can show its "nothing prescribed" message while prescriptions are still loading. The tool believes it
   only after the page has stopped loading and the message has stayed for 30 seconds. If the page never settles, you
   get a temporary fault (exit code 10), not an empty list. Still, if you expected something, check the window.
-- Old screens shown inside a frame and the Aranese version of the site are not read. For a list with several pages, only
-  the first page is read, with a warning.
+- **Older reports may be missing.** La Meva Salut starts with the reports of the last two years, and the tool does not change
+  that. It prints the period every time. For older ones, change the first date in the Chrome window and look there.
+- La Meva Salut writes the centre and the service of a report as one text, and calls the report by its description or, if
+  it has none, by its type. The tool prints both as they are and does not split or sort them.
+- Old screens shown inside a frame and the Aranese version of the site are not read. If prescriptions
+  or appointments come on several pages, only the first is read, with a warning. All pages of reports are read, and counted
+  against La Meva Salut's own total.
+- A number means the report at that place in the list you last saw. If the list has changed, the tool opens nothing. Two
+  reports with the same date, title and centre can only be told apart by their place.
+- `salud reports 3` has no `--json`. A name that covers several lines, with its value at half height between two of them, is
+  refused, even if a person would understand it.
+- La Meva Salut's page has nothing that marks a report as read. Whether its server notes that you opened one is not known; assume it does.
 - What you read is recorded by La Meva Salut as your own visit, like any other.
 
 ## Your privacy
@@ -112,6 +146,9 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
   login. A test checks that not one byte is sent.
 - It never reads cookies, storage, tokens or browsing history. It never calls the site's private interface. After you
   press Enter it asks Chrome for the address of the open tab, and keeps only one word of it, such as "login page".
+- To read a report, a small piece of the tool's code runs in the page itself while the report arrives ([`catchFile`](src/agent.ts)):
+  usually a few seconds, at most 40. It only takes the PDF from memory, or opens it in a new tab, and stops it from being saved. From the first report on, that Chrome window saves no file at
+  all, not even one you ask for yourself, until the session ends.
 - The tool writes no health data to disk and sends nothing anywhere. It has no telemetry and no log. Chrome itself
   keeps a cache inside the temporary profile, in `~/Library/Caches/salud-cli`, which is deleted when the session
   ends. After a crash or power cut, the next `salud` command deletes it.
@@ -125,11 +162,12 @@ that item's `notFound`. If the command fails, nothing is printed on the standard
 ## Reporting a problem
 
 `salud inspect meds` prints only tag names, roles, counts and labels from a fixed list in the tool's own code. All
-other text becomes `(text hidden)`. Counts can still show how many prescriptions or appointments you have, and
-whether the first one has notes or a last dispensing. Read the report before you share it, and never share the output of `meds` or `appointments`.
+other text becomes `(text hidden)`. Counts can still show how many prescriptions, appointments or reports you have,
+whether the first one has notes or a last dispensing, and which reports have an image. Read the report before you share it, and never share the output of
+`meds`, `appointments` or `reports`.
 
 If `login` cannot recognise the page at all, type `inspect` instead of only pressing Enter. The window then stays open
-for `salud inspect` alone; `meds` and `appointments` refuse to work.
+for `salud inspect` alone; `meds`, `appointments` and `reports` refuse to work.
 
 ## What was tested
 
@@ -138,11 +176,13 @@ for `salud inspect` alone; `meds` and `appointments` refuse to work.
 | Login by hand, then finding the tab and the person | yes | yes, 24 December 2026, one account, in Catalan |
 | Opening both screens and `inspect` | yes | yes, same day. That account has the new version of both |
 | Reading a prescription or an appointment, field by field | yes | **not yet** |
+| `inspect reports` | yes | yes, same day |
+| The list of reports, and reading one | yes, with invented PDFs | **not yet** |
 | Logout, including the site's own question | yes | yes, same day |
 | Session expiry, waiting room, old screens, Spanish | yes | **not yet** |
 
-The parts that read a single prescription or appointment were written from La Meva Salut's public page code. Until somebody
-has compared them with a real record, check what the tool prints against the site.
+The parts that read a single prescription or appointment, and the reports, were written from La Meva Salut's public page
+code. Until somebody has compared them with a real record, check what the tool prints against the site.
 
 ## Development
 
@@ -156,8 +196,11 @@ The tests run the real commands and real Chrome against an invented portal with 
 - [src/cli.ts](src/cli.ts): commands and messages
 - [src/daemon.ts](src/daemon.ts): the background process that owns Chrome and the private socket
 - [src/lms.ts](src/lms.ts): steps through the site; [src/agent.ts](src/agent.ts): the only code that runs inside the page
+- [src/pdf.ts](src/pdf.ts): turns a PDF into lines of text, or refuses. It uses [pdf.js](https://github.com/mozilla/pdf.js) by
+  Mozilla, the only package the tool needs to run, at one exact version. The tool changes it in memory while loading it, so that it stops
+  where it would guess or skip something (`PATCHES`)
 - [src/labels.ts](src/labels.ts): every Catalan and Spanish text the tool looks for
 
 ## Licence
 
-[MIT](LICENSE). La Meva Salut and its texts belong to the Generalitat de Catalunya and CatSalut, which have nothing to do with this tool.
+[MIT](LICENSE). Other people's work is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). La Meva Salut and its texts belong to the Generalitat de Catalunya and CatSalut, which have nothing to do with this tool.

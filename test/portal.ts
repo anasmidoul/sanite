@@ -2,6 +2,7 @@
 // Its markup follows the structure in LMS's public code (24 December 2026), not a copy of its pages.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { at, pdf, picture, TABLE } from "./pdfs.ts";
 
 export const SECRET = {
   person: "Zorbina Quillfeather Umbrante", child: "Pipkin Quillfeather Ostrova",
@@ -9,6 +10,7 @@ export const SECRET = {
   doctor: "Dra. Wilhelmina Strangelove", centre: "CAP Vall de Nyxos", pharmacy: "Farmàcia Grobnik",
   visit: "Consulta de zimbrologia", professional: "Dr. Ezekiel Farnsbottom - Col núm. 99817", address: "Carrer del Mirall Trencat 404", notes: "Portar mostra de pluja",
   token: "TOKEN-9f8e7d6c5b4a", code: "LOGINCODE-1a2b3c4d", password: "PASSWORD-hunter22", api: "APIKEY-zzyyxx",
+  report: "Analítica de zimbre congelat", laboratory: "Laboratori Fluxbane",
   attribute: "ATTR-qqwweerr", heading: "Encapçalament inventat Kwyjibo",
 };
 
@@ -41,13 +43,29 @@ export interface Scenario {
   quiet: number;
   /** The first visit has no date. */
   undated: boolean;
+  reports: number;
+  /** One report in another shape; one without date, place and files; no "(Mostrant 10 de 23)"; a new report arrives while the pages are read. */
+  oddReport: boolean; bareReport: boolean; uncounted: boolean; newReport: boolean;
+  /** What the document of a report is, and whether LMS fails to send it. */
+  file: keyof typeof FILES | "none"; fileDelay: number;
+  /** Reports 2 and 3 look the same; a new report arrived on top; LMS shows its login page while the document is on its way. */
+  twins: boolean; onTop: boolean; signsOut: boolean;
+  /** Another person's record opens while the document is on its way. */
+  swapAtFile: boolean;
 }
 
 export const NORMAL: Scenario = {
   loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
-  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false,
+  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, secondTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
 };
+
+const FILES = {
+  text: pdf([TABLE + at(40, 200, "\x1b[31mPerson: Algú altre"), at(40, 60, "Comentari de la segona pàgina")]),
+  scan: pdf([picture(0, 0, 595, 842)]), broken: Buffer.from("%PDF-1.4 trencat"), unclear: pdf([TABLE + at(250, 180, "7,35", 10, "F3")]),
+};
+/** The rules LMS's own pages set for themselves (24 December 2026), as far as they matter here. */
+const RULES = "default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; style-src 'unsafe-inline' https:; frame-src 'self' blob:; object-src blob:";
 
 export interface Portal { server: Server; port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Logged-in tabs that have finished opening. */ ready: number; close(): Promise<void> }
 
@@ -55,9 +73,13 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
   const portal = { scenario: { ...NORMAL, ...changes }, hits: [] as string[], clicks: [] as string[], ready: 0 } as Portal;
   const server = createServer((request, response) => {
     const url = new URL(request.url!, "http://x");
-    const send = (type: string, body: string, status = 200) => response.writeHead(status, { "content-type": `${type}; charset=utf-8`, "cache-control": "no-store" }).end(body);
+    const send = (type: string, body: string, status = 200) => response.writeHead(status, { "content-type": `${type}; charset=utf-8`, "cache-control": "no-store", "content-security-policy": RULES }).end(body);
     if (url.pathname === "/scenario") return send("application/json", JSON.stringify(portal.scenario));
     if (url.pathname === "/data") return void setTimeout(() => send("text/plain", ""), Number(url.searchParams.get("ms")));
+    if (url.pathname === "/document") {
+      const { file } = portal.scenario;
+      return void setTimeout(() => (file === "none" ? send("text/plain", "", 500) : send("text/plain", FILES[file].toString("base64"))), portal.scenario.fileDelay);
+    }
     if (url.pathname === "/ready") { portal.ready++; return send("text/plain", ""); }
     if (url.pathname === "/click") { portal.clicks.push(url.searchParams.get("name")!); return send("text/plain", ""); }
     portal.hits.push(`${request.headers.host}${url.pathname}`);
@@ -66,9 +88,9 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
     if (url.pathname === "/v2/") return send("text/html", "<h1>La Meva Salut</h1>");
     if (request.headers.host!.startsWith("localhost")) return send("text/html", login(portal.port));
     if (url.pathname === "/v2/logout") return send("text/html", "<h1>Has tancat la sessió correctament.</h1>");
-    if (portal.scenario.stalled && /medicacio|agenda/.test(url.pathname)) return;
+    if (portal.scenario.stalled && /medicacio|agenda|informes/.test(url.pathname)) return;
     if (url.pathname.startsWith("/group/cps/")) return send("text/html", `<h1>${SECRET.heading}</h1><table><tr><td>${SECRET.medA}</td></tr></table>`);
-    if (portal.scenario.screen === "refused" && portal.scenario.loggedIn && /medicacio|agenda/.test(url.pathname)) return send("text/html", "<h1>403 Forbidden</h1>", 403);
+    if (portal.scenario.screen === "refused" && portal.scenario.loggedIn && /medicacio|agenda|informes/.test(url.pathname)) return send("text/html", "<h1>403 Forbidden</h1>", 403);
     send("text/html", `<!doctype html><meta charset="utf-8"><title>${SECRET.person}</title><body><script>var SECRET=${JSON.stringify(SECRET)},PORT=${portal.port};(${app.toString()})()</script>`);
   });
   await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
@@ -256,6 +278,53 @@ function app(this: void) {
       el("div", {}, el("p", {}, t("Per modificar la cita, contacta amb el centre.", "")), el("div", {}, el("p", {}, t("Telèfon de contacte", "Teléfono de contacto")), el("p", {}, "+00 000 222")), el("div", {}, el("p", {}, t("Centre que ha programat la cita", "Centro que te ha programado la cita")), el("p", {}, S.centre!))));
   }
 
+  /** Fetches the document and saves it, step by step as LMS's own code does. */
+  async function save(title: string) {
+    if (s.swapAtFile) sessionStorage.ward = "1";
+    if (s.signsOut) {
+      history.replaceState(null, "", "/v2/ajuda/entrar");
+      setTimeout(() => track(/native code/.test(String(URL.createObjectURL)) ? "page is clean" : "page is still hooked"), 700);
+    }
+    const answer = await fetch("/document");
+    if (!answer.ok) return;
+    const bytes = Uint8Array.from(atob(await answer.text()), (c) => c.charCodeAt(0));
+    const address = URL.createObjectURL(new Blob([bytes.buffer], { type: "application/pdf" }));
+    const link = document.createElement("a");
+    link.href = address; link.download = `${title}_ZIMB0000_20311102.pdf`; link.style.display = "none";
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(address), 6e4);
+    track("saved");
+  }
+  /** 10 to a page. Every page is asked for anew, with a loading sign meanwhile. */
+  async function reportList(root: HTMLElement, me: number, at = 1) {
+    const button = (label: string, name: string, to: number, off: boolean) => { const b = el("button", { type: "button", "aria-label": label, onclick: () => { track(name); void reportList(root, me, to); } }, "»") as HTMLButtonElement; b.disabled = off; return b; };
+    const file = (kind: string, title: string, action: string) => el("div", {}, el("label", { "aria-label": `${kind} - ${title}` }, `${kind} - ${title}`),
+      el("div", { tabindex: "-1" }, el("div", {}, el("p", {}, kind), el("div", {}, el("div", { onclick: () => track(action) }, el("a", { "aria-label": `${kind} - ${title}`, onclick: (e: Event) => { e.stopPropagation(); track(`${action} ${title}`); if (action === "Descarregar") void save(title); } }, el("div", {}, el("span", {}, action))))))));
+    const page = (...kids: Node[]) => root.replaceChildren(el("main", {}, el("h1", {}, s.brokenTitle ? "Una altra cosa" : t("Informes i resultats", "Informes y resultados")),
+      el("div", {}, el("p", {}, t("Consulta i descarrega els teus informes clínics.", "Consulta y descarga tus informes clínicos.")), el("div", { role: "status" }, el("p", {}, t("Recorda que la interpretació.", "Recuerda que la interpretación.")))),
+      el("section", { "aria-label": "Filtres d'informes" }, el("div", {}, el("label", {}, t("Des de", "Desde")), el("input", { value: "24/12/2029" }), el("button", { role: "combobox" }, t("Tipus d'informe", "Tipo de informe")))),
+      ...(s.filter ? [] : [el("p", {}, t("Mostrant resultats des de 24/12/2029 fins a 24/12/2031", "Mostrando resultados desde el 24/12/2029 hasta el 24/12/2031"))]),
+      ...kids, el("div", { role: "status" }, el("p", {}, t("Si trobes a faltar algun informe o arxiu d'imatge, posa't en contacte amb el centre on et van atendre.", "Si no encuentras algún informe o archivo de imagen, ponte en contacto con el centro donde te atendieron.")))));
+    page(el("div", { role: "progressbar" }));
+    await wait(s.delay);
+    if (me !== run) return;
+    if (s.error) return page(el("div", { role: "alert" }, el("p", {}, t("Error de comunicació amb el sistema.", "Error de comunicación con el sistema."))));
+    const total = s.reports + (s.newReport && at > 1 ? 1 : 0) + (s.onTop ? 1 : 0);
+    if (!total) return page(el("div", {}, el("h3", {}, s.emptyText ?? t("Actualment, no consta cap informe clínic ni cap arxiu de prova diagnòstica d'imatge a la teva història clínica.", "Actualmente, no consta ningún informe clínico ni ningún archivo de prueba diagnóstica de imagen en tu historia clínica.")), el("p", {})));
+    const last = Math.ceil(total / 10);
+    const cards = Array.from({ length: Math.min(10, total - (at - 1) * 10) }, (_, k) => {
+      const n = (at - 1) * 10 + k + 1;
+      const was = s.onTop ? n - 1 : n;
+      const title = nasty(`${S.report} ${s.twins && was === 3 ? 2 : was}`);
+      const bare = s.bareReport && n === 2;
+      if (s.oddReport && n === 2) return el("div", {}, el("strong", {}, title));
+      return el("div", {}, el("div", {}, el("span", {}, bare ? "" : `0${1 + ((s.twins ? 2 : n) % 9)}/11/2031`), el("p", {}, title), el("p", {}, bare ? "" : `${S.centre} - ${S.laboratory}`)),
+        el("div", {}, ...(bare ? [] : [file(t("Document", "Documento"), title, "Descarregar")]), ...(n === 3 ? [file(t("Imatge", "Imagen"), title, "Visualitzar")] : [])));
+    });
+    page(el("div", {}, ...cards), el("div", {}, el("div", {}, button("Primera pàgina", "first", 1, at === 1), button("Pàgina anterior", "previous", at - 1, at === 1), el("p", {}, String(at)), button("Pàgina següent", "next page", at + 1, at === last), button("Última pàgina", "last", last, at === last)),
+      ...(s.uncounted ? [] : [el("p", {}, `(Mostrant ${Math.min(at * 10, total)} de ${total})`)])));
+  }
+
   async function render() {
     const me = ++run;
     await load();
@@ -283,6 +352,7 @@ function app(this: void) {
     if (s.screen === "unknown") return root.replaceChildren(el("h1", {}, S.heading!), el("p", {}, S.medA!));
     if (path() === "/medicacio") return medList(root, me);
     if (path() === "/medicacio/medicacio-detall") return medDetail(root, me);
+    if (path() === "/informacio-clinica/informes") return reportList(root, me);
     if (path() === "/cites-agenda/agenda") return agenda(root, me);
     if (path() === "/cites-agenda/agenda/detall-cita") return visit(root, me);
   }

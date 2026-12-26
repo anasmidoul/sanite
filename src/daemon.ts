@@ -4,15 +4,18 @@ import { Chrome } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { codeOf, type ErrorCode, SaludError } from "./errors.ts";
 import { claim, cleanLeftovers, destroy, socketPath } from "./files.ts";
+import { type Screen, SCREENS } from "./labels.ts";
 import { Lms, type Person } from "./lms.ts";
 
-/** The only things the socket accepts. */
-export const COMMANDS = ["status", "meds", "appointments", "inspect meds", "inspect appointments", "logout"] as const;
-export type Command = (typeof COMMANDS)[number];
+/** The only things the socket accepts, besides one report by its number. */
+export const COMMANDS = ["status", ...SCREENS, "inspect meds", "inspect appointments", "inspect reports", "logout"] as const;
+export type Command = (typeof COMMANDS)[number] | `reports ${number}` | `reports ${number} window`;
+const REPORT = /^reports ([1-9]\d{0,3})( window)?$/;
+export const isCommand = (text: string): text is Command => (COMMANDS as readonly string[]).includes(text) || REPORT.test(text);
 
 /** What "salud login" sends over its private channel to the process it started. */
 export type LoginMessage = "attach" | "confirm" | "keep";
-export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode };
+export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode; count?: number };
 
 export interface Status { state: "waiting for login" | "not confirmed" | "open"; minutesLeft: number }
 
@@ -81,10 +84,13 @@ export async function runDaemon(options: Options): Promise<void> {
     if (command === "logout") return (leaving ??= logOut()); // A second logout waits for the first.
     if (leaving) throw new SaludError("session_closed");
     if (state === "waiting for login") throw new SaludError("login_unfinished");
-    if (command === "inspect meds" || command === "inspect appointments") return exclusive((l) => l.inspect(command === "inspect meds" ? "meds" : "appointments"));
+    const inspected = SCREENS.find((s) => command === `inspect ${s}`);
+    if (inspected) return exclusive((l) => l.inspect(inspected));
     const confirmed = person;
     if (!confirmed) throw new SaludError("person_unclear");
-    return exclusive((l) => l.read(command, confirmed));
+    const report = REPORT.exec(command);
+    if (report) return exclusive((l) => l.openReport(Number(report[1]), Boolean(report[2]), confirmed));
+    return exclusive((l) => l.read(command as Screen, confirmed));
   }
 
   async function logOut(): Promise<{ lmsLogout: boolean | null }> {
@@ -109,15 +115,15 @@ export async function runDaemon(options: Options): Promise<void> {
       if (input.length > 64) return socket.destroy();
       if (!input.endsWith("\n")) return;
       socket.removeAllListeners("data").resume();
-      const command = COMMANDS.find((c) => `${c}\n` === input);
-      if (!command) return socket.destroy();
+      const command = input.slice(0, -1);
+      if (!isCommand(command)) return socket.destroy();
       owns = !running && command !== "status" && command !== "logout";
       let result: Reply;
       try {
         if (overLimit()) throw new SaludError("session_closed"); // After a sleep, this can come before the timer.
         result = { ok: true, data: await handle(command) };
       } catch (error) {
-        result = { ok: false, error: ending || leaving ? "session_closed" : codeOf(error) };
+        result = ending || leaving ? { ok: false, error: "session_closed" } : { ok: false, error: codeOf(error), count: error instanceof SaludError ? error.count : undefined };
       }
       owns = false;
       const send = () => new Promise<void>((resolve) => { socket.once("close", () => resolve()).end(JSON.stringify(result)); setTimeout(resolve, 1000); });
