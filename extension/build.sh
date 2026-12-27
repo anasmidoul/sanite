@@ -37,4 +37,5 @@ unzip -q "$out/salud.mcpb" -d "$out/a try"
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"build","version":"0"}}}' |
   env -i HOME="$out/a try" PATH=/usr/bin:/bin /bin/sh "$out/a try/salud" mcp | grep -q '"serverInfo"'
 rm -rf "$out/a try"
+rm -rf "$out/salud" "$out"/node-*
 ls -lh "$out/salud.mcpb"

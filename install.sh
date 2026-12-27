@@ -29,12 +29,12 @@ main() {
     *":$bin:"*) ;;
     *)
       path='export PATH="$HOME/.local/bin:$PATH"'
-      case ${SHELL:-} in
-        */zsh)
-          grep -qsF "$path" "$HOME/.zshrc" || printf '\n%s\n' "$path" >> "$HOME/.zshrc"
-          echo "Open a new Terminal window first, so that it knows the command." ;;
-        *) echo "Add this line to the settings file of your shell: $path" ;;
-      esac ;;
+      rc=${ZDOTDIR:-$HOME}/.zshrc
+      if [ "${SHELL##*/}" = zsh ] && { grep -qsF "$path" "$rc" || printf '\n%s\n' "$path" >> "$rc"; } 2> /dev/null; then
+        echo "Open a new Terminal window first, so that it knows the command."
+      else
+        echo "Add this line to the settings file of your shell: $path"
+      fi ;;
   esac
   echo "In the terminal:     salud regions"
   echo "With Claude Code:    claude mcp add --scope user salud -- ~/.local/bin/salud mcp"

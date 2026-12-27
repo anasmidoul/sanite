@@ -64,16 +64,16 @@ Què pot fer i què no cada portal és a la [guia completa](docs/guide.ca.md#alt
 
 ## Instal·lació
 
-Necessites un Mac amb macOS 13.5 o posterior i [Google Chrome](https://www.google.com/chrome). Res més.
+Necessites un Mac amb macOS 13.5 o posterior i [Google Chrome](https://www.google.com/chrome). No necessites Node.js.
 
 ### A l'aplicació Claude
 
-1. Descarrega **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (uns 90 MB).
+1. Necessites l'[aplicació Claude per a Mac](https://claude.ai/download). Descarrega **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (uns 90 MB).
 2. Obre aquell fitxer. L'aplicació Claude et mostra què és. Prem **Install** (Instal·la).
 3. Demana: «Soc de Madrid. Ensenya'm les meves properes visites».
 
 Si no s'obre, ves a l'aplicació Claude a Settings > Extensions > Advanced settings > Install Extension i tria el fitxer.
-Per actualitzar-la, tanca la sessió i fes el mateix amb el fitxer nou. Per treure-la, fes servir Settings > Extensions.
+Per actualitzar-la, tanca la sessió i fes el mateix amb el fitxer nou. Per treure-la, tanca abans la sessió i fes servir Settings > Extensions.
 
 ### Al terminal
 
@@ -84,7 +84,7 @@ curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/inst
 ```
 
 Obre una finestra nova de Terminal i escriu `salud regions`. Enumera els portals.
-Per actualitzar-la, tanca la sessió i enganxa la línia una altra vegada. Per treure-la: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`, i la línia amb `.local/bin` de `~/.zshrc` si res més no la fa servir.
+Per actualitzar-la, tanca la sessió i enganxa la línia una altra vegada. Per treure-la, tanca abans la sessió i després: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`, i la línia amb `.local/bin` de `~/.zshrc` si res més no la fa servir.
 
 ### A Claude Code o Codex
 
@@ -98,8 +98,8 @@ Per a **Codex**, afegeix això a `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.salud]
-command = "salud"
-args = ["mcp"]
+command = "/bin/sh"
+args = ["-c", "exec \"$HOME/.local/bin/salud\" mcp"]
 tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```

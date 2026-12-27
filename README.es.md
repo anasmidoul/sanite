@@ -64,16 +64,16 @@ Qué puede y qué no puede hacer cada portal está en la [guía completa](docs/g
 
 ## Instalación
 
-Necesitas un Mac con macOS 13.5 o posterior y [Google Chrome](https://www.google.com/chrome). Nada más.
+Necesitas un Mac con macOS 13.5 o posterior y [Google Chrome](https://www.google.com/chrome). No necesitas Node.js.
 
 ### En la aplicación Claude
 
-1. Descarga **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (unos 90 MB).
+1. Necesitas la [aplicación Claude para Mac](https://claude.ai/download). Descarga **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (unos 90 MB).
 2. Abre ese archivo. La aplicación Claude te muestra qué es. Pulsa **Install** (Instalar).
 3. Pide: «Soy de Madrid. Enséñame mis próximas citas».
 
 Si no se abre, ve en la aplicación Claude a Settings > Extensions > Advanced settings > Install Extension y elige el archivo.
-Para actualizarla, cierra la sesión y haz lo mismo con el archivo nuevo. Para quitarla, usa Settings > Extensions.
+Para actualizarla, cierra la sesión y haz lo mismo con el archivo nuevo. Para quitarla, cierra antes la sesión y usa Settings > Extensions.
 
 ### En el terminal
 
@@ -84,7 +84,7 @@ curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/inst
 ```
 
 Abre una ventana nueva de Terminal y escribe `salud regions`. Enumera los portales.
-Para actualizarla, cierra la sesión y pega la línea otra vez. Para quitarla: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`, y la línea con `.local/bin` de `~/.zshrc` si nada más la usa.
+Para actualizarla, cierra la sesión y pega la línea otra vez. Para quitarla, cierra antes la sesión y después: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`, y la línea con `.local/bin` de `~/.zshrc` si nada más la usa.
 
 ### En Claude Code o Codex
 
@@ -98,8 +98,8 @@ Para **Codex**, añade esto a `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.salud]
-command = "salud"
-args = ["mcp"]
+command = "/bin/sh"
+args = ["-c", "exec \"$HOME/.local/bin/salud\" mcp"]
 tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```

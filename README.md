@@ -62,16 +62,16 @@ What each portal can and cannot do is in the [full guide](docs/guide.md#other-re
 
 ## Install
 
-You need a Mac with macOS 13.5 or later, and [Google Chrome](https://www.google.com/chrome). Nothing else.
+You need a Mac with macOS 13.5 or later, and [Google Chrome](https://www.google.com/chrome). You do not need Node.js.
 
 ### In the Claude app
 
-1. Download **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (about 90 MB).
+1. You need the [Claude app for Mac](https://claude.ai/download). Download **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (about 90 MB).
 2. Open that file. The Claude app shows what it is. Press **Install**.
 3. Ask: "I'm in Madrid. Show me my next visits".
 
 If it does not open, go to Settings > Extensions > Advanced settings > Install Extension in the Claude app, and choose the file.
-To update it, log out and do the same with the new file. To remove it, use Settings > Extensions.
+To update it, log out and do the same with the new file. To remove it, log out first, and then use Settings > Extensions.
 
 ### In the terminal
 
@@ -82,7 +82,7 @@ curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/inst
 ```
 
 Open a new Terminal window and type `salud regions`. It lists the portals.
-To update it, log out and paste the line again. To remove it: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`, and the line with `.local/bin` in `~/.zshrc` if nothing else uses it.
+To update it, log out and paste the line again. To remove it, log out first, and then: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`, and the line with `.local/bin` in `~/.zshrc` if nothing else uses it.
 
 ### In Claude Code or Codex
 
@@ -96,8 +96,8 @@ For **Codex**, add this to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.salud]
-command = "salud"
-args = ["mcp"]
+command = "/bin/sh"
+args = ["-c", "exec \"$HOME/.local/bin/salud\" mcp"]
 tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
