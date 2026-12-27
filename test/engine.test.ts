@@ -6,7 +6,7 @@ import { client, read, sleep, until } from "./harness.ts";
 import { pdf, TABLE } from "./pdfs.ts";
 import { small as world } from "./region.ts";
 
-const button = (name: string, more: Partial<Control> = {}): Control => ({ number: 1, name, kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, opens: false, ...more });
+const button = (name: string, more: Partial<Control> = {}): Control => ({ number: 1, name, hint: "", kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, opens: false, ...more });
 
 test("what a button may do is judged by its words, and what nobody knows needs a yes", () => {
   const of = (list: (string | Control)[], region = {}) => list.map((c) => risk(typeof c === "string" ? button(c) : c, region));
@@ -23,10 +23,17 @@ test("what a button may do is judged by its words, and what nobody knows needs a
   all("never", ["Ocultar informe", "Cambiar de médico", "Canviar de metge", "Cerrar sesión", "Tancar sessió", "Desconectar", "Donante de órganos", "Voluntades anticipadas", "Firmar", "Modificar mis datos", "Cambiar contraseña", "Mantener sesión", "Encuesta de satisfacción", "Pagar"]);
   all("never", [button("Ver", { outside: true }), button("Ver", { barred: true }), button("Foto", { kind: "file" }), button("no words, under \"Oculto\"", { kind: "choice" })]);
   all("free", [button("Citas", { kind: "link" }), button("Motivo", { kind: "field" }), button("Fiebre", { kind: "choice" })]);
-  all("yes", [button("Ir", { kind: "link", acts: true }), button("Acepto las condiciones", { kind: "choice" }), button("Anular", { kind: "link" })]);
+  all("yes", [button("Ir", { kind: "link", acts: true }), button("Acepto las condiciones", { kind: "choice" }), button("Anular", { kind: "link" }), button("no words, under \"09:20\"", { kind: "choice" })]);
+  // Links whose words say that they do something, or that nobody knows.
+  all("yes", ["Renunciar a la cita", "Quitar", "Desistir", "Dejar la cita", "Aplazar", "Validar", "Escoger esta hora", "10 30", "An\u00adular", "Zimbrar la cita", "Apuntarme"].map((name) => button(name, { kind: "link" })));
+  all("free", ["Consultar mis citas", "Acceder a mi historia", "Ver informe", "Mis citas", "Mostrar"].map((name) => button(name, { kind: "link" })));
+  all("yes", ["Cerrar cita", "Cerrar la visita"]);
+  all("free", ["Cerrar", "Cerrar ventana"]);
+  all("free", [button("Elegir centro", { kind: "choice" })]);
   all("free", ["Continuar"], { steps: ["CONTINUAR"] });
   all("never", ["Continuar"], { steps: ["Continuar"], never: ["continuar"] });
-  all("never", [button("Entrar", { under: "Oculto" })], { neverUnder: ["Oculto"] });
+  all("yes", [button("Entrar", { under: "Obtener copia u ocultar" })], { neverUnder: ["Ocultar"] });
+  all("never", [button("Entrar", { under: "Oculto" }), button("Solicitar", { under: "Peticiones pendientes: 2" })], { neverUnder: ["Oculto", "Peticiones pendientes"] });
 });
 
 describe("the engine for other regions", { concurrency: 2 }, () => {
@@ -163,7 +170,7 @@ describe("the engine for other regions", { concurrency: 2 }, () => {
       assert.equal(read(await call("log_in")).outcome, "other_region");
       assert.match((await call("list_prescriptions")).content[0]!.text, /does not work in this session/);
       const seen = read(await call("open_part", { part: "appointments" }));
-      assert.deepEqual([seen.text, seen.needsYes], [["# Citas", "Cita del 3 de mayo", "[1: Anular]"], [1]]);
+      assert.deepEqual([seen.text, seen.needsYes], [["# Citas", "Cita del 3 de mayo", "[1: Anular]"], ["1: Anular"]]);
       const press = { page: seen.page, number: 1 };
       assert.match((await call("press_button", press)).content[0]!.text, /Nothing was pressed: that button can change something/);
       assert.match(read(await call("press_button", { ...press, patientSaidYes: true })).notes.join(" "), /UNKNOWN/);

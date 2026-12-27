@@ -1,0 +1,11 @@
+// Invented page. Menu words, windows and shapes follow the public pages; everything after the login is a guess.
+const aud = "/csonline/aud/citas/";
+const strong = (to) => `href="#" onclick="${window.LOW ? "el('zona').style.display='block'" : `load(()=>{location.href='/csonline/${to}.xhtml'})`};return false"`;
+const el = (id) => document.getElementById(id);
+function load(then) { el("wait").style.display = "block"; setTimeout(() => { then(); el("wait").style.display = "none"; }, 700); }
+const group = (name, ...links) => `<li><a href="#" onclick="this.nextElementSibling.classList.toggle('open');return false">${name}</a><ul class="dropdown-menu">${links.map((l) => `<li>${l}</li>`).join("")}</ul></li>`;
+document.write(`<meta charset="utf-8"><title>CSOnline Extremadura</title><style>.ui-dialog,.ui-blockui-content,.dropdown-menu{display:none}.dropdown-menu.open{display:block}.ui-dialog{position:fixed;top:0;left:0;width:90%;height:500px;background:#fff}</style>
+<ul>${group("GESTIÓN DE CITAS", `<a href="${aud}tipoCita.xhtml">Pedir nueva cita</a>`, `<a href="${aud}consultarCitas.xhtml">Citas planificadas</a>`)}${group("MI HISTORIAL CLÍNICO", `<a ${strong("a/historia")}>Mi historia clínica</a>`, `<a ${strong("a/informes")}>Informes</a>`, `<a ${strong("a/laboratorio")}>Resultados de laboratorio</a>`)}</ul>
+<div id="zona" class="ui-dialog" role="dialog"><span class="ui-dialog-title">Acceso a zona segura</span><p>Para acceder a la opción es necesario que se identifique.</p><button>Certificado Digital</button><button>Cl@ve</button><button onclick="el('zona').style.display='none'">CANCELAR</button></div>
+<div class="ui-dialog" role="dialog"><span class="ui-dialog-title">Notificaciones</span><table><tr><td>No se encontraron registros.</td></tr></table></div>
+<div id="wait" class="ui-blockui-content ui-widget">CARGANDO</div>`);

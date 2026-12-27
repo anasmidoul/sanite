@@ -1,0 +1,6 @@
+<!-- Invented. A row puts its text on the page only when it is opened. -->
+<!doctype html><title>miSCS</title><script src="/nav.js"></script><h2>Tus medicamentos</h2><div id="l"><p>Aún no tienes ningún medicamento en tu lista.</p></div>
+<script>l.insertAdjacentHTML("beforeend", WAIT); setTimeout(() => {
+  l.innerHTML = ["INVENTOPRIL 10 MG", "FICTICILINA 500 MG"].map((m) => `<div class="v-expansion-panel"><button class="v-expansion-panel-title" aria-expanded="false">${m}</button></div>`).join("");
+  for (const b of l.querySelectorAll("button")) b.onclick = () => { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", !open); if (open) b.nextSibling.remove(); else b.insertAdjacentHTML("afterend", `<div><p>Próxima entrega 15/05/2033 de ${b.textContent}</p><div class="v-selection-control"><input type="checkbox" id="t"><label for="t">Toma de las 9</label></div><button>Renovar receta</button></div>`); };
+}, 900);</script>

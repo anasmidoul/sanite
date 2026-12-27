@@ -1,0 +1,17 @@
+<!-- Invented test page. The structure is a guess from the public scripts and texts; people, centres and dates are invented. --><!doctype html><html lang="es"><meta charset="utf-8"><title>SaludInforma</title><style>.popup{display:none;position:fixed;top:80px;left:80px;width:420px;height:220px;background:#fff;border:1px solid;z-index:2}#lean_overlay{display:none;position:fixed;inset:0;z-index:1;background:#0008}.cita a,.cabecera a{display:inline-block;width:20px;height:20px;background:#c00}</style>
+<header><h1>Cita en atención primaria / especializada</h1><a class="bSalir" href="/CitaPreviaTotem/startExit.htm">Salir</a></header><p>LUCÍA PRUEBA INVENTADA</p>
+<h2>Atención primaria</h2><div id="citas_pendientes"><div class="cuerpo">
+<div class="cita"><div class="fechaCita">12/04/2033</div><div>10:20</div><div class="actoCita">Médico de familia</div><div class="icono_eliminar"><a href="#" title="Anular cita" onclick="ask('eliminar','Si continúa se anulará la cita','12/04/2033 a las 10:20h');return false"></a></div></div>
+<div class="cita"><div class="fechaCita">21/04/2033</div><div>09:05</div><div class="actoCita">Enfermería</div><div class="icono_eliminar"><a href="#" onclick="ask('eliminar','Si continúa se anulará la cita','21/04/2033 a las 09:05h');return false"></a></div></div></div></div>
+<h2>Atención especializada</h2><div id="citas_especializada"><div class="cita"><div class="fechaCita">30/05/2033</div><div>12:00</div><div class="actoCita">Oftalmología</div>
+<div class="icono_eliminar"><a href="#" title="Solicitar anulación" onclick="ask('eliminarEspecializada','Si continúa se solicitará la anulación de la cita','30/05/2033 a las 12:00h');return false"></a></div><div class="icono_modificar"><a href="#" title="Solicitar modificación"></a></div><div class="icono_telefonica"><a href="#" title="Cambiar a telefónica"></a></div></div></div>
+<h2>Citas pasadas</h2><div id="citas_pasadas"><div class="cita">15/01/2033 Enfermería</div></div>
+<a id="btnSolicitar" href="/book.html">Solicitar cita</a>
+<div id="eliminar" class="popup"><p></p><input type="button" class="boton buttonNoOk" value="Cancelar"><input type="button" class="boton buttonOk" value="Aceptar"></div>
+<div id="eliminarEspecializada" class="popup"><p></p><input type="button" class="boton buttonNoOk" value="Cancelar"><input type="button" class="boton buttonOk" value="Aceptar"></div><div id="lean_overlay"></div><p id="log"></p>
+<script>
+// Each opening adds one more answer to the same buttons, as on the site: opened twice, one press answers for both visits.
+function ask(id,words,visit){const d=document.getElementById(id);d.querySelector("p").textContent=words+": "+visit+". ¿Desea continuar?";d.style.display=lean_overlay.style.display="block";
+d.querySelector(".buttonNoOk").addEventListener("click",()=>{d.style.display=lean_overlay.style.display="none"});
+d.querySelector(".buttonOk").addEventListener("click",()=>{d.style.display=lean_overlay.style.display="none";fetch("/CitaPreviaTotem/citaprevia/anulacita.htm");log.textContent+=" Texto inventado: "+visit+"."})}
+</script>

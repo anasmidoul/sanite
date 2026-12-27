@@ -37,9 +37,13 @@ export class Chrome {
   /** The network requests now running, by the number that Chrome gives them, and since when nothing changed there. Only counted if somebody turned that on. */
   readonly running = new Map<string, number>();
   lastRequest = 0;
+  /** The files that pages saved, by the number that Chrome gives them. Undefined: still on its way. Null: stopped. Chrome also saves files of its own in that folder, and they are not here. */
+  readonly files = new Map<string, string | null | undefined>();
   /** A question of the browser itself, such as "Are you sure?", that a page waits for. */
   dialog: { type: string; message: string } | undefined;
   onDialog: (() => void) | undefined;
+  /** The documents that came as the answer to a form. Asked for again, their address gives something else. */
+  readonly posted = new Set<string>();
 
   private constructor(process: ChildProcess, limit: number) {
     this.process = process;
@@ -65,7 +69,8 @@ export class Chrome {
     mkdirSync(downloads, { mode: 0o700 });
     writeFileSync(`${profile}/Default/Preferences`, JSON.stringify({
       credentials_enable_service: false,
-      profile: { password_manager_enabled: false },
+      // Without the second one Chrome asks before a third document, in a window that is out of sight.
+      profile: { password_manager_enabled: false, default_content_setting_values: { automatic_downloads: 1 } },
       autofill: { profile_enabled: false, credit_card_enabled: false },
       download: { default_directory: downloads, prompt_for_download: false },
       savefile: { default_directory: downloads },
@@ -121,7 +126,7 @@ export class Chrome {
       const message = JSON.parse(Buffer.concat([...this.#buffer, chunk.subarray(from, end)]).toString());
       this.#buffer = [];
       from = end + 1;
-      // Events are dropped, because their addresses could hold login codes. This one carries no address, and of the ones in #note only a number, a time and the browser's own question are kept.
+      // Events are dropped, because their addresses could hold login codes. This one carries no address, and of the ones in #note only numbers, a time, whether a form was sent and the browser's own question are kept.
       if (message.method === "Page.lifecycleEvent" && message.params.name === "networkIdle") this.idle.set(message.params.loaderId, Date.now());
       this.#note(message.method, message.params);
       const waiter = this.#waiting.get(message.id);
@@ -135,10 +140,15 @@ export class Chrome {
 
   #note(method: string | undefined, params: any) {
     if (method === "Network.requestWillBeSent" && /^(EventSource|WebSocket|Ping)$/.test(params.type)) return; // Lines that a page keeps open.
+    if (method === "Network.requestWillBeSent" && params.type === "Document") { if (params.request.method === "POST") this.posted.add(params.frameId); else this.posted.delete(params.frameId); }
     if (method === "Network.requestWillBeSent") this.running.set(params.requestId, Date.now());
     else if (method === "Network.loadingFinished" || method === "Network.loadingFailed") this.running.delete(params.requestId);
-    else if (method === "Browser.downloadWillBegin") this.running.set(params.guid, Date.now());
-    else if (method === "Browser.downloadProgress") { if (params.state !== "inProgress") this.running.delete(params.guid); }
+    else if (method === "Browser.downloadWillBegin") { this.running.set(params.guid, Date.now()); this.files.set(params.guid, undefined); }
+    else if (method === "Browser.downloadProgress") {
+      if (params.state === "inProgress") return;
+      this.running.delete(params.guid);
+      this.files.set(params.guid, params.state === "completed" ? params.filePath : null);
+    }
     else if (method === "Page.javascriptDialogOpening") {
       this.dialog = { type: params.type, message: params.message };
       this.onDialog?.();

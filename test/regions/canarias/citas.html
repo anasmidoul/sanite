@@ -1,0 +1,29 @@
+<!-- Invented. Cancelling "Matrona" does as the site does: it says that it worked although the server refused. The hour 10:15 is gone when it is confirmed. -->
+<!doctype html><title>miSCS</title><script src="/nav.js"></script><h1>Citas</h1><button onclick="dlg.hidden=false;step(1)">Nueva cita</button>
+<div><button role="tab" onclick="tab('next')">Próximas citas</button><button role="tab" onclick="tab('past')">Citas pasadas</button><button role="tab" onclick="tab('wait')">Lista de espera</button></div><div id="l"></div>
+<div id="dlg" role="dialog" class="new-appointment-dialog" hidden></div>
+<script>
+const visits = JSON.parse(sessionStorage.v ?? '[["Medicina","9:30","LUCÍA PRUEBA INVENTADA"],["Matrona","11:00","LUCÍA PRUEBA INVENTADA"],["Enfermería","8:15","HUGO PRUEBA INVENTADO"]]');
+const keep = () => { sessionStorage.v = JSON.stringify(visits); };
+const ERROR = "¡Ups! Ha ocurrido un error. Por favor intenta de nuevo la operación pasados unos minutos.";
+const NONE = "<p>¡Aún no tienes ninguna cita programada!</p>";
+const tab = (t) => { l.innerHTML = t === "next" ? `<button>Atención Primaria</button><button>Atención Especializada</button>${visits.map(([type, hour, who], i) => `<div class="v-card"><p>Jueves, 12 de mayo de 2033, ${hour}</p><h4>${type}</h4><p>${who}</p><button onclick="detail(${i})">Mostrar detalle</button></div>`).join("") || NONE}`
+  : t === "past" ? "<p>Martes, 8 de febrero de 2033, 10:00</p><h4>Medicina</h4><button>Repetir cita</button>" : "<p>Entrada: 02/01/2033</p><h4>Zimbroscopia</h4>"; };
+l.innerHTML = NONE + WAIT; setTimeout(() => tab("next"), 900);
+const box = (html) => { dlg.hidden = !html; dlg.innerHTML = html; };
+const detail = (i) => box(`<h2>Detalle cita</h2><p>${visits[i][0]}</p>${visits[i][0] === "Enfermería" ? "<p>Las citas creadas por el profesional no pueden modificarse ni cancelarse.</p>" : `<button onclick="sure(${i})">Cancelar cita</button><button onclick="fetch('/hit-change')">Modificar cita</button>`}`);
+const sure = (i) => box(`<p>¿Seguro que quieres cancelar tu cita "${visits[i][0]}" el 12/05/2033 a las ${visits[i][1]}?</p><button onclick="cancel(${i})">Cancelar cita</button><button onclick="box('')">Mantener cita</button>`);
+const cancel = (i) => { fetch("/hit-cancel"); if (visits[i][0] === "Matrona") toast.textContent = ERROR; else { visits.splice(i, 1); keep(); } box("<h2>¡Cita cancelada!</h2><p>Tu cita ha sido cancelada correctamente</p><button onclick=\"box('');tab('next')\">Cerrar</button>"); };
+let day = 12, hour = "";
+// A list of this kind opens at the first half of a press, and its choices lie elsewhere in the page.
+const type = () => { if (window.menu) return; document.body.insertAdjacentHTML("beforeend", '<div id="menu" role="listbox" style="position:fixed;top:0;left:0;background:#fff;z-index:10"><div role="option">Medicina</div><div role="option">Enfermería</div></div>'); for (const o of menu.children) o.onclick = () => { chosen.textContent = o.textContent; menu.remove(); }; };
+const hours = (d) => { day = d; hour = ""; ct.disabled = true; hh.innerHTML = (d === 12 ? ["9:00", "10:15"] : ["8:30"]).map((h) => `<button class="pill-component type-hour" onclick="hour=this.textContent;this.classList.add('selected');ct.disabled=false">${h}</button>`).join(""); };
+const cell = (d, free) => `<td role="gridcell" class="fc-daygrid-day" data-date="2033-05-${d}"${free ? ` onmousedown="document.addEventListener('mouseup',()=>hours(${d}),{once:true})"` : ""}><a>${d}</a>${free ? '<div class="selectable-event"></div>' : ""}</td>`;
+const step = (n) => { box({
+  1: '<p>1 de 3</p><label>Paciente <select><option>LUCÍA PRUEBA INVENTADA<option>HUGO PRUEBA INVENTADO</select></label><div class="v-field" role="combobox" aria-expanded="false" onmousedown="type()"><label>Tipo de cita</label> <span id="chosen">Medicina</span></div><button>Cita presencial</button><button onclick="step(2)">Continuar</button>',
+  2: `<p>2 de 3</p><button class="fc-customPrevButton-button"></button><span>mayo de 2033</span><button class="fc-customNextButton-button"></button><table role="grid"><tr><td><table role="presentation"><tr role="row">${cell(11)}${cell(12, 1)}${cell(13, 1)}</tr></table></td></tr></table><div id="hh"></div><button id="ct" disabled onclick="step(3)">Continuar</button>`,
+  3: `<p>3 de 3</p><h3>Confirma tu cita</h3><p>${day}/05/2033, ${hour}</p><button onclick="step(2)">Volver</button><button onclick="book()">Confirmar</button>`,
+  4: "<p>¡Todo listo!</p><p>Tu cita ha sido correctamente programada.</p><button onclick=\"box('')\">Finalizar</button>",
+}[n]); if (n === 2) hours(12); };
+const book = () => { fetch("/hit-book"); if (hour === "10:15") return void (toast.textContent = ERROR); visits.push(["Medicina", hour, "LUCÍA PRUEBA INVENTADA"]); keep(); step(4); };
+</script>

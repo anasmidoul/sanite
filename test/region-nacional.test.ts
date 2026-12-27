@@ -25,7 +25,11 @@ describe("the viewer of the Ministry of Health", () => {
   test("a document opens in its own tab, and the next part starts from the list again", async () => {
     const summary = await w.press(await w.page("open", "summary"), "Informe");
     assert.match(summary.out, /# MEDICAMENTOS\nFármaco \| Dosis \| Posología \| Fecha inicio \| Fecha fin\nInventamol \| 10 mg \| 1 comprimido cada 24 horas \| 01\/03\/2033 \|/);
-    assert.match((await w.page("open", "labs")).out, /Filtros de Búsqueda/);
+    for (const part of ["labs", "reports", "summary"]) {
+      const { out } = await w.page("open", part);
+      assert.match(out, /Filtros de Búsqueda/, part);
+      assert.doesNotMatch(out, /DID NOT FIND/, part);
+    }
   });
 
   test("who looked at the record can be read, but no claim can be opened from there", async () => {

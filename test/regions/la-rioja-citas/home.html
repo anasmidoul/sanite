@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Cita Previa Atención Primaria</title><!-- Invented page. Words from pictures of 2017; the offered hour and its button are a guess. --><h1>Cita previa de Atención Primaria</h1>
+<div id="ok" hidden>Cita confirmada.</div><p>Las citas que usted tiene pendientes en atención primaria son las siguientes:</p><ul id="list"><li>El paciente no tiene citas pendientes.</li></ul>
+<form onsubmit="return false"><label>Día: <input id="day" value="13/11/2033"></label> <label>Hora: <select><option>-</option><option>08</option><option>15</option></select></label><select aria-label="Minutos"><option>-</option><option>30</option></select>
+<button onclick="find('MÉDICO')">Buscar cita médico</button> <button id="nurse" onclick="find('ENFERMERA')">Buscar cita enfermera</button></form><p id="told"></p><div id="offer" hidden><p id="what"></p><button onclick="take()">Quillofar</button></div>
+<script>
+const el = (id) => document.getElementById(id);
+let who;
+function find(x) { who = x; setTimeout(() => { el("what").textContent = `${x}: INVENTADO PRUEBA. Después del ${el("day").value}: Lunes 14 De Noviembre 2033, a las 15:56`; el("offer").hidden = false; }, 400); }
+function take() { fetch("/hit-book"); el("offer").hidden = true; el("ok").hidden = false; el("nurse").disabled = true; el("told").textContent = "Ya dispone de cita para su enfermera. Si desea modificar su cita, primero debe anular la cita pendiente que ya tiene."; el("list").innerHTML = `<li>${who} (Cita Espontánea): INVENTADO PRUEBA. Lunes 14 De Noviembre 2033, a las 15:56 <a href="#">Imprimir</a> <a href="#" onclick="drop();return false">Anular</a></li>`; }
+function drop() { fetch("/hit-cancel"); el("ok").hidden = true; el("nurse").disabled = false; el("told").textContent = ""; el("list").innerHTML = "<li>El paciente no tiene citas pendientes.</li>"; }
+</script>

@@ -59,7 +59,7 @@ describe("opening a report", { concurrency: 3 }, () => {
       w.portal.scenario.file = "none";
       const twice = await going;
       assert.deepEqual([twice.code, twice.out], [23, ""]);
-      assert.match(twice.err, /a picture, not text[^]*\nsalud: La Meva Salut did not answer properly/);
+      assert.match(twice.err, /a picture, not text[^]*\nsalud: The site did not answer properly/);
       assert.doesNotMatch(twice.err, /It is open now/);
       assert.deepEqual(saved(w), []);
       // It arrives after the tool gave up. Chrome must refuse to save it.

@@ -1,0 +1,10 @@
+<!DOCTYPE html><title>Mis citas</title><script src="/menu.html"></script><h3>Mis citas</h3>
+<input type="submit" value="Citas pendientes" onclick="tab(true)"><input type="submit" value="Citas pasadas" onclick="tab(false)">
+<div><a href="#">Todas</a> <a href="#">Atención primaria</a></div>
+<div id="next"><div class="cita"><div>02/08/2033<br>11:10<br>Faltan 4 días</div><strong>Consulta - Enfermería</strong><p>Centro Villaficticia</p></div></div>
+<div id="past" class="u-hidden"><p>Se muestran las citas de atención primaria de los últimos 12 meses.</p><div>31/01/2033<br>15:36</div><strong>Consulta - Medicina de Familia</strong><p><a href="#">Obtener justificante</a></p></div>
+<script>
+function tab(next) { load(() => { show("next", next); show("past", !next); }); }
+const booked = sessionStorage.visit;
+if (booked) el("next").insertAdjacentHTML("beforeend", `<div id="c1"><div>${booked.replace(" ", "<br>")}</div><strong>Consulta - Medicina de Familia</strong><p>Centro Villaficticia</p><a href="#">Imprimir resguardo</a> <a href="#">Modificar cita</a> <a href="#" onclick="fetch('/hit-cancel');delete sessionStorage.visit;load(()=>el('c1').remove());return false">Cancelar cita</a> <a href="#">Añadir a calendario</a></div>`);
+</script>

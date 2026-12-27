@@ -20,8 +20,11 @@ You need macOS, Node.js 24 and Google Chrome.
 
 ```sh
 npm ci
+npm run build
 npm run check
 ```
+
+`npm link` makes this copy the `salud` of every terminal.
 
 `npm run check` checks types and lint and runs all tests, with real Chrome windows that you do not see. It takes about a quarter of an hour.
 

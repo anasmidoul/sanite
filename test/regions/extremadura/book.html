@@ -1,0 +1,5 @@
+<!DOCTYPE html><script src="/menu.html"></script><h3>Pedir nueva cita</h3>
+<div id="s1"><button onclick="step('s2')">Administrativa</button><button onclick="step('s2')">Demanda</button></div>
+<div id="s2" hidden><table><tr><th>Hora</th><th></th></tr><tr><td>08:30</td><td><button onclick="step('s3')">Zimbrar</button></td></tr></table></div>
+<div id="s3" hidden><p>29/08/2033 08:30</p><button onclick="fetch('/hit-book');step('s4')">Quillofar</button></div><div id="s4" hidden><p>Texto inventado de la cita del 29/08/2033</p></div>
+<script>const step = (id) => load(() => { for (const s of ["s1", "s2", "s3", "s4"]) el(s).hidden = s !== id; });</script>

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { readFileSync, rmSync, statSync } from "node:fs";
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
-import { SaludError } from "./errors.ts";
+import { type ErrorCode, SaludError } from "./errors.ts";
 import { sessionDir } from "./files.ts";
 import type { Lms, Person, Reader } from "./lms.ts";
 import { type Control, type Look, page, type PageQuery, type PageWords, type Pressed } from "./page.ts";
@@ -18,15 +18,21 @@ export interface PageView {
   /** The part that was asked for. "missing": its entry was not found, so this is only the page that was open. */ section: Section | null; missing: boolean;
   /** It was still loading when the tool stopped waiting. */ loading: boolean; more: boolean; pictures: number; elsewhere: string[];
   /** A question of the browser itself. The page waits for it. */ question: boolean;
+  /** The press opened another site in a tab of its own. */ away: boolean;
   /** A button that can change something was pressed just before. */ changed: boolean;
-  /** The document can be the one of an earlier press, which was still on its way. */ late: boolean;
+  /** The document can be the one of an earlier press: that was still on its way, or this is the same one again. */ late: boolean;
   /** The PDF that opened, in base64. "other": a file that is no PDF, or could not be read. */ pdf: string | "other" | null;
 }
 
 export type PortalCommand = { do: "open"; section: Section } | { do: "page" } | { do: "press"; number: number; stamp: string; yes: boolean } | { do: "fill"; number: number; stamp: string; value: string; yes: boolean };
 
 const LOG_OUT = /^(cerrar|pechar|tancar|finalizar|terminar)( la| mi| tu)? sess?ion?$|^(descon+ectar(se)?|descon+exi(on|o)|salir|sair|sortir|itxi saioa|saioa itxi|amaitu saioa|irten)$/;
+const ACTS = /(anul|crear|cancel|elimin|borra|delete|remove|confirm|reserv|solicit)/i;
 const LARGEST = 20 << 20;
+/** The page itself said that nothing was pressed. */
+const NOT_SENT: ErrorCode[] = ["view_changed", "never_pressed", "not_pressed"];
+/** Its words must not look like a number of the tool. */
+const said = (message: string) => message.split("\n").filter(Boolean).map((l) => l.replace(/\[(?=\s*\d+\s*:)/g, "("));
 const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
 type Place = "moving" | "in" | "inside" | "login" | "away";
@@ -46,10 +52,17 @@ export class Portal implements Driver {
   #world: number | undefined;
   /** What was pressed after a yes, and on which page, since the visits were last looked at. */
   #pressed = new Set<string>();
+  /** The last press after a yes, if the page did not finish after it. */
+  #running: { name: string; lines: string[]; names: string } | undefined;
   /** Whether a question of this page was answered since its part was opened. */
   #asked = false;
   /** Something that a press asked for was still on its way when the tool stopped waiting. */
   #late = false;
+  /** The same when this command began, and the last document that was shown. */
+  #lateBefore = false;
+  #paper = "";
+  /** The last press opened another site. */
+  #away = false;
   /** When the tool came to a new tab: what that tab asked for before is not counted. */
   #fresh = 0;
   cancelled = false;
@@ -106,7 +119,7 @@ export class Portal implements Driver {
   /** Nobody can tell from every portal whose page it is, so the patient looks at it. This only makes sure that a page is there. */
   async person(): Promise<Person> {
     try {
-      const look = await this.#settle();
+      const look = await this.#stand();
       if (look.captcha) throw new SaludError("blocked");
     } catch (error) {
       throw error instanceof SaludError && error.code === "portal_login" ? new SaludError("login_unfinished") : error;
@@ -184,9 +197,9 @@ export class Portal implements Driver {
   #question(): Look | undefined {
     const { dialog } = this.#chrome;
     if (!dialog) return undefined;
-    const button = (number: number, name: string): Control => ({ number, name, kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, opens: false });
+    const button = (number: number, name: string): Control => ({ number, name, hint: "", kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, opens: false });
     return {
-      stamp: createHash("sha256").update(dialog.message).digest("hex").slice(0, 16), title: "", lines: ["The site asks:", ...dialog.message.split("\n").filter(Boolean), "[1: OK]", "[2: Cancel]"],
+      stamp: createHash("sha256").update(dialog.message).digest("hex").slice(0, 16), title: "", lines: ["The site asks:", ...said(dialog.message), "[1: OK]", "[2: Cancel]"],
       controls: [button(1, "OK"), button(2, "Cancel")], loading: false, login: false, captcha: false, pdf: false, elsewhere: [], pictures: 0, front: 2, more: false,
     };
   }
@@ -203,17 +216,18 @@ export class Portal implements Driver {
    * Waits until the page has stood still for a while, with nothing running on the network and no sign of loading. Then it goes to the end of the page, for lists that load only what is in sight.
    * If a page never stands still, the answer says so: what is not there may still come.
    */
-  async #settle(): Promise<Look> {
-    const end = Date.now() + this.#options.loadMs;
+  async #settle(most = this.#options.loadMs, came = () => false): Promise<Look | undefined> {
+    const end = Date.now() + most;
     let last: Look | undefined;
     let since = 0;
     let scrolled = 0;
     let lost: number | undefined;
     for (;;) {
       if (this.cancelled) throw new SaludError("cancelled");
+      if (came()) return last;
       const { dialog } = this.#chrome;
       if (dialog?.type === "alert" || dialog?.type === "beforeunload") {
-        if (dialog.type === "alert") this.#notices.push(...dialog.message.split("\n").filter(Boolean));
+        if (dialog.type === "alert") this.#notices.push(...said(dialog.message));
         await this.#answer(true);
         continue;
       }
@@ -261,25 +275,43 @@ export class Portal implements Driver {
     }
   }
 
+  /** The same, where nothing cuts the wait short. */
+  async #stand(most?: number): Promise<Look> { return (await this.#settle(most))!; }
+
   #risk(control: Control) { return this.#chrome.dialog ? (control.number === 1 ? "yes" : "free") : risk(control, this.#region); }
 
-  async #view(section: Section | null = null, { missing = false, changed = false, pdf = null as PageView["pdf"], late = false } = {}): Promise<PageView> {
-    const look = await this.#settle();
+  async #view(section: Section | null = null, { missing = false, changed = false, pdf = null as PageView["pdf"], pressed = false } = {}): Promise<PageView> {
+    const look = await this.#stand();
     if (look.captcha) throw new SaludError("blocked");
-    const file = pdf ?? (look.pdf ? ((await this.#ask<{ file: string | null }>({ op: "file" }))?.file ?? "other") : null);
+    // Only another page shows that the last press is over: what this one still sends cannot be seen by a later command.
+    if (!pressed && !look.loading && !this.#still(look)) this.#running = undefined;
+    // Such a tab shows the answer to a form, which cannot be asked for again.
+    const answered = look.stamp === "pdf" && this.#chrome.posted.has(this.#tab!);
+    const file = pdf ?? (answered ? "other" : look.pdf ? ((await this.#ask<{ file: string | null }>({ op: "file" }))?.file ?? "other") : null);
+    let late = false;
+    if (file && file !== "other") {
+      const paper = createHash("sha256").update(file).digest("hex");
+      late = this.#lateBefore || (pressed && paper === this.#paper);
+      this.#paper = paper;
+      this.#late = false;
+    }
+    const away = this.#away;
+    this.#away = false;
     const notices = this.#notices.splice(0);
     const of = (level: string) => look.controls.filter((c) => this.#risk(c) === level).map((c) => c.number);
     return {
       readAt: new Date().toISOString(), stamp: look.stamp, title: look.title, lines: [...(notices.length ? ["== The site said ==", ...notices, "== The page =="] : []), ...look.lines],
-      names: look.controls.map((c) => c.name), yes: of("yes"), never: of("never"), section, missing, loading: look.loading, more: look.more, pictures: look.pictures, elsewhere: look.elsewhere, question: Boolean(this.#chrome.dialog), changed, pdf: file, late,
+      names: look.controls.map((c) => c.name + c.hint), yes: of("yes"), never: of("never"), section, missing, loading: look.loading, more: look.more, pictures: look.pictures, elsewhere: look.elsewhere, question: Boolean(this.#chrome.dialog), away, changed, pdf: file, late,
     };
   }
 
   async run(command: PortalCommand, reader: Reader): Promise<PageView> {
+    this.#lateBefore = this.#late;
+    this.#away = false;
     if (command.do === "open") return this.#open(command.section);
     if (command.do === "page") return this.#view();
     const { number, stamp } = command;
-    const look = await this.#settle();
+    const look = await this.#stand();
     if (look.stamp !== stamp) throw new SaludError("view_changed");
     const control = look.controls[number - 1];
     if (!control) throw new SaludError("not_pressed");
@@ -287,11 +319,18 @@ export class Portal implements Driver {
     if (level === "never") throw new SaludError("never_pressed");
     if (command.do === "fill") {
       if (!["field", "choice"].includes(control.kind)) throw new SaludError("not_pressed");
-      const sure = control.kind === "choice" && riskyChoice(command.value);
+      const sure = level === "yes" || (control.kind === "choice" && riskyChoice(command.value));
       if (sure && !command.yes) throw new SaludError("needs_yes");
+      const once = `${stamp} ${number} ${command.value}`;
+      if (sure && reader === "ai" && this.#pressed.has(once)) throw new SaludError("pressed_before");
+      const before = this.#pressed.has(once);
+      if (sure) this.#pressed.add(once);
       return this.#sent(sure, async () => {
         this.#pressedOr(await this.#ask<Pressed>({ op: "fill", stamp, number, value: command.value }));
         return this.#view(null, { changed: sure });
+      }).catch((error: unknown) => {
+        if (!before && error instanceof SaludError && NOT_SENT.includes(error.code)) this.#pressed.delete(once);
+        throw error;
       });
     }
     if (level === "yes" && !command.yes) throw new SaludError("needs_yes");
@@ -299,20 +338,35 @@ export class Portal implements Driver {
     const behind = look.front === null || number > look.front;
     if (level === "yes" && this.#region.oneQuestion && behind && (this.#asked || look.front !== null)) throw new SaludError("view_changed");
     const once = `${stamp} ${number}`;
-    if (level === "yes" && reader === "ai" && this.#pressed.has(once)) throw new SaludError("pressed_before");
+    if (level === "yes" && reader === "ai" && (this.#running?.name === control.name && this.#still(look) || this.#pressed.has(once))) throw new SaludError("pressed_before");
+    // Noted before it is sent: a page can hang and still have sent it.
+    const [asked, before] = [this.#asked, this.#pressed.has(once)];
+    this.#asked ||= !behind;
+    if (level === "yes") this.#pressed.add(once);
     return this.#sent(level === "yes", async () => {
-      const late = this.#late;
-      const pdf = await this.#press(stamp, number, () => { this.#asked ||= !behind; if (level === "yes") this.#pressed.add(once); });
-      if (pdf) this.#late = false;
-      return this.#view(null, { changed: level === "yes", pdf, late: late && pdf !== null });
+      if (level === "yes") this.#running = { name: control.name, lines: look.lines, names: look.controls.map((c) => c.name).join() };
+      const pdf = await this.#press(stamp, number);
+      const view = await this.#view(null, { changed: level === "yes", pdf, pressed: true });
+      if (!view.loading) this.#running = undefined;
+      return view;
+    }).catch((error: unknown) => {
+      if (error instanceof SaludError && NOT_SENT.includes(error.code)) { this.#asked = asked; if (!before) this.#pressed.delete(once); this.#running = undefined; }
+      throw error;
     });
+  }
+
+  /** The page of the last press, which only added a word such as "Sending" or counts down. A next step with other buttons is another page, unless what was pressed can book or cancel. */
+  #still(look: Look): boolean {
+    if (!this.#running) return false;
+    const { name, lines, names } = this.#running;
+    const now = new Set(look.lines.map((l) => l.replace(/\d+/g, "#")));
+    return lines.filter((l) => now.has(l.replace(/\d+/g, "#"))).length >= lines.length * 0.8 && (riskyChoice(name) || names === look.controls.map((c) => c.name).join());
   }
 
   /** Whatever goes wrong after such a press, the answer must say that it was pressed. */
   async #sent(sure: boolean, press: () => Promise<PageView>): Promise<PageView> {
     try { return await press(); } catch (error) {
-      const known = error instanceof SaludError && ["view_changed", "never_pressed", "not_pressed"].includes(error.code);
-      throw sure && !known ? new SaludError("pressed_unknown") : error;
+      throw sure && !(error instanceof SaludError && NOT_SENT.includes(error.code)) ? new SaludError("pressed_unknown") : error;
     }
   }
 
@@ -323,38 +377,41 @@ export class Portal implements Driver {
   }
 
   /** Presses once. What it opens, a tab or a file, is followed. */
-  async #press(stamp: string, number: number, done = () => {}): Promise<PageView["pdf"]> {
-    if (this.#chrome.dialog) return this.#answer(number === 1).then(() => null);
-    const files = new Set(readdirSync(this.#downloads));
+  async #press(stamp: string, number: number): Promise<PageView["pdf"]> {
+    const files = new Set(this.#chrome.files.keys());
+    const came = () => [...this.#chrome.files.keys()].some((id) => !files.has(id));
     const tabs = new Set((await this.#tabs()).map((t) => t.id));
-    this.#pressedOr(await this.#ask<Pressed>({ op: "press", stamp, number }));
-    done();
+    if (this.#chrome.dialog) await this.#answer(number === 1);
+    else this.#pressedOr(await this.#ask<Pressed>({ op: "press", stamp, number }));
     this.#chrome.lastRequest = Date.now();
     // A file or a tab can take a moment to appear.
-    for (const end = Date.now() + this.#options.quietMs; Date.now() < end && !this.#chrome.dialog; await sleep(100)) if (readdirSync(this.#downloads).some((f) => !files.has(f))) break;
+    for (const end = Date.now() + this.#options.quietMs; Date.now() < end && !this.#chrome.dialog; await sleep(100)) if (came()) break;
     if (this.#chrome.dialog) return null;
-    if (!readdirSync(this.#downloads).some((f) => !files.has(f))) await this.#settle().catch((error: unknown) => { if (!(error instanceof SaludError) || error.code !== "portal_login") throw error; });
+    const settled = () => (came() ? Promise.resolve() : this.#settle(undefined, came).catch((error: unknown) => { if (!(error instanceof SaludError) || error.code !== "portal_login") throw error; }));
+    await settled();
+    if (this.#chrome.dialog) return null;
     const added = (await this.#tabs()).filter((t) => !tabs.has(t.id));
+    this.#opened.push(...added.map((t) => t.id));
     const file = await this.#file(files);
-    if (file) return file;
-    if (added.length) {
-      this.#opened.push(...added.map((t) => t.id));
-      await this.#use(added.at(-1)!.id);
-    }
-    return null;
+    if (file || !added.length) return file;
+    const from = this.#tab;
+    await this.#use(added.at(-1)!.id);
+    await settled();
+    // Another site in a tab of its own is for the patient. The portal is still there.
+    if (!came() && (await this.#place()) === "away") { this.#away = true; await this.#use(from); }
+    return this.#file(files);
   }
 
   /** A file that the page saved. It is in the session's private folder, and is deleted from there as soon as it is read. */
   async #file(before: Set<string>): Promise<PageView["pdf"]> {
-    const fresh = () => readdirSync(this.#downloads).filter((f) => !before.has(f));
-    if (!fresh().length) return null;
-    for (const end = Date.now() + this.#options.loadMs; fresh().some((f) => f.endsWith(".crdownload") || f.startsWith(".")); await sleep(200)) {
+    const id = [...this.#chrome.files.keys()].find((i) => !before.has(i));
+    if (id === undefined) return null;
+    for (const end = Date.now() + this.#options.loadMs; this.#chrome.files.get(id) === undefined; await sleep(200)) {
       if (this.cancelled) throw new SaludError("cancelled");
       if (Date.now() > end) return "other";
     }
-    const [name] = fresh();
-    if (!name) return null;
-    const path = `${this.#downloads}/${name}`;
+    const path = this.#chrome.files.get(id);
+    if (!path) return "other";
     if (statSync(path).size > LARGEST) return "other";
     const bytes = readFileSync(path);
     if (bytes.subarray(0, 1024).indexOf("%PDF") === -1) return "other"; // It stays there for the patient until the session ends.
@@ -384,7 +441,8 @@ export class Portal implements Driver {
     for (const targetId of this.#opened.splice(0)) await this.#chrome.send("Target.closeTarget", { targetId }).catch(() => {});
     if (section === "appointments") this.#pressed.clear();
     this.#asked = false;
-    await this.#leavePaper();
+    this.#running = undefined;
+    if (!way.url) await this.#leavePaper();
     if (way.url) {
       const place = await this.#place();
       if (place === "closed") throw new SaludError("session_closed");
@@ -392,8 +450,16 @@ export class Portal implements Driver {
       await this.#navigate(way.url);
     }
     let pdf: PageView["pdf"] = null;
+    let before: string[] | undefined;
     for (const names of way.path ?? []) {
-      const found = await this.#wayTo((look) => this.#entry(look, names));
+      let found = await this.#wayTo((look) => this.#entry(look, names));
+      // The entry before this one can close a part of the menu that was still open.
+      const again = !found && before ? await this.#wayTo((look) => this.#entry(look, before!)) : undefined;
+      if (again) {
+        await this.#press(again.stamp, again.number);
+        found = await this.#wayTo((look) => this.#entry(look, names));
+      }
+      before = names;
       if (!found) return this.#view(section, { missing: true });
       pdf = await this.#press(found.stamp, found.number);
     }
@@ -403,7 +469,7 @@ export class Portal implements Driver {
     }
     const view = await this.#view(section, { pdf });
     // Some portals leave the list of another part on the page if this one does not load.
-    return { ...view, missing: Boolean(way.title && !view.pdf && !view.lines.some((l) => l.startsWith("# ") && way.title!.some((t) => plainWords(t) === plainWords(l)))) };
+    return { ...view, missing: Boolean(way.title && !view.pdf && !view.lines.flatMap((l) => l.split(" | ")).some((l) => way.title!.some((t) => plainWords(t) === plainWords(l)))) };
   }
 
   /** A document that opened in the tab of the portal itself is not the answer to the next question. */
@@ -412,22 +478,23 @@ export class Portal implements Driver {
     const look = await this.#ask<Look>({ op: "look" });
     if (!look?.pdf || look.lines.length) return;
     const { currentIndex, entries } = await this.#chrome.send("Page.getNavigationHistory", {}, this.#session);
-    if (currentIndex < 1) return;
+    // Some pages act as soon as they are opened, and going back can open them again.
+    if (currentIndex < 1 || ACTS.test(entries[currentIndex - 1].url)) return;
     await this.#chrome.send("Page.navigateToHistoryEntry", { entryId: entries[currentIndex - 1].id }, this.#session);
     this.#world = undefined;
     for (const end = Date.now() + this.#options.loadMs; Date.now() < end && (await this.#ask<Look>({ op: "look" }))?.pdf; await sleep(200)) this.#world = undefined;
   }
 
   /** Looks for something on the page and, if it is not in sight, behind each entry of the menu that could hold it. */
-  async #wayTo(find: (look: Look) => Control | undefined): Promise<{ stamp: string; number: number } | undefined> {
+  async #wayTo(find: (look: Look) => Control | undefined, most?: number): Promise<{ stamp: string; number: number } | undefined> {
     for (const menu of [undefined, ...(this.#region.menu ?? [])]) {
       if (menu !== undefined) {
-        const look = await this.#settle();
+        const look = await this.#stand(most);
         const opener = this.#entry(look, [menu]);
         if (!opener) continue;
         await this.#press(look.stamp, opener.number);
       }
-      const look = await this.#settle();
+      const look = await this.#stand(most);
       const found = find(look);
       if (found) return { stamp: look.stamp, number: found.number };
     }
@@ -438,23 +505,31 @@ export class Portal implements Driver {
   #entry(look: Look, names: string[], leaving = false): Control | undefined {
     const wanted = names.map((n) => n.split(" > ").map(plainWords) as [string, string?]);
     const usable = look.controls.filter((c) => !c.off && !["field", "file"].includes(c.kind) && !c.barred && !c.outside && (leaving || this.#risk(c) !== "never"));
-    const is = (c: Control, fits: (name: string, w: string) => boolean) => wanted.some(([a, b]) => (b === undefined ? fits(plainWords(c.name), a) : fits(plainWords(c.name), b) && plainWords(c.under).includes(a)));
-    return usable.find((c) => is(c, (name, w) => name === w)) ?? usable.find((c) => is(c, (name, w) => name.startsWith(`${w} `) && (this.#risk(c) === "free" || /^[\d ]+$/.test(name.slice(w.length)))));
+    const is = (c: Control, [a, b]: [string, string?], fits: (name: string, w: string) => boolean) => (b === undefined ? fits(plainWords(c.name), a) : fits(plainWords(c.name), b) && plainWords(c.under).includes(a));
+    // The first of the names comes first, wherever on the page it stands.
+    for (const w of wanted) { const c = usable.find((c) => is(c, w, (name, w) => name === w)); if (c) return c; }
+    return usable.find((c) => wanted.some((wants) => is(c, wants, (name, w) => name.startsWith(`${w} `) && (this.#risk(c) === "free" || /^[\d ]+$/.test(name.slice(w.length))))));
   }
 
   /** Presses the portal's own button for it. True: a page for who is not logged in came after it. */
   async logOut(): Promise<boolean> {
     if (this.#chrome.dialog) await this.#answer(false);
     await this.#use(this.#home);
+    // A page that never finishes must not take all the time that the logout has.
+    const soon = this.#options.loadMs / 4;
     const [words, back] = this.#region.release ?? [];
     if (words && back) {
-      const look = await this.#settle();
-      const button = look.lines.some((l) => l.includes(words)) && this.#entry(look, [back]);
-      if (button) await this.#press(look.stamp, button.number);
+      let look = await this.#stand(soon);
+      // First the question itself, then the form under it.
+      for (let i = 0, held = look.lines.some((l) => l.includes(words)); held && i < 3; i++, look = await this.#stand(soon)) {
+        const button = this.#entry(look, [back]);
+        if (!button) break;
+        await this.#ask({ op: "press", stamp: look.stamp, number: button.number });
+      }
     }
     if (this.#region.logOutAt && ["in", "inside"].includes(await this.#place())) await this.#navigate(this.#region.logOutAt);
     for (const name of this.#region.logOut ?? [""]) {
-      const button = await this.#wayTo((look) => (name ? this.#entry(look, [name], true) : look.controls.find((c) => !c.off && LOG_OUT.test(plainWords(c.name)))));
+      const button = await this.#wayTo((look) => (name ? this.#entry(look, [name], true) : look.controls.find((c) => !c.off && LOG_OUT.test(plainWords(c.name)))), soon);
       if (!button) return false;
       await this.#ask({ op: "press", ...button });
     }

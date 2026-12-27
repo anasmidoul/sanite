@@ -1,0 +1,7 @@
+<!-- Invented. The part is the last word of the address. -->
+<!doctype html><title>miSCS</title><script src="/nav.js"></script><h1>Historial Clínico</h1><div id="l"></div>
+<script>l.innerHTML = `<p>¡Aún no hay información disponible!</p>${WAIT}`; setTimeout(() => { l.innerHTML = {
+  informes_clinicos: '<h4>Informe de alta de urgencias</h4><p>Centro: HOSPITAL INVENTADO</p><button onclick="save()">Mostrar informe</button>',
+  analiticas: '<h4>Analítica general</h4><p>Origen: Atención Primaria</p><button onclick="save()">Mostrar informe</button>',
+  diagnosticos_medicos: '<button role="tab" aria-selected="true">Activos</button><button role="tab">Cerrados</button><h4>ZIMBRITIS LEVE</h4>', vacunas: "<h4>Vacuna Inventada A</h4>",
+}[location.pathname.split("/").at(-1)]; }, 900);</script>

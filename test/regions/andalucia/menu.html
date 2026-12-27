@@ -1,0 +1,10 @@
+// Invented page. Words and ids from the public pages; everything after the login is a guess from the videos of 2018.
+const at = "/servicioandaluzdesalud/clicsalud/pages/", mine = at + "ciudadano/";
+document.write(`<meta charset="utf-8"><style>.u-hidden{display:none}.globalStatusAjax{display:none}.globalStatusAjax.is-show{display:block}a{margin-right:8px}</style>
+<div id="globalStatusAjax" class="globalStatusAjax"><div class="statusAjaxLoading">Cargando...</div></div>
+<form id="frm-header" onsubmit="return false"><a href="${at}portada.jsf">ClicSalud</a><span title="Identificado con certificado"></span><span>Persona Inventada Prueba</span> <a href="/out"><i class="sas-icon">x</i></a></form>
+<div><a href="#">Agenda sanitaria</a><a href="${mine}agenda/pedirCita.jsf?o=1">Pedir cita atención primaria</a><a href="${mine}agenda/miscitas.jsf?o=1">Mis citas</a><a href="${mine}agenda/esperaQuirurgica.jsf">Lista de espera quirúrgica</a></div>
+<div><a href="#">Salud</a><a href="${mine}historia/datosBasicos.jsf">Datos básicos de salud</a><a href="${mine}historia/medicacion/medicacionActiva.jsf">Medicación</a><a href="${mine}historia/informesClinicos.jsf">Informes clínicos</a><a href="${mine}historia/pruebasAnaliticas.jsf">Pruebas analíticas</a><a href="${mine}historia/calendarioVacunacion.jsf">Vacunas</a><a href="#">Incapacidad temporal</a></div>
+<div><a href="#">Seguimiento</a><a href="#">Gestionar tarjeta sanitaria</a><a href="#">Elección de centro y profesional</a><a href="#">Datos de contacto</a></div><input id="abrePdfCertificado" type="submit" value="">`);
+const el = (id) => document.getElementById(id), show = (id, on = true) => el(id).classList.toggle("u-hidden", !on);
+function load(then) { el("globalStatusAjax").classList.add("is-show"); setTimeout(() => { then(); el("globalStatusAjax").classList.remove("is-show"); }, 700); }
