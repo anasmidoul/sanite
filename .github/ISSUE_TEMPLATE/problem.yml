@@ -13,9 +13,13 @@ body:
     id: code
     attributes: { label: Error message and exit code, description: "The messages hold no names or medical text, but one says how many reports you have: leave that number out. To see the exit code, run: echo $?" }
     validations: { required: true }
+  - type: input
+    id: region
+    attributes: { label: "Region, as in salud login", placeholder: andalucia }
+    validations: { required: true }
   - type: dropdown
     id: language
-    attributes: { label: Language of La Meva Salut, options: [Catalan, Spanish, Another one] }
+    attributes: { label: Language of the portal, options: [Spanish, Catalan, Galician, Basque, Another one] }
     validations: { required: true }
   - type: input
     id: versions

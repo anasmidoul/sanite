@@ -2,7 +2,11 @@
   "name": "salud-cli",
   "version": "0.1.0",
   "private": true,
-  "description": "Unofficial command-line tool that shows you your own prescriptions, appointments, reports and notifications from La Meva Salut",
+  "description": "Your public health portal in Spain, in your terminal or your AI assistant (MCP). Unofficial, for macOS",
+  "keywords": ["mcp", "mcp-server", "cli", "salud", "salut", "health", "spain", "macos"],
+  "homepage": "https://github.com/anasmidoul/salud-cli#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/anasmidoul/salud-cli.git" },
+  "bugs": "https://github.com/anasmidoul/salud-cli/issues",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -24,7 +28,7 @@
     "lint": "oxlint --deny-warnings src test",
     "test": "node --test --test-concurrency=2 'test/*.test.ts'",
     "check": "npm run typecheck && npm run lint && npm test",
-    "prepare": "npm run build"
+    "prepack": "npm run build"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
