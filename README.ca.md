@@ -86,7 +86,7 @@ claude mcp add --transport stdio --scope user salud -- salud mcp
 **Aplicació Claude (Claude Desktop)**: executa aquesta línia. Escriu unes quantes línies de configuració.
 
 ```sh
-node -p 'JSON.stringify({mcpServers:{salud:{command:process.execPath,args:[process.argv[1],"mcp"]}}},null,2)' "$(npm root -g)/salud-cli/dist/main.js"
+node -p 'JSON.stringify({mcpServers:{salud:{command:process.execPath,args:[fs.realpathSync(process.argv[1]),"mcp"]}}},null,2)' "$(which salud)"
 ```
 
 A l'aplicació Claude obre Settings > Developer > Edit Config, enganxa-les en aquell fitxer i desa'l. Si el fitxer ja té `mcpServers`, afegeix-hi només la part `"salud"`. Després surt de l'aplicació amb Cmd-Q i torna-la a obrir.

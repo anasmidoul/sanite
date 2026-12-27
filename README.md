@@ -84,7 +84,7 @@ claude mcp add --transport stdio --scope user salud -- salud mcp
 **Claude app (Claude Desktop)**: run this line. It prints a few lines of settings.
 
 ```sh
-node -p 'JSON.stringify({mcpServers:{salud:{command:process.execPath,args:[process.argv[1],"mcp"]}}},null,2)' "$(npm root -g)/salud-cli/dist/main.js"
+node -p 'JSON.stringify({mcpServers:{salud:{command:process.execPath,args:[fs.realpathSync(process.argv[1]),"mcp"]}}},null,2)' "$(which salud)"
 ```
 
 In the Claude app open Settings > Developer > Edit Config, paste them in that file, and save it. If the file already has `mcpServers`, add only the part `"salud"` to it. Then quit the app with Cmd-Q and open it again.
