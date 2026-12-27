@@ -283,8 +283,8 @@ export class Portal implements Driver {
   async #view(section: Section | null = null, { missing = false, changed = false, pdf = null as PageView["pdf"], pressed = false } = {}): Promise<PageView> {
     const look = await this.#stand();
     if (look.captcha) throw new SaludError("blocked");
-    // Whoever reads this sees what became of the last press.
-    if (!pressed && !look.loading) this.#running = undefined;
+    // Only another page shows that the last press is over: what this one still sends cannot be seen by a later command.
+    if (!pressed && !look.loading && !this.#still(look)) this.#running = undefined;
     // Such a tab shows the answer to a form, which cannot be asked for again.
     const answered = look.stamp === "pdf" && this.#chrome.posted.has(this.#tab!);
     const file = pdf ?? (answered ? "other" : look.pdf ? ((await this.#ask<{ file: string | null }>({ op: "file" }))?.file ?? "other") : null);
@@ -338,10 +338,7 @@ export class Portal implements Driver {
     const behind = look.front === null || number > look.front;
     if (level === "yes" && this.#region.oneQuestion && behind && (this.#asked || look.front !== null)) throw new SaludError("view_changed");
     const once = `${stamp} ${number}`;
-    // The same button on the same page, which only added a word such as "Sending".
-    const { name, lines } = this.#running ?? {};
-    const still = name === control.name && lines!.filter((l) => look.lines.includes(l)).length >= lines!.length * 0.8;
-    if (level === "yes" && reader === "ai" && (still || this.#pressed.has(once))) throw new SaludError("pressed_before");
+    if (level === "yes" && reader === "ai" && (this.#running?.name === control.name && this.#still(look) || this.#pressed.has(once))) throw new SaludError("pressed_before");
     // Noted before it is sent: a page can hang and still have sent it.
     const [asked, before] = [this.#asked, this.#pressed.has(once)];
     this.#asked ||= !behind;
@@ -356,6 +353,12 @@ export class Portal implements Driver {
       if (error instanceof SaludError && NOT_SENT.includes(error.code)) { this.#asked = asked; if (!before) this.#pressed.delete(once); this.#running = undefined; }
       throw error;
     });
+  }
+
+  /** The page of the last press, which only added a word such as "Sending". */
+  #still(look: Look): boolean {
+    const { lines } = this.#running ?? {};
+    return Boolean(lines) && lines!.filter((l) => look.lines.includes(l)).length >= lines!.length * 0.8;
   }
 
   /** Whatever goes wrong after such a press, the answer must say that it was pressed. */

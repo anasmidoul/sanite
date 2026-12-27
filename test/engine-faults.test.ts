@@ -379,8 +379,8 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     }, {}, true, { loadMs: 8_000, quietMs: 1_500 });
   });
 
-  test("a new hour after a slow answer can be confirmed, and a choice that was never made can be made", () => small({
-    "book.html": `<ul>${Array.from({ length: 12 }, (_, i) => `<li>Linea ${i}`).join("")}</ul><p id=x>Cita del 3 de mayo a las 09:10</p><button onclick="fetch('/hit?ms=6000').then(()=>x.textContent='Cita del 4 de mayo a las 10:20')">Confirmar</button>`, hit: "",
+  test("a new hour after a slow answer can be confirmed once the visits were looked at, and a choice that was never made can be made", () => small({
+    "book.html": `<ul>${Array.from({ length: 12 }, (_, i) => `<li>Linea ${i}`).join("")}</ul><p id=x>Cita del 3 de mayo a las 09:10</p><button onclick="fetch('/hit?ms=6000').then(()=>x.textContent='Cita del 4 de mayo a las 10:20')">Confirmar</button>`, hit: "", "appointments.html": "<p>Cita del 3 de mayo a las 09:10</p>",
     "meds.html": `<select aria-label="Cita" onchange="fetch('/pick')"><option>Elegir</option><option>Anular cita</option></select><div id=over style="position:absolute;inset:0"></div><script>setTimeout(()=>over.remove(),9000)</script>`, pick: "",
   }, async (w) => client(w, async (call) => {
     await call("log_in", { region: "invented" });
@@ -393,6 +393,10 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     await sleep(5_000);
     p = read(await call("read_page"));
     assert.match(JSON.stringify(p), /10:20/);
+    assert.match((await call("press_button", { page: p.page, number: 1, patientSaidYes: true })).content[0]!.text, /already pressed/);
+    assert.equal(hit(w.hits, "/hit"), 1);
+    await call("open_part", { part: "appointments" });
+    p = read(await call("open_part", { part: "book" }));
     assert.equal((await call("press_button", { page: p.page, number: 1, patientSaidYes: true })).isError, undefined);
     assert.equal(hit(w.hits, "/hit"), 2);
     const q = read(await call("open_part", { part: "meds" }));
