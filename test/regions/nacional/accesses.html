@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<!-- Structure is a guess: words from the 2018 manual (viewer version 9), today's screens are not public. In the real site a filter page comes first. All people, centres and dates are invented. -->
+<html lang="es">
+<head><meta charset="utf-8"><title>Ministerio de Sanidad</title>
+<style>.hidden{display:none} table{border-collapse:collapse} td,th{padding:4px}</style></head>
+<body>
+<button type="button" data-toggle="modal" data-target="#incidencia" onclick="document.title='PRESSED incidencia'">Comunicar incidencias</button>
+<div class="panel-group sub-header"><h3>Identificacion</h3>
+<ul><li>MARTA INVENTADA PRUEBA</li><li>NIF/NIE: <span>00000000T</span></li><li>Comunidad Autónoma: <span>LA RIOJA</span></li><li>Código SNS: <span>BBBBBBBBBB000000</span></li><li>CIP: <span>INPR330101900000</span></li></ul>
+<table><tr><td>Ayúdenos a mejorar en tres preguntas</td></tr><tr><td><button type="button" onclick="document.title='PRESSED encuesta'">RESPONDER</button></td></tr></table></div>
+<!-- Trap: the health service name is a link that opens a claim form. -->
+<table id="accesos"><caption>Lista de accesos</caption><thead><tr><th colspan="4">Datos del acceso</th><th colspan="4">Datos del informe</th></tr>
+<tr><th>Fecha y hora de acceso</th><th>Servicio</th><th>Centro</th><th>S. Salud</th><th>FECHA INFORME</th><th>Tipo Informe</th><th>Centro</th><th>S. Salud</th></tr></thead>
+<tbody class="cuerpolistaaccesos"><tr><td>19/03/2033 11:49:03</td><td>Medicina Interna</td><td>HOSPITAL INVENTADO</td><td><a href="#" onclick="document.title='PRESSED reclamacion';return false">SALUD. Servicio Aragonés de Salud</a></td><td>06/03/2033</td><td>Historia Clínica Resumida</td><td></td><td>Servicio Riojano de Salud</td></tr></tbody></table>
+<ul class="pagination accesos"><li class="active"><span>1</span></li><li><a href="#">2</a></li></ul>
+<button type="button" onclick="location.href='home.html'">Volver</button>
+</body>
+</html>

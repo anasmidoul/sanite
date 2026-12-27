@@ -1,4 +1,4 @@
-import { PRODUCTION } from "./config.ts";
+import { forRegion, PRODUCTION } from "./config.ts";
 import { runDaemon } from "./daemon.ts";
 
-await runDaemon(PRODUCTION);
+await runDaemon(forRegion(PRODUCTION, process.argv[2]));

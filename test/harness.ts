@@ -4,6 +4,8 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { type Options, PRODUCTION } from "../src/config.ts";
 import { socketPath } from "../src/files.ts";
 import { NORMAL, type Portal, type Scenario, SECRET, startPortal } from "./portal.ts";
@@ -161,3 +163,25 @@ export function failed(r: { code: number | null; out: string; err: string }, cod
   assert.doesNotMatch(r.err, /shows no /);
   for (const secret of Object.values(SECRET)) assert.ok(!r.err.includes(secret));
 }
+
+export type Answer = { isError?: boolean; content: { type: string; text: string }[] };
+export type Call = (name: string, input?: Record<string, unknown>, options?: { signal?: AbortSignal }) => Promise<Answer>;
+
+/** A real MCP client that starts "salud mcp" as an AI program does. */
+export async function client(w: World, steps: (call: Call, client: Client) => Promise<void>, mode: "auto" | undefined = undefined) {
+  const ai = new Client({ name: "test", version: "1.0.0" }, mode && { versionNegotiation: { mode } });
+  await ai.connect(new StdioClientTransport({ command: process.execPath, args: [here("cli-entry.ts"), w.config, "mcp"] }));
+  try {
+    await steps(async (name, input = {}, options = {}) => {
+      const answer = (await ai.callTool({ name, arguments: input }, { timeout: 90_000, ...options })) as Answer;
+      w.printed += JSON.stringify(answer);
+      return answer;
+    }, ai);
+  } finally { await ai.close(); }
+}
+
+/** The answer as the AI reads it. */
+export const read = (answer: Answer) => {
+  assert.ok(!answer.isError, answer.content[0]!.text);
+  return JSON.parse(answer.content[0]!.text);
+};

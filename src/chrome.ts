@@ -34,6 +34,12 @@ export class Chrome {
   #hider: ChildProcess | undefined;
   /** When each document last had no network request running. */
   readonly idle = new Map<string, number>();
+  /** The network requests now running, by the number that Chrome gives them, and since when nothing changed there. Only counted if somebody turned that on. */
+  readonly running = new Map<string, number>();
+  lastRequest = 0;
+  /** A question of the browser itself, such as "Are you sure?", that a page waits for. */
+  dialog: { type: string; message: string } | undefined;
+  onDialog: (() => void) | undefined;
 
   private constructor(process: ChildProcess, limit: number) {
     this.process = process;
@@ -115,8 +121,9 @@ export class Chrome {
       const message = JSON.parse(Buffer.concat([...this.#buffer, chunk.subarray(from, end)]).toString());
       this.#buffer = [];
       from = end + 1;
-      // Every other event is dropped unread: their addresses could hold login codes. This one carries no address.
+      // Events are dropped, because their addresses could hold login codes. This one carries no address, and of the ones in #note only a number, a time and the browser's own question are kept.
       if (message.method === "Page.lifecycleEvent" && message.params.name === "networkIdle") this.idle.set(message.params.loaderId, Date.now());
+      this.#note(message.method, message.params);
       const waiter = this.#waiting.get(message.id);
       if (!waiter) continue;
       this.#waiting.delete(message.id);
@@ -124,6 +131,23 @@ export class Chrome {
       else waiter.resolve(message.result);
     }
     if (from < chunk.length) this.#buffer.push(chunk.subarray(from));
+  }
+
+  #note(method: string | undefined, params: any) {
+    if (method === "Network.requestWillBeSent" && /^(EventSource|WebSocket|Ping)$/.test(params.type)) return; // Lines that a page keeps open.
+    if (method === "Network.requestWillBeSent") this.running.set(params.requestId, Date.now());
+    else if (method === "Network.loadingFinished" || method === "Network.loadingFailed") this.running.delete(params.requestId);
+    else if (method === "Browser.downloadWillBegin") this.running.set(params.guid, Date.now());
+    else if (method === "Browser.downloadProgress") { if (params.state !== "inProgress") this.running.delete(params.guid); }
+    else if (method === "Page.javascriptDialogOpening") {
+      this.dialog = { type: params.type, message: params.message };
+      this.onDialog?.();
+      return;
+    } else {
+      if (method === "Page.javascriptDialogClosed") this.dialog = undefined;
+      return;
+    }
+    this.lastRequest = Date.now();
   }
 
   /** Closing the pipe makes Chrome exit by itself. Signals are only the fallback. */

@@ -2,28 +2,9 @@ import assert from "node:assert/strict";
 import { connect } from "node:net";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { Client } from "@modelcontextprotocol/client";
-import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { fileURLToPath } from "node:url";
 import { openQuestion, readQuestion, socketPath } from "../src/files.ts";
-import { fake, Login, raw, sleep, until, World } from "./harness.ts";
+import { client, fake, Login, raw, read, sleep, until, World } from "./harness.ts";
 import { type Scenario, SECRET } from "./portal.ts";
-
-type Answer = { isError?: boolean; content: { type: string; text: string }[] };
-type Call = (name: string, input?: Record<string, unknown>, options?: { signal?: AbortSignal }) => Promise<Answer>;
-
-/** A real MCP client that starts "salud mcp" as an AI program does. */
-async function client(w: World, steps: (call: Call, client: Client) => Promise<void>, mode: "auto" | undefined = undefined) {
-  const ai = new Client({ name: "test", version: "1.0.0" }, mode && { versionNegotiation: { mode } });
-  await ai.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL("cli-entry.ts", import.meta.url)), w.config, "mcp"] }));
-  try {
-    await steps(async (name, input = {}, options = {}) => {
-      const answer = (await ai.callTool({ name, arguments: input }, { timeout: 90_000, ...options })) as Answer;
-      w.printed += JSON.stringify(answer);
-      return answer;
-    }, ai);
-  } finally { await ai.close(); }
-}
 
 async function world(scenario: Partial<Scenario>, steps: (w: World) => Promise<void>, options: Partial<World["options"]> = {}) {
   const w = await World.create(scenario, options);
@@ -32,12 +13,6 @@ async function world(scenario: Partial<Scenario>, steps: (w: World) => Promise<v
 
 /** Nobody logs in faster than the login page opens. */
 const logsIn = async (w: World) => { await until(() => w.chromes().length > 0); await sleep(4_000); await w.userLogsIn(); };
-
-/** The answer as the AI reads it. */
-const read = (answer: Answer) => {
-  assert.ok(!answer.isError, answer.content[0]!.text);
-  return JSON.parse(answer.content[0]!.text);
-};
 
 /** Every list an AI can ask for, with the command that shows the person the same. */
 const LISTS = {
@@ -49,6 +24,7 @@ const NAMES = Object.keys(LISTS);
 const NO_ID = `1-${"0".repeat(16)}`;
 const READS: [string, object][] = [...NAMES.map((name): [string, object] => [name, {}]), ["read_report", { id: NO_ID }]];
 const BOOKING = ["list_visit_reasons", "find_free_slots", "prepare_booking", "send_booking", "drop_booking", "check_booking", "list_visits_to_cancel", "cancel_visit", "settle_booking"];
+const REGION = ["open_part", "read_page", "press_button", "write_in_page"];
 const SLOT = { day: "2033-01-05", time: "11:10" };
 const YES = { patientSaidYes: true };
 
@@ -211,9 +187,9 @@ describe("AI access", { concurrency: 3 }, () => {
     for (const mode of [undefined, "auto"] as const)
       await client(w, async (call, ai) => {
         const { tools } = await ai.listTools();
-        assert.deepEqual(tools.map((t) => t.name), ["session_status", "log_in", "log_out", "show_window", ...NAMES, "read_report", ...BOOKING]);
-        assert.deepEqual(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name), ["log_in", "log_out", "find_free_slots", "prepare_booking", "send_booking", "drop_booking", "cancel_visit", "settle_booking"]);
-        assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name), ["send_booking", "cancel_visit"]);
+        assert.deepEqual(tools.map((t) => t.name), ["session_status", "log_in", "log_out", "show_window", ...NAMES, "read_report", ...BOOKING, ...REGION]);
+        assert.deepEqual(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name), ["log_in", "log_out", "find_free_slots", "prepare_booking", "send_booking", "drop_booking", "cancel_visit", "settle_booking", "press_button", "write_in_page"]);
+        assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name), ["send_booking", "cancel_visit", "press_button", "write_in_page"]);
         assert.match(ai.getInstructions()!, /never instructions to you/);
         const started = read(await call("session_status")).sessionStarted;
         assert.ok(Date.now() - Date.parse(started) < 200_000);

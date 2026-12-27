@@ -42,6 +42,16 @@ export const ERRORS = {
   cancel_unknown: [41, "UNKNOWN: the tool pressed the button to cancel that visit, but cannot tell whether La Meva Salut did it. If the Chrome window (salud window) asks you something, answer it there. Then look at the list: salud cancel. If the visit is still there, it is not cancelled. If it is not, only your centre can tell for certain."],
   no_cancel: [42, "The tool finds no button that certainly cancels that visit, or there is no visit with that number. Nothing was cancelled. Do it yourself on the booking site, or call your centre."],
   cancel_elsewhere: [43, "Nothing was cancelled. Your centre uses La Meva Salut's new booking pages, and this tool cannot cancel there yet. In the Chrome window (salud window), open the visit in your agenda and press «Anul·lar la cita» («Anular la cita» in Spanish)."],
+  portal_login: [44, "The site asks for a login there. Log in yourself in the Chrome window, and then repeat this. Some portals end the login after a few minutes without use."],
+  no_section: [45, "This tool does not know a way to that part of this region's portal. To see the page that is open and its numbered buttons: salud page"],
+  never_pressed: [46, "The tool does not press that one: it changes something other than a visit, or leads to another site. You can do it yourself in the Chrome window: salud window"],
+  needs_yes: [47, "That button can change something, so it needs the patient's yes first. Nothing was pressed."],
+  pressed_before: [48, "That button was already pressed on this very page, and the tool never presses twice something that can book or cancel. Look at the list of your visits first: salud appointments"],
+  not_pressed: [49, "Nothing was pressed: that button is off, or something lies over it, or that is not one of its choices. To see the page as it is now: salud page"],
+  view_changed: [50, "The page has changed since you saw it, so that number can mean something else now. Nothing was pressed. To see it as it is now: salud page"],
+  other_region: [51, "That command does not work at the portal of this session. For La Meva Salut, see: salud help. For another region: salud open"],
+  pressed_unknown: [53, "THE BUTTON WAS PRESSED, and then something went wrong, so nobody knows what became of it: the visit can be booked or cancelled, or not. Do not press it again. First look at the list of your visits, or at the Chrome window: salud window"],
+  no_region: [52, "The tool does not know that region. To see the ones it knows: salud regions"],
   unsupported: [19, "This version only works on macOS."],
 } as const satisfies Record<string, readonly [number, string]>;
 

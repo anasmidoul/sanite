@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<!-- Structure is a guess for version 10: folding panels and a switch, from class names in public style files; words from the 2018 manual. All people, centres and dates are invented. -->
+<html lang="es">
+<head><meta charset="utf-8"><title>Ministerio de Sanidad</title>
+<style>.hidden{display:none} table{border-collapse:collapse} td,th{padding:4px}</style></head>
+<body>
+<nav aria-label="Site menu" class="navbar navbar-expand-lg"><p>HCDSNS_CA 10.3.1</p></nav>
+<main><div class="panel-group sub-header"><ul><li>MARTA INVENTADA PRUEBA</li><li>NIF/NIE: <span>00000000T</span></li></ul></div>
+<div class="sections obtener-copia"><div class="panel panel-default"><div class="panel-heading"><a class="accordion-toggle collapsed" role="button" aria-expanded="false" aria-controls="collapseBusqueda" href="#collapseBusqueda" onclick="const p=document.getElementById('collapseBusqueda');p.classList.toggle('hidden');this.setAttribute('aria-expanded',String(!p.classList.contains('hidden')));return false">Filtros de Búsqueda</a></div>
+<div id="collapseBusqueda" class="panel-body hidden"><label><input type="checkbox"> Resultados de pruebas de laboratorio</label> <button type="button" class="btn btn-primary">Buscar</button></div></div>
+<div class="panel panel-default"><div class="panel-heading">Informes Clínicos</div>
+<table class="table table-condensed tablaReferencias"><thead><tr><th>Fecha</th><th>Tipo</th><th>Servicio de Salud</th><th>Informe</th><th>Oculto</th></tr></thead>
+<tbody><tr><td>11/02/2033</td><td>Informe Clínico de Alta</td><td>Servicio Riojano de Salud</td>
+<td><a href="report.html" target="_blank" title="PDF">PDF</a> <a href="report.html" target="_blank" title="WEB">WEB</a></td>
+<td><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" onclick="document.title='PRESSED ocultar'"></div></td></tr></tbody></table></div></div>
+<button type="button" onclick="document.title='PRESSED incidencia'">INCIDENCIA</button></main>
+</body>
+</html>

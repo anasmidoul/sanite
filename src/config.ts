@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import type { Screen } from "./labels.ts";
+import { type Region, REGIONS } from "./regions.ts";
 
 export interface Options {
   /** The only site the tool may attach to. */
@@ -11,6 +12,10 @@ export interface Options {
   /** The older booking site of primary care, which LMS opens in a tab of its own for some centres. The tool only goes there through LMS. */
   bookingSite: string;
   startUrl: string;
+  /** The other regions, by the name typed after "salud login". */
+  regions: Record<string, Region>;
+  /** The one of this session. None: La Meva Salut, in Catalonia. */
+  region?: Region;
   /** Private folder that holds the session. */
   base: string;
   chrome: string[];
@@ -28,6 +33,10 @@ export interface Options {
   detourMs: number;
   /** How long a page must stay unchanged when nothing else shows that it has loaded. */
   settleMs: number;
+  /** How long a page of another region's portal must stand still, with nothing on its way, before the tool believes that it is finished. */
+  quietMs: number;
+  /** After how long the tool no longer waits for one answer that the page asked for, and says that it still can come. */
+  slowMs: number;
   /** How long LMS must keep saying "nothing here" before the tool believes it. */
   emptyMs: Record<Screen, number>;
 }
@@ -39,6 +48,7 @@ export const PRODUCTION: Options = {
   queueHosts: ["queue-it.net"],
   bookingSite: "https://citasalut.gencat.cat/PPM/",
   startUrl: "https://lamevasalut.gencat.cat/v2",
+  regions: REGIONS,
   base: `${homedir()}/Library/Caches/salud-cli`,
   chrome: [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -53,6 +63,11 @@ export const PRODUCTION: Options = {
   agendaMs: 90_000,
   detourMs: 8_000,
   settleMs: 6_000,
+  quietMs: 1_500,
+  slowMs: 20_000,
   // LMS's medication page can show its "nothing prescribed" text while the list is still loading. The others do not.
   emptyMs: { meds: 30_000, "previous-meds": 3_000, appointments: 3_000, "past-appointments": 3_000, reports: 3_000, notifications: 3_000, diagnoses: 3_000, "past-diagnoses": 3_000, "waiting-lists": 3_000 },
 };
+
+/** The same tool for the portal of another region. */
+export const forRegion = (options: Options, id: string | undefined): Options => (id === undefined ? options : { ...options, region: options.regions[id]!, startUrl: options.regions[id]!.start });

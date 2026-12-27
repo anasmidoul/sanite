@@ -5,7 +5,7 @@ Thank you. Two rules come before everything else.
 1. **No health data, ever.** Not in issues, pull requests, tests, commits or screenshots: no output of `salud`, no real names, dates,
    centres or medicines, no real report. Tests use an invented portal with invented people. `salud inspect` prints structure without
    your data, but read it before you share it.
-2. **The tool changes a record in one way only.** It reads, and it can send one booking that the person asked for, with one press and never again by itself. It does not hide that it is a program, get around a
+2. **The tool changes a record only when the person says yes to exactly that.** It reads, and it can book or cancel one visit, with one press and never again by itself. It does not hide that it is a program, get around a
    block, store a login, keep a session alive or call the site's private interface. A change that needs one of these is refused.
 
 ## Before you write code
@@ -26,6 +26,7 @@ npm run check
 `npm run check` checks types and lint and runs all tests, with real Chrome windows that you do not see. It takes about a quarter of an hour.
 
 - `src/agent.ts` runs inside La Meva Salut's pages, and `src/older.ts` inside the older booking site. `src/lms.ts` decides what to open and when to trust it. `src/daemon.ts` owns the session.
+- `src/portal.ts` and `src/page.ts` drive the portals of the other regions. `src/regions.ts` decides which buttons need a yes, and each file in `src/regions/` holds the facts of one portal, from its public pages only. If you use one of these portals yourself, say which part was not found: never what it showed.
 - `test/portal.ts` is the invented site, and `test/ppm.ts` the invented older booking site. Copy the structure of the real one, never its content.
 - A new check needs a test that fails without it. Try it: remove the check and see.
 - Labels come from the site's public Catalan and Spanish texts. Find things by role and visible label, not by class name.

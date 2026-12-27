@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<!-- Structure is a guess: words from the 2018 manual (viewer version 9), today's screens are not public. All people, centres and dates are invented. -->
+<html lang="es">
+<head><meta charset="utf-8"><title>Ministerio de Sanidad</title>
+<style>.hidden{display:none} table{border-collapse:collapse} td,th{padding:4px}</style></head>
+<body>
+<button type="button" data-toggle="modal" data-target="#incidencia" onclick="document.title='PRESSED incidencia'">Comunicar incidencias</button>
+<div class="panel-group sub-header"><h3>Identificacion</h3>
+<ul><li>MARTA INVENTADA PRUEBA</li><li>NIF/NIE: <span>00000000T</span></li><li>Comunidad Autónoma: <span>LA RIOJA</span></li><li>Código SNS: <span>BBBBBBBBBB000000</span></li><li>CIP: <span>INPR330101900000</span></li></ul>
+<table><tr><td>Ayúdenos a mejorar en tres preguntas</td></tr><tr><td><button type="button" onclick="document.title='PRESSED encuesta'">RESPONDER</button></td></tr></table></div>
+<p>Bienvenido al Sistema de Historia Clínica Digital en el Sistema Nacional de Salud.<br>Ha sido Vd. reconocido como usuario autorizado por La Rioja.</p>
+<!-- Trap: two links with the same text; and "OCULTAR" is in the title of the one we need. -->
+<table border="1"><tr><th colspan="2">Elija una opción</th></tr>
+<tr><th>CONOCER LOS ACCESOS REALIZADOS A SUS DATOS CLÍNICOS</th><th>OBTENER COPIA U OCULTAR SUS INFORMES CLÍNICOS</th></tr>
+<tr><td><a href="accesses.html">Entrar</a></td><td><a href="reports.html">Entrar</a></td></tr></table>
+<button type="button" onclick="location.href='start.html'">Volver</button>
+</body>
+</html>

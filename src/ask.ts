@@ -3,12 +3,12 @@ import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import { addAbortSignal } from "node:stream";
 import type { Options } from "./config.ts";
-import type { AiCommand, BookStep, Command, LoginMessage, Reply } from "./daemon.ts";
+import type { AiCommand, BookStep, Command, LoginMessage, PortalLine, Reply } from "./daemon.ts";
 import { SaludError } from "./errors.ts";
 import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts";
 
 /** Sends one command to the background process. */
-export async function ask(name: Command | AiCommand | BookStep, options: Options, signal?: AbortSignal): Promise<unknown> {
+export async function ask(name: Command | AiCommand | BookStep | PortalLine, options: Options, signal?: AbortSignal): Promise<unknown> {
   let answer: string | null = null;
   for (const end = Date.now() + 15_000; ; ) {
     await cleanLeftovers(options.base);
@@ -27,7 +27,7 @@ export async function ask(name: Command | AiCommand | BookStep, options: Options
 }
 
 /** Returns null if nobody answers at the socket. */
-const talk = (name: Command | AiCommand | BookStep, options: Options, signal?: AbortSignal) =>
+const talk = (name: Command | AiCommand | BookStep | PortalLine, options: Options, signal?: AbortSignal) =>
   new Promise<string | null>((resolve) => {
     let text = "";
     let connected = false;
@@ -42,10 +42,10 @@ const talk = (name: Command | AiCommand | BookStep, options: Options, signal?: A
   });
 
 /** Starts the background process, which opens Chrome. It ends with its channel, until the login is settled. */
-export function startDaemon(options: Options): ChildProcess {
+export function startDaemon(options: Options, region?: string): ChildProcess {
   // Only what Chrome needs: NODE_OPTIONS can open a debugging port, and SSLKEYLOGFILE makes Chrome write its keys to a file.
   const env = Object.fromEntries(["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG"].map((name) => [name, process.env[name]]));
-  return spawn(process.execPath, options.daemon, { env, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], cwd: "/" }).setMaxListeners(0);
+  return spawn(process.execPath, region ? [...options.daemon, region] : options.daemon, { env, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], cwd: "/" }).setMaxListeners(0);
 }
 
 /** Sends one message to the starting background process, if any, and waits for its answer. */

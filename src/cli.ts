@@ -3,12 +3,14 @@ import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { ask, exchange, startDaemon } from "./ask.ts";
 import type { Options } from "./config.ts";
-import { type Canceling, cleanWords, type Command, isBook, isCommand, isList, isSlots, isWords, type Sent, type Status } from "./daemon.ts";
+import { type Canceling, cleanWords, type Command, isBook, isCommand, isList, isSlots, isWords, type PortalLine, type Sent, type Status } from "./daemon.ts";
 import { codeOf, CUT_OFF, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion, readQuestion } from "./files.ts";
 import type { Agenda, Booking, OpenedReport, Outline, Person, ReadResult, Visits } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
-import { booking, EMERGENCY, heading, human, inWindow, json, line, opened, outline, PAGES, REPORT, SITE } from "./render.ts";
+import type { PageView } from "./portal.ts";
+import { plainWords, type Region, type Section, SECTIONS } from "./regions.ts";
+import { booking, document, EMERGENCY, heading, human, inWindow, json, line, opened, outline, PAGES, pageText, REPORT, sectionList, SITE } from "./render.ts";
 
 const HELP = `salud: see your own health record from La Meva Salut in this terminal, and book a visit
 Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
@@ -17,6 +19,11 @@ START AND FINISH
 
   salud login
       Opens a Chrome window. Log in there yourself, then press Enter here. Everything else needs this first.
+  salud login andalucia
+      The same for the portal of another region. salud regions lists them.
+  salud open meds
+      In another region: opens that part of its portal and prints the page, with a number on each button. Then it asks what to press.
+      salud open alone lists the parts. The same words as below, like salud appointments, work too.
   salud status
       Says whether you are logged in, and for how many more minutes.
   salud window
@@ -111,7 +118,7 @@ AI assistant, the company behind that assistant receives everything printed.`;
 
 /** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
 const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|diagnoses|waiting-lists|notifications|slots|book|cancel|status|logout|window|inspect|mcp|help)\b)/g, `${typed} `);
+const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|diagnoses|waiting-lists|notifications|slots|book|cancel|status|logout|window|inspect|mcp|help|regions|open|page)\b)/g, `${typed} `);
 
 /** A day or an hour as people write it, in the form of the commands: 5/1/2033 and 9:30 are fine too. */
 const tidy = (word: string) => word
@@ -135,7 +142,15 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     if (process.platform !== "darwin") throw new SaludError("unsupported");
     const command = args.join(" ");
     if (["", "help", "--help", "-h"].includes(command)) return say(named(HELP)), 0;
-    if (command === "login" || command === "login --ai") return await login(options, command !== "login");
+    if (command === "regions") return say(named(regionList(options))), 0;
+    if (args[0] === "login") {
+      const ai = args.at(-1) === "--ai";
+      const wanted = plainWords((ai ? args.slice(1, -1) : args.slice(1)).join(" "));
+      const region = wanted ? Object.entries(options.regions).find(([id, r]) => [plainWords(id), plainWords(r.name)].includes(wanted))?.[0] : undefined;
+      if (wanted && !region && !/^catal(unya|onia|una)$/.test(wanted)) throw new SaludError("no_region");
+      return await login(options, ai, region);
+    }
+    if (["open", "page", "press", "fill", "fill-yes"].includes(args[0]!)) return await portal(typedArgs, options);
     if (command === "mcp") return (await import("./mcp.ts")).serve(options), 0;
     // Somebody who can answer questions gets the booking step by step. A script gets the list.
     const asks = process.stdin.isTTY && process.stdout.isTTY;
@@ -151,6 +166,9 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     if (!isCommand(name) || (asJson && !isList(name) && !isSlots(name))) throw new SaludError("usage");
     return await (isBook(name) ? book(name, options) : run(name, asJson, options));
   } catch (error) {
+    // In a session of another region, the same words open that part of its portal.
+    const section = codeOf(error) === "other_region" && PARTS[args.join(" ")];
+    if (section) return portal(["open", section], options).catch((e: unknown) => { tell(`salud: ${named(messageOf(e))}`); return ERRORS[codeOf(e)][0]; });
     // Once a slot is ready, "book" turns this into "booking_unknown".
     tell(codeOf(error) === "cancelled" && /^(slots|book)$/.test(args[0]!) ? `\n${stoppedText(options)}` : `salud: ${named(messageOf(error))}`);
     if (/^(blocked|page_changed|temporary|other_site|session_closed|session_expired)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !hasQuestion(options.base)) tell(NOTHING);
@@ -162,6 +180,64 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     if (/^(page_changed|no_list)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !/\nwords: (?!left out)/.test(seen || "")) tell(named(seen ? "To help more, report also what this prints: salud inspect page" : "You can go on there yourself. To help to fix this, report the check number and what this prints: salud inspect page"));
     if (codeOf(error) === "old_screen") tell(named(args[0] === "notifications" ? "To see it in the Chrome window: salud notifications --window\nNobody knows whether opening that older page marks your notifications as read." : `You can read that page yourself in the Chrome window: salud window. To help to add it here, ${/^(diagnoses|waiting-lists)$/.test(args[0]!) ? "leave that page open and report what this prints: salud inspect page" : "report what this prints: salud inspect meds (or appointments, or reports)"}`));
     return ERRORS[codeOf(error)][0];
+  }
+}
+
+/** Commands for La Meva Salut that have the same meaning anywhere. */
+const PARTS: Record<string, Section> = { meds: "meds", appointments: "appointments", "appointments --past": "past-appointments", reports: "reports", diagnoses: "summary", "waiting-lists": "waiting-lists", slots: "book", book: "book", cancel: "cancel" };
+
+const regionList = ({ regions }: Options) => `Without a name, salud login opens La Meva Salut, in Catalonia. For another region, type its name after it:
+
+${Object.entries(regions).map(([id, r]) => `   salud login ${id.padEnd(22)}${r.portal}`).join("\n")}
+
+None of these has been tried with a real patient yet. They were made from the public pages of each portal.
+Nobody has seen them all after the login, so a part may not be found. Then the tool shows the page and its buttons.`;
+
+/** One page of another region's portal and, for somebody at a terminal, what to do there next. */
+async function portal([verb, ...rest]: string[], options: Options): Promise<number> {
+  const { region: name } = (await ask("status", options)) as Status;
+  const region = Object.values(options.regions).find((r) => r.name === name);
+  if (!region) throw new SaludError("other_region");
+  const asks = process.stdin.isTTY && process.stdout.isTTY;
+  if (verb === "open" && !rest.length) { say(named(`${region.portal} (${region.name}). The parts that this tool knows:\n\n${sectionList(region)}\n\nFor example: salud open ${Object.keys(region.sections)[0]}`)); if (!asks) return 0; }
+  const get = async (command: string) => {
+    tell(`Reading ${region.portal}. This can take a minute. Please leave the Chrome window alone.`);
+    const view = (await ask(command as PortalLine, options)) as PageView;
+    if (view.pdf && view.pdf !== "other") {
+      try {
+        say(`The document that opened:\n\n${document(await readPdf(new Uint8Array(Buffer.from(view.pdf, "base64"))), process.stdout.columns || 80)}`);
+      } catch (error) { tell(`salud: ${messageOf(error)} You can see it in the Chrome window: ${named("salud window")}`); }
+    }
+    if (!view.pdf || view.pdf === "other" || view.lines.length || view.missing) sayWindow(pageText(view, region));
+    return view;
+  };
+  const known = verb === "open" && !rest.length ? undefined : await get([verb, ...rest].join(" "));
+  if (!asks) { if (known) say(`Page ${known.stamp}`); return 0; }
+  const isSure = async (what: string) => /^(y|yes|s|si|sí)$/i.test((await prompt(`That can change something, such as book or cancel a visit. Do you want to ${what}? Type yes or no: `)).trim());
+  for (let view = known; ; ) {
+    const typed = (await prompt(`\n${view?.lines.length ? "Type a number to press that button, a number and words to write or choose there, or a part, like meds" : "Type a part, like meds"}. Press Enter to stop: `)).trim();
+    if (!typed) return 0;
+    const [, number, words] = /^(\d{1,4})(?: (.+))?$/.exec(typed) ?? [];
+    const part = Object.hasOwn(SECTIONS, typed) ? typed : PARTS[typed];
+    if (!part && typed !== "page" && !(number && view)) { say("The tool did not understand that. Type page to see the page again."); continue; }
+    try {
+      if (part) view = await get(`open ${part}`);
+      else if (typed === "page") view = await get("page");
+      else if (words) view = await get(`fill ${number} ${view!.stamp} ${cleanWords(words)}`);
+      else {
+        const sure = view!.yes.includes(Number(number));
+        if (sure && !(await isSure(`press "${line(view!.names[Number(number) - 1]!)}"`))) { say("Nothing was pressed."); continue; }
+        view = await get(`press ${number} ${view!.stamp}${sure ? " yes" : ""}`);
+      }
+    } catch (error) {
+      if (words && codeOf(error) === "needs_yes") {
+        if (!(await isSure(`choose "${words}"`))) { say("Nothing was chosen."); continue; }
+        try { view = await get(`fill-yes ${number} ${view!.stamp} ${cleanWords(words)}`); } catch (e) { tell(`salud: ${named(messageOf(e))}`); }
+        continue;
+      }
+      if (["cancelled", "session_closed", "not_logged_in"].includes(codeOf(error))) throw error;
+      tell(`salud: ${named(messageOf(error))}`);
+    }
   }
 }
 
@@ -178,11 +254,11 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
     return 0;
   }
   if (name === "status") {
-    const { state, minutesLeft, ai } = data as Status;
-    say(state === "open" ? `A session is open. It stays open for ${Math.ceil(minutesLeft / 60)} h at most. La Meva Salut can end it sooner.${ai ? " An AI program may read it, and book a visit, through salud mcp." : ""}` : state === "not confirmed" ? named("A window is open, but no person was confirmed. Only salud inspect and salud logout work.") : named("A window is open, waiting for you to finish salud login."));
+    const { state, minutesLeft, ai, region } = data as Status;
+    say(state === "open" ? `A session is open${region ? ` at the portal of ${region}` : ""}. It stays open for ${Math.ceil(minutesLeft / 60)} h at most. ${region ?? "La Meva Salut"} can end it sooner.${ai ? " An AI program may read it, and book a visit, through salud mcp." : ""}` : state === "not confirmed" ? named("A window is open, but no person was confirmed. Only salud inspect and salud logout work.") : named("A window is open, waiting for you to finish salud login."));
   } else if (name === "logout") {
     const { lmsLogout } = data as { lmsLogout: boolean | null };
-    if (lmsLogout === false) say("La Meva Salut's own logout could not be confirmed.");
+    if (lmsLogout === false) say("The site's own logout could not be confirmed.");
     say("Chrome is closed and its temporary data is deleted.");
   } else if (name === "window") {
     say("The Chrome window is in front now. Your next command hides it again.");
@@ -420,6 +496,14 @@ It can also look for free slots, which sends La Meva Salut the reason for the vi
 - The AI cannot log in for you, choose the person, or turn this access on. salud logout ends it.
 `;
 
+const regionNotice = (region: Region) => `
+AI ACCESS, FOR THIS SESSION ONLY
+Any AI program on this Mac that you have connected to "salud mcp" can then read the pages of ${region.portal} that you can read, with your name if they show it.
+- Everything it reads goes to the company that runs that AI, under that company's terms. This tool cannot take it back.
+- THE AI CAN REALLY PRESS BUTTONS THERE, AND SO BOOK OR CANCEL A VISIT. It is told to ask you first for each button that can change something, but this tool cannot check that it did.
+- It cannot log in for you, or turn this access on. salud logout ends it.
+`;
+
 const READY = `
 Ready. Now you can type:
    salud meds            the medicines you have prescribed now
@@ -435,8 +519,9 @@ Ready. Now you can type:
 Chrome is hidden now, but still open: don't quit it, the tool works there. It comes back by itself when La Meva Salut needs you.
 When you finish: salud logout`;
 
-async function login(options: Options, ai: boolean): Promise<number> {
-  const daemon = startDaemon(options);
+async function login(options: Options, ai: boolean, id?: string): Promise<number> {
+  const region = id === undefined ? undefined : options.regions[id];
+  const daemon = startDaemon(options, id);
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   // Ctrl-C or the end of input: leaving drops the channel, and the background process then closes everything.
   const stopped = new Promise<never>((_, reject) => { terminal.once("close", () => reject(new SaludError("cancelled"))); });
@@ -444,7 +529,15 @@ async function login(options: Options, ai: boolean): Promise<number> {
   const question = (text: string) => Promise.race([terminal.question(text), stopped, lost(daemon)]);
   try {
     await Promise.race([exchange(daemon), stopped]);
-    say(`A Chrome window is opening at La Meva Salut. It uses a new, empty profile.
+    say(region ? `A Chrome window is opening at ${region.portal} (${region.name}). It uses a new, empty profile.
+
+1. Log in there yourself. This tool sees nothing until you press Enter here.
+   A file you save from that window is deleted when the session ends: move it out of its folder first.
+2. If you can open several people's records, choose the person now. This tool cannot tell whose record is open.
+3. When you can see your own page, come back here.
+${region.notes.map((n) => `\nNote: ${n}`).join("")}
+Nobody has tried this region with a real patient yet. Compare what you read here with the Chrome window.
+` : `A Chrome window is opening at La Meva Salut. It uses a new, empty profile.
 
 1. Log in there yourself, and answer the cookie notice. This tool sees nothing until you press Enter here.
    A file you save from that window is deleted when the session ends: move it out of its folder first.
@@ -457,12 +550,20 @@ It then hides that Chrome, and leaves your own Chrome alone. Keep only one tab o
     for (;;) {
       const typed = await question("Press Enter when you are logged in (Ctrl-C to cancel): ");
       try {
-        if (typed.trim() === "inspect") {
+        if (typed.trim() === "inspect" && !region) {
           await exchange(daemon, "keep");
           say(named("No person was confirmed. Only salud inspect, salud status and salud logout will work."));
           return 0;
         }
         const person = (await Promise.race([exchange(daemon, "attach"), stopped])) as Person;
+        if (region) {
+          if (ai) say(named(regionNotice(region)));
+          const allowed = ai && (await question("Type yes to allow it, or press Enter to go on without AI access: ")).trim().toLowerCase() === "yes";
+          await exchange(daemon, allowed ? "confirm ai" : "confirm");
+          if (ai) say(allowed ? "\nAI access is on." : "\nAI access stays off.");
+          say(named(`\nReady. Now you can type:\n   salud open            the parts of this portal: ${Object.keys(region.sections).join(", ")}\n   salud open ${(Object.keys(region.sections)[0] ?? "").padEnd(11)}opens one of them\n   salud page            the page that is open in the Chrome window\n   salud window          shows the Chrome window\nWhen you finish: salud logout`));
+          return 0;
+        }
         say(`\nRecord open: ${line(person.name)}${person.representedBy === null ? "" : `\n(opened from the account of ${line(person.representedBy)})`}`);
         const answer = await question("Is this the right person? Type y or n: ");
         if (/^(y|yes|s|si|sí)$/i.test(answer.trim())) {

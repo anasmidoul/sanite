@@ -2,6 +2,8 @@ import type { Shape } from "./agent.ts";
 import { INSPECT_LABELS, INSPECT_ROLES, INSPECT_TAGS, type Screen } from "./labels.ts";
 import type { Appointment, Booking, Diagnosis, Finished, Medication, Notification, OpenedReport, Outcome, PastVisit, Person, ReadResult, Reason, Report, Waiting } from "./lms.ts";
 import type { PdfPage } from "./pdf.ts";
+import type { PageView } from "./portal.ts";
+import { plainWords, type Region, SECTIONS } from "./regions.ts";
 
 /** Page text is untrusted: drops terminal control characters, and characters that reorder or hide text. Keeps line breaks. */
 export const clean = (s: string) =>
@@ -100,8 +102,11 @@ export const REPORT_NOTES = [
 ];
 
 /** The text of one report. Every line of the page is set in, so it can never look like a line of this tool. */
-export function opened({ person, readAt, report: r }: OpenedReport, pages: PdfPage[], columns: number): string {
-  const out = [heading(person, readAt), "", ...report(r), ""];
+export const opened = ({ person, readAt, report: r }: OpenedReport, pages: PdfPage[], columns: number): string => [heading(person, readAt), "", ...report(r), "", document(pages, columns)].join("\n");
+
+/** The text of a PDF, as it is written. */
+export function document(pages: PdfPage[], columns: number): string {
+  const out: string[] = [];
   const width = Math.max(...pages.map((p) => p.width)) + 3;
   if (width > columns) out.push(`WARNING: make this window at least ${width} characters wide. In a narrower one, lines break and a value can end up under the wrong name.`, "");
   for (const [i, page] of pages.entries()) {
@@ -328,3 +333,27 @@ export function outline(shape: Shape): string {
   walk(shape, 0, 1);
   return out.join("\n");
 }
+
+/** What must always be said about a page of another region's portal. Fixed texts only. */
+export const pageNotes = (view: PageView, { sections, warn }: Region): string[] => [
+  ...(view.missing ? ["THE TOOL DID NOT FIND THE WAY to that part. This is only the page that is open now. This does NOT mean that there is nothing: look for its entry among the numbered buttons."] : []),
+  ...(view.loading ? ["THE PAGE WAS STILL LOADING when the tool stopped waiting. What is missing here can still come: read the page again."] : []),
+  ...(view.changed ? ["A button that can change something was pressed. Only what the site itself writes above says what happened. If it does not clearly say that the visit is booked or cancelled, this is UNKNOWN: look at the list of the visits, and do not press it again."] : []),
+  ...(view.late ? ["THIS DOCUMENT CAN BE ANOTHER ONE: something that was asked for before was still on its way. Compare its title and date with the one you wanted."] : []),
+  ...(view.question ? ["The site waits for an answer to this question. 1 says yes to it, 2 says no."] : []),
+  ...(view.more ? ["There seem to be more pages, or more than is shown: this is only what is on screen now."] : []),
+  ...(view.pictures ? ["This page also shows a picture or a document that the tool does not read. The patient can see it in the Chrome window."] : []),
+  ...(view.elsewhere.length ? ["A part of this page comes from another site, and the tool does not read it. The patient can see it in the Chrome window."] : []),
+  ...(view.pdf === "other" ? ["A file came that the tool cannot read. The patient can see it in the Chrome window, or in its downloads."] : []),
+  ...(warn ?? []).filter(([words]) => plainWords(view.lines.join(" ")).includes(plainWords(words))).map(([, warning]) => `IMPORTANT: ${warning}`),
+  ...(view.section && sections[view.section]?.note ? [sections[view.section]!.note!] : []),
+];
+
+export const sectionList = ({ sections }: Region): string => Object.entries(SECTIONS).filter(([name]) => Object.hasOwn(sections, name)).map(([name, what]) => `   ${name.padEnd(20)}${what}`).join("\n");
+
+export const pageText = (view: PageView, region: Region): string => [
+  `${region.portal} (${region.name})`, `Read: ${new Date(view.readAt).toLocaleString("en-GB")}`, "",
+  ...(view.lines.length ? view.lines.map((l) => `  ${line(l)}`) : ["(the page shows no text)"]), "",
+  ...pageNotes(view, region).map((n) => `Note: ${n}`),
+  "Note: this is the text of the page as the site writes it. Compare it with the Chrome window before you rely on it.",
+].join("\n");
