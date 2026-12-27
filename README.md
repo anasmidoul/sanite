@@ -344,6 +344,7 @@ A name that ends in `-citas` is the booking site of that region, if that is anot
 - A button that can change something, or that it does not know, needs your `yes` each time. Some it never presses, such as hiding a report, or changing your doctor or your data. You can do that yourself in the Chrome window.
 - If a page is a login, the terms of the portal or another site, it reads nothing there and leaves it to you. It solves no check that asks whether you are a person.
 - A PDF is read with the same strict rules as in Catalonia. It shows no values if it is not certain.
+- Colours are not shown, and a sign beside a value can be missing. Some sites mark a value that is too high or too low only with them: look at it in the Chrome window.
 
 **Not included:** Navarra, whose terms forbid access by any “unauthorised means”, which can include a tool like this one. Cantabria and Murcia, whose sites refuse or
 may refuse a tool like this one, and it does not get around that. For their patients, `salud login nacional` can still show the documents

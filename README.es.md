@@ -346,6 +346,7 @@ Un nombre que termina en `-citas` es la web para pedir cita de esa comunidad, si
 - Un botón que puede cambiar algo, o que no conoce, necesita tu `yes` cada vez. Algunos no los pulsa nunca, como ocultar un informe, o cambiar de médico o tus datos. Eso lo puedes hacer tú en la ventana de Chrome.
 - Si una página es un inicio de sesión, las condiciones del portal u otra web, no lee nada allí y te lo deja a ti. No resuelve ninguna comprobación de si eres una persona.
 - Un PDF se lee con las mismas reglas estrictas que en Cataluña. Si no está segura, no muestra valores.
+- Los colores no se muestran, y puede faltar un signo junto a un valor. Algunas webs marcan solo así un valor demasiado alto o bajo: míralo en la ventana de Chrome.
 
 **No están:** Navarra, cuyas condiciones prohíben el acceso por cualquier «medio no autorizado», y una herramienta como esta puede serlo. Cantabria y Murcia, cuyas webs rechazan o
 pueden rechazar una herramienta como esta, y ella no lo esquiva. Para sus pacientes, `salud login nacional` aún puede mostrar los documentos

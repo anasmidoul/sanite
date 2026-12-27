@@ -347,6 +347,7 @@ Un nom que acaba en `-citas` és el web de reserva d'aquella comunitat, si és u
 - Un botó que pot canviar alguna cosa, o que no coneix, necessita el teu `yes` cada vegada. N'hi ha que no prem mai, com ara amagar un informe, o canviar de metge o les teves dades. Això ho pots fer tu a la finestra de Chrome.
 - Si una pàgina és un inici de sessió, les condicions del portal o un altre web, no hi llegeix res i t'ho deixa a tu. No resol cap comprovació de si ets una persona.
 - Un PDF es llegeix amb les mateixes regles estrictes que a Catalunya. Si no n'està segura, no mostra valors.
+- Els colors no es mostren, i pot faltar un signe al costat d'un valor. Alguns webs marquen només així un valor massa alt o massa baix: mira-ho a la finestra de Chrome.
 
 **No hi són:** Navarra, que a les seves condicions prohibeix l'accés per qualsevol «mitjà no autoritzat», i una eina com aquesta ho pot ser. Cantàbria i Múrcia, perquè els seus webs
 rebutgen o poden rebutjar una eina com aquesta, i ella no ho esquiva. Per als seus pacients, `salud login nacional` encara pot mostrar els documents
