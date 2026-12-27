@@ -338,8 +338,10 @@ export function page(q: PageQuery, words: PageWords): unknown {
     });
   }
   const UNCERTAIN = "(the tool is not certain which heading each value belongs to in lines with \" / \": look at them in the Chrome window)";
+  /** A small mark that is only a colour, whose title says what it means. */
+  const dot = (cell: Element) => { const mark = [cell, ...all(cell)].find((e) => e.getAttribute("title") && seen(e) && box(e).width < 40 && !/^rgba\(.*, 0\)$/.test(style(e).backgroundColor)); return mark ? `(sign "${tidy(mark.getAttribute("title")!).replaceAll("|", "¦")}")` : ""; };
   /** One place of a row. A place with only a sign is not empty. */
-  const read = (cell: Element, free: boolean) => alone([cell], free).replaceAll("|", "¦") || (all(cell).some((e) => e.matches("img,svg,i,canvas") && seen(e) && area(e) > 20) ? "(a sign without words)" : "");
+  const read = (cell: Element, free: boolean) => alone([cell], free).replaceAll("|", "¦") || dot(cell) || (all(cell).some((e) => e.matches("img,svg,i,canvas") && seen(e) && area(e) > 20) ? "(a sign without words)" : "");
 
   const isStruck = (el: Element) => style(el).textDecorationLine.includes("line-through");
   const box = (el: Element) => el.getBoundingClientRect();
@@ -421,13 +423,15 @@ export function page(q: PageQuery, words: PageWords): unknown {
       const like = unit === el ? [] : beside.filter((e) => e !== unit && e.tagName === unit.tagName && e.className === unit.className).map(core);
       const list = up(el);
       const above = list?.previousElementSibling ? rowsIn(list.previousElementSibling) : [];
-      const sure = list && down(list).every(isRow) ? above : [];
-      const longer = (parts: Element[]) => parts.flatMap(sideBySide).filter((r) => r.length > guide.length);
-      const near = widest(longer([...like, ...sure]).filter((r) => aligned(r, guide)));
-      const right = widest(longer([...like, ...above, ...beside.slice(0, Math.max(0, beside.indexOf(unit))).map(core)]).filter((r) => aligned(r, guide)));
-      if (right.length > near.length) for (const e of block) far.add(e);
+      // Headings can have taken their places from a row before them, and what stands under them must take the same.
+      const heads = above.map(guideOf);
+      const sure = list && down(list).every(isRow) && above.length === 1 ? heads : [];
+      const longer = (rows: Element[][]) => rows.filter((r) => r.length > guide.length);
+      const near = longer([...like.flatMap(sideBySide), ...sure]);
+      const right = widest([...near, ...longer([...heads, ...beside.slice(0, Math.max(0, beside.indexOf(unit))).map(core).flatMap(sideBySide)])].filter((r) => aligned(r, guide)));
+      if (right.length > widest(near.filter((r) => aligned(r, guide))).length) for (const e of block) far.add(e);
       if (right.length) guide = right;
-      else if (widest(longer([...like, ...sure])).length > 2 && (guide.length > 2 || like.length)) for (const e of block) doubtful.add(e);
+      else if (widest(near).length > 2 && (guide.length > 2 || like.length)) for (const e of block) doubtful.add(e);
     }
     for (const e of block) guides.set(e, guide);
     return guide;
@@ -495,6 +499,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
       if (isAside(node) && style(node as Element).float === "right") { right.unshift(node); continue; }
       // What floats at the left stands on the line of what follows it.
       const ends = node.nodeName === "BR" || (!isAside(node) && (node.nodeType === 1 && !/^(inline|contents)/.test(style(node as Element).display) && seen(node as Element)));
+      // What floats at the right above this one belongs to the name before it.
+      if (isAside(node)) for (const over of right.filter((e) => box(e as Element).bottom <= box(node as Element).top + 1)) { list.push(over); right = right.filter((e) => e !== over); }
       if (ends && (begun || node.nodeName === "BR")) { list.push(...right); right = []; }
       list.push(node);
       if (ends) { list.push(...right); right = []; }
@@ -616,7 +622,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const seenBefore = memory.salud;
   const down60 = seenBefore?.down ?? new Map<number, number>();
   const shape = (l: string) => l.replace(/\d+/g, "#");
-  const plainLines = steadyLines.filter((l) => !l.includes(OWN) && /\d/.test(l));
+  const plainLines = steadyLines.filter((l) => !l.includes(OWN));
   // Another page, or the same with something else on it: then nothing is known of its lines any more.
   if (seenBefore?.lines.length !== plainLines.length || plainLines.some((l, i) => shape(l) !== shape(seenBefore.lines[i]!))) down60.clear();
   else for (const [i, l] of plainLines.entries()) {
@@ -630,7 +636,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
     if (!l.slice(0, place.index).endsWith(":") && !/^\s*(s|"|seg\p{L}*)(?!\p{L})/iu.test(l.slice(place.index + place[0].length))) continue;
     const seconds = (n: number[]) => n.slice(from, to + 1).reduce((sum, x) => sum * 60 + x, 0);
     const less = seconds(a) - seconds(b);
-    if (to - from < 3 && less > 0 && less <= (now - seenBefore.at) / 1000 + 2) down60.set(i, to);
+    if (to - from < 3 && now - seenBefore.at < 3_000 && less > 0 && less <= (now - seenBefore.at) / 1000 + 2) down60.set(i, to);
   }
   memory.salud = { at: now, lines: plainLines, down: down60 };
   const timeless = (l: string) => {

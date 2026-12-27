@@ -53,7 +53,7 @@ export class Portal implements Driver {
   /** What was pressed after a yes, and on which page, since the visits were last looked at. */
   #pressed = new Set<string>();
   /** The last press after a yes, if the page did not finish after it. */
-  #running: { name: string; lines: string[] } | undefined;
+  #running: { name: string; lines: string[]; names: string } | undefined;
   /** Whether a question of this page was answered since its part was opened. */
   #asked = false;
   /** Something that a press asked for was still on its way when the tool stopped waiting. */
@@ -344,7 +344,7 @@ export class Portal implements Driver {
     this.#asked ||= !behind;
     if (level === "yes") this.#pressed.add(once);
     return this.#sent(level === "yes", async () => {
-      if (level === "yes") this.#running = { name: control.name, lines: look.lines };
+      if (level === "yes") this.#running = { name: control.name, lines: look.lines, names: look.controls.map((c) => c.name).join() };
       const pdf = await this.#press(stamp, number);
       const view = await this.#view(null, { changed: level === "yes", pdf, pressed: true });
       if (!view.loading) this.#running = undefined;
@@ -355,10 +355,12 @@ export class Portal implements Driver {
     });
   }
 
-  /** The page of the last press, which only added a word such as "Sending". */
+  /** The page of the last press, which only added a word such as "Sending" or counts down. A next step with other buttons is another page, unless what was pressed can book or cancel. */
   #still(look: Look): boolean {
-    const { lines } = this.#running ?? {};
-    return Boolean(lines) && lines!.filter((l) => look.lines.includes(l)).length >= lines!.length * 0.8;
+    if (!this.#running) return false;
+    const { name, lines, names } = this.#running;
+    const now = new Set(look.lines.map((l) => l.replace(/\d+/g, "#")));
+    return lines.filter((l) => now.has(l.replace(/\d+/g, "#"))).length >= lines.length * 0.8 && (riskyChoice(name) || names === look.controls.map((c) => c.name).join());
   }
 
   /** Whatever goes wrong after such a press, the answer must say that it was pressed. */

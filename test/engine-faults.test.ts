@@ -454,6 +454,68 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     assert.equal(hit(w.hits, "/hit"), 0);
   }, { steps: ["Continuar"] }));
 
+  // What the check of the last two commits found.
+  test("a wider table above, names and values that float in one box, and a dot that is only a colour", () => {
+    const row = (w: number[], ...l: string[]) => `<div class=f>${l.map((x, i) => `<div style="width:${w[i]}px">${x}</div>`).join("")}</div>`;
+    const [wide, narrow] = [[160, 80, 80, 80], [240, 80, 80]];
+    const pair = (name: string, value: string) => `<span class=l>${name}</span><span class=r>${value}</span>`;
+    return small({
+      "home.html": "<h1>Inicio</h1>",
+      "labs.html": `<style>.f{display:flex}.f>*{flex:none}.r{float:right}.l{float:left;clear:both}</style><div style="width:760px">
+        <div class=t1>${row(wide, "Vacuna", "Dosis", "Lote", "Centro")}${row(wide, "Gripe", "1", "L7", "Uno")}</div><div class=th>${row(narrow, "Prueba", "Actual", "Referencia")}</div><div class=tb>${row(narrow, "Glucosa", "95", "70-110")}</div>
+        <p>== floats</p><div style="width:300px;overflow:hidden">${pair("Glucosa", "95")}${pair("Urea", "30")}${pair("Sodio", "140")}</div>
+        <p>== dot</p><div role=table><div role=row class=f><div role=cell>Glucosa</div><div role=cell>195</div><span title=Alto style="width:20px;height:20px;background:red"></span></div></div></div>`,
+    }, async (w) => {
+      const { out } = await w.page("open", "labs");
+      const places = (name: string) => new RegExp(`^${name}.*$`, "m").exec(out)![0].split(" | ");
+      assert.equal(places("Prueba").indexOf("Actual"), places("Glucosa").indexOf("95"));
+      assert.equal(places("Prueba").indexOf("Referencia"), places("Glucosa").indexOf("70-110"));
+      assert.match(out, /Glucosa 95\nUrea 30\nSodio 140/);
+      assert.match(out, /Glucosa \| 195 \| \(sign "Alto"\)/);
+    });
+  });
+
+  const COUNT = "let n=299;setInterval(()=>{n--;const e=document.getElementById('t');if(e)e.textContent=(n/60|0)+':'+String(n%60).padStart(2,'0')},1000);";
+  test("an hour that goes back by itself, and one that comes in the place of a clock", () => small({
+    "home.html": "<h1>Inicio</h1>", hit: "",
+    "book.html": "<p id=h>Cita a las 09:30</p><button onclick=\"fetch('/hit')\">Confirmar</button><script>setTimeout(()=>h.textContent='Cita a las 09:25',7000);setTimeout(()=>h.textContent='Cita a las 11:45',15000)</script>",
+    "cancel.html": `<div id=b><h2>Tiempo</h2><p id=t>4:59</p><button id=go>Continuar</button></div><script>${COUNT}go.onclick=()=>{b.innerHTML="<h2>Hora</h2><p id=h>09:30</p><button onclick=\\"fetch('/hit')\\">Confirmar</button>";setTimeout(()=>h.textContent='11:45',10000)}</script>`,
+  }, async (w) => {
+    const start = Date.now();
+    await w.page("open", "book");
+    await sleep(Math.max(0, start + 9_500 - Date.now()));
+    const early = await w.page("page");
+    assert.match(early.out, /09:25/);
+    await sleep(Math.max(0, start + 17_500 - Date.now()));
+    assert.equal((await w.press(early, "Confirmar", { yes: true })).code, 50);
+    await w.page("open", "cancel");
+    await sleep(2_000);
+    const next = await w.press(await w.page("page"), "Continuar");
+    assert.match(next.out, /09:30/);
+    await sleep(9_500);
+    assert.equal((await w.press(next, "Confirmar", { yes: true })).code, 50);
+    assert.equal(hit(w.hits, "/hit"), 0);
+  }, { steps: ["Continuar"] }, true, { quietMs: 1_500 }));
+
+  test("a press while the site still sends and a clock runs, and a slow step that leads to the next", () => small({
+    "home.html": "<h1>Inicio</h1>", "hit-1": "", "hit-2": "", "hit-3": "",
+    "book.html": `<ul>${Array.from({ length: 14 }, (_, i) => `<li>Menu ${i}`).join("")}</ul><div id=b><h2>Elija centro</h2><button id=go>Continuar</button></div><script>go.onclick=()=>fetch('/hit-1?ms=6000').then(()=>{b.innerHTML="<h2>Elija motivo</h2><input aria-label=Motivo><button onclick=\\"fetch('/hit-2')\\">Continuar</button>"})</script>`,
+    "cancel.html": `<p>Cita del 3 de mayo</p><p id=t>4:59</p><button onclick="fetch('/hit-3?ms=60000',{method:'POST'});s.textContent='Enviando su solicitud'">Confirmar</button><p id=s></p><script>${COUNT}</script>`,
+  }, async (w) => client(w, async (call) => {
+    await call("log_in", { region: "invented" });
+    await w.userLogsIn();
+    await call("log_in", { region: "invented", ready: true });
+    const press = async (page: string, number: number) => (await call("press_button", { page, number, patientSaidYes: true })).content[0]!.text;
+    await press(read(await call("open_part", { part: "book" })).page, 1);
+    await sleep(6_000);
+    assert.doesNotMatch(await press(read(await call("read_page")).page, 2), /already pressed/);
+    assert.deepEqual([hit(w.hits, "/hit-1"), hit(w.hits, "/hit-2")], [1, 1]);
+    await press(read(await call("open_part", { part: "cancel" })).page, 1);
+    await sleep(2_000);
+    assert.match(await press(read(await call("read_page")).page, 1), /already pressed/);
+    assert.equal(hit(w.hits, "/hit-3"), 1);
+  }), {}, false, { loadMs: 4_000, quietMs: 600, slowMs: 1_500 }));
+
   test("an AI asks for the region, and never opens Catalonia by a mistake", () => small({ "home.html": "<h1>Portada pública</h1>" }, async (w) => client(w, async (call) => {
     assert.match((await call("open_part", { part: "meds" })).content[0]!.text, /No session is open[^]*region/);
     assert.match(read(await call("session_status")).next, /region/);
