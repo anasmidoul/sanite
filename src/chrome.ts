@@ -69,7 +69,8 @@ export class Chrome {
     mkdirSync(downloads, { mode: 0o700 });
     writeFileSync(`${profile}/Default/Preferences`, JSON.stringify({
       credentials_enable_service: false,
-      profile: { password_manager_enabled: false },
+      // Without the second one Chrome asks before a third document, in a window that is out of sight.
+      profile: { password_manager_enabled: false, default_content_setting_values: { automatic_downloads: 1 } },
       autofill: { profile_enabled: false, credit_card_enabled: false },
       download: { default_directory: downloads, prompt_for_download: false },
       savefile: { default_directory: downloads },

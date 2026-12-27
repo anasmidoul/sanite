@@ -194,7 +194,8 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     const asked = await w.press(await w.page("open", "labs"), "Descargar uno");
     assert.match(asked.out, /¿Descargar\?/);
     assert.match((await w.press(asked, "OK", { yes: true })).out, /Zimbrina/);
-    assert.match((await w.press(await w.page("open", "labs"), "Descargar dos")).out, /Zimbrina/);
+    // Chrome asks before a third one, unless it is told not to.
+    for (let i = 0; i < 3; i++) assert.match((await w.press(await w.page("open", "labs"), "Descargar dos")).out, /Zimbrina/);
     const other = await w.press(await w.page("open", "labs"), "Ver otra web");
     assert.match(other.out + other.err, /Descargar uno[^]*another site in a tab of its own/);
     assert.doesNotMatch(other.out, /Otra empresa/);
