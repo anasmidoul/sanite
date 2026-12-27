@@ -398,6 +398,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const aligned = (a: Element[], b: Element[]) => { const [short, long] = a.length < b.length ? [a, b] : [b, a]; return short.every((k) => long.some((c) => Math.abs(box(k).left - box(c).left) <= 4)); };
   /** Rows that seem to belong to a longer one, but do not stand under its parts. */
   const doubtful = new Set<Element>();
+  /** Rows whose longer one stands somewhere above and can belong to something else: a gap before a value is real, but not a place after the last one. */
+  const far = new Set<Element>();
   const guideOf = (el: Element): Element[] => {
     const before = guides.get(el);
     if (before) return before;
@@ -421,7 +423,9 @@ export function page(q: PageQuery, words: PageWords): unknown {
       const above = list?.previousElementSibling ? rowsIn(list.previousElementSibling) : [];
       const sure = list && down(list).every(isRow) ? above : [];
       const longer = (parts: Element[]) => parts.flatMap(sideBySide).filter((r) => r.length > guide.length);
+      const near = widest(longer([...like, ...sure]).filter((r) => aligned(r, guide)));
       const right = widest(longer([...like, ...above, ...beside.slice(0, Math.max(0, beside.indexOf(unit))).map(core)]).filter((r) => aligned(r, guide)));
+      if (right.length > near.length) for (const e of block) far.add(e);
       if (right.length) guide = right;
       else if (widest(longer([...like, ...sure])).length > 2 && (guide.length > 2 || like.length)) for (const e of block) doubtful.add(e);
     }
@@ -454,7 +458,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
       const fits = places.every((p) => p.length < 2) && places.flat().length === row.length;
       const parts = row.map((k) => (seen(k) ? read(k, free) : ""));
       if (!parts.some(Boolean)) continue;
-      const text = doubtful.has(el) ? parts.join(" / ") : row.length === widest.length && !shifted(row) ? parts.join(" | ") : fits ? places.map(([k]) => (k ? parts[row.indexOf(k)]! : "")).join(" | ") : parts.join(" / ");
+      const text = doubtful.has(el) ? parts.join(" / ") : row.length === widest.length && !shifted(row) ? parts.join(" | ") : fits ? places.slice(0, far.has(el) ? places.findLastIndex((p) => p.length) + 1 : undefined).map(([k]) => (k ? parts[row.indexOf(k)]! : "")).join(" | ") : parts.join(" / ");
       // Several columns that each hold a list of their own: a list with a gap looks like a shorter one.
       const lists = new Set(parts.filter((p) => p.includes(" / ")).map((p) => p.split(" / ").length));
       if (!told.has(widest) && (doubtful.has(el) || (!fits && (row.length < widest.length || shifted(row))) || (lists.size > 1 && row.length > 2))) { told.add(widest); lines.push(UNCERTAIN); }
