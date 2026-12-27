@@ -28,7 +28,7 @@ Aquest text és una traducció: si no coincideix amb l'anglès, val l'anglès. L
 | «Anul·la la meva visita de dilluns» | `salud cancel` |
 | «Tanca la sessió» | `salud logout` |
 
-No es reserva ni s'anul·la res abans que diguis que sí a exactament aquella visita.
+Al terminal no es reserva ni s'anul·la res abans que escriguis que sí a exactament aquella visita. A una IA se li diu que també t'ho pregunti abans, i el teu programa d'IA normalment pregunta abans de deixar-la.
 
 ## Comunitats
 
@@ -62,36 +62,37 @@ Què pot fer i què no cada portal és a la [guia completa](docs/guide.ca.md#alt
 
 ## Instal·lació
 
-Necessites macOS, [Node.js](https://nodejs.org) 24 o posterior, i Google Chrome a `/Applications`. Escriu això a l'aplicació Terminal:
+Necessites un Mac amb macOS 13.5 o posterior i [Google Chrome](https://www.google.com/chrome). Res més.
+
+### A l'aplicació Claude
+
+1. Descarrega **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (uns 90 MB).
+2. Obre aquell fitxer. L'aplicació Claude et mostra què és. Prem **Install** (Instal·la).
+3. Demana: «Soc de Madrid. Ensenya'm les meves properes visites».
+
+Si no s'obre, ves a l'aplicació Claude a Settings > Extensions > Advanced settings > Install Extension i tria el fitxer.
+Per actualitzar-la, tanca la sessió i fes el mateix amb el fitxer nou. Per treure-la, fes servir Settings > Extensions.
+
+### Al terminal
+
+Enganxa aquesta línia a l'aplicació Terminal. No necessita la contrasenya d'administrador.
 
 ```sh
-npm install -g https://github.com/anasmidoul/salud-cli/releases/latest/download/salud-cli.tgz
+curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/install.sh | sh
 ```
 
-Després, `salud regions` enumera els portals.
+Obre una finestra nova de Terminal i escriu `salud regions`. Enumera els portals.
+Per actualitzar-la, tanca la sessió i enganxa la línia una altra vegada. Per treure-la: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`.
 
-- **Si acaba amb `EACCES`**, no facis servir `sudo`. Afegeix `--prefix ~/.salud` a aquella línia i escriu `~/.salud/bin/salud` allà on aquesta pàgina diu `salud`.
-- **Per actualitzar-la**, tanca la sessió, repeteix aquella línia i torna a iniciar el teu programa d'IA. **Per treure-la**: `npm rm -g salud-cli`.
+### A Claude Code o Codex
 
-## Amb un assistent d'IA
-
-`salud` porta a dins un servidor [MCP](https://modelcontextprotocol.io), per als programes d'IA que funcionen al teu Mac. Afegeix-lo una sola vegada.
-
-**Claude Code**
+Fes primer [la línia del terminal](#al-terminal). Per a **Claude Code**, enganxa després aquesta:
 
 ```sh
-claude mcp add --transport stdio --scope user salud -- salud mcp
+claude mcp add --scope user salud -- ~/.local/bin/salud mcp
 ```
 
-**Aplicació Claude (Claude Desktop)**: executa aquesta línia. Escriu unes quantes línies de configuració.
-
-```sh
-node -p 'JSON.stringify({mcpServers:{salud:{command:process.execPath,args:[fs.realpathSync(process.argv[1]),"mcp"]}}},null,2)' "$(which salud)"
-```
-
-A l'aplicació Claude obre Settings > Developer > Edit Config, enganxa-les en aquell fitxer i desa'l. Si el fitxer ja té `mcpServers`, afegeix-hi només la part `"salud"`. Després surt de l'aplicació amb Cmd-Q i torna-la a obrir.
-
-**Codex**: afegeix això a `~/.codex/config.toml`.
+Per a **Codex**, afegeix això a `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.salud]
@@ -100,6 +101,10 @@ args = ["mcp"]
 tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
+
+## Amb un assistent d'IA
+
+`salud` porta a dins un servidor [MCP](https://modelcontextprotocol.io), per als programes d'IA que funcionen al teu Mac.
 
 Després només has de preguntar: «Soc de Madrid. Ensenya'm les meves properes visites». S'obre una finestra de Chrome, inicies la sessió i la IA continua. En algunes comunitats et demana que li diguis quan has entrat.
 
@@ -110,7 +115,7 @@ Després només has de preguntar: «Soc de Madrid. Ensenya'm les meves properes 
 
 Més sobre això a la [guia completa](docs/guide.ca.md#ús-amb-un-assistent-dia).
 
-## Al terminal
+## Ordres
 
 ```sh
 salud regions

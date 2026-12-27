@@ -333,7 +333,7 @@ salud login --ai
 - **An AI that can use your terminal does not need this switch.** Claude Code or Codex, for example, could run `salud meds` in any
   open session, just like you. Their own permission question is what stops them, so read it before you accept. It could also type yes to a booking for you, or that an earlier one is settled.
 
-How to add it to your AI program is in the [README](../README.md#with-an-ai-assistant).
+How to add it to your AI program is in the [README](../README.md#install).
 
 ## Known limits
 

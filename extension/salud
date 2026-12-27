@@ -1,0 +1,4 @@
+#!/bin/sh
+# Starts salud with the Node.js that lies next to it, so that nobody has to install one.
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/node-$(uname -m)" "$here/dist/salud" "$@"

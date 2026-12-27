@@ -335,7 +335,7 @@ salud login --ai
 - **Una IA que pueda usar tu terminal no necesita este permiso.** Claude Code o Codex, por ejemplo, podrían ejecutar `salud meds` en cualquier
   sesión abierta, igual que tú. Lo que los frena es su propia pregunta de permiso, así que léela antes de aceptar. También podrían escribir en tu lugar el "yes" de una cita, o que una solicitud de antes está aclarada.
 
-Cómo añadirla a tu programa de IA está en el [README](../README.es.md#con-un-asistente-de-ia).
+Cómo añadirla a tu programa de IA está en el [README](../README.es.md#instalación).
 
 ## Límites conocidos
 

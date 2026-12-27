@@ -28,7 +28,7 @@ Este texto es una traducción: si hay diferencias con el inglés, vale el inglé
 | «Anula mi cita del lunes» | `salud cancel` |
 | «Cierra la sesión» | `salud logout` |
 
-No se pide ni se anula nada antes de que digas que sí a exactamente esa cita.
+En el terminal no se pide ni se anula nada antes de que escribas que sí a exactamente esa cita. A una IA se le indica que también te pregunte antes, y tu programa de IA normalmente pregunta antes de dejarla.
 
 ## Comunidades
 
@@ -62,36 +62,37 @@ Qué puede y qué no puede hacer cada portal está en la [guía completa](docs/g
 
 ## Instalación
 
-Necesitas macOS, [Node.js](https://nodejs.org) 24 o posterior y Google Chrome en `/Applications`. Escribe esto en la aplicación Terminal:
+Necesitas un Mac con macOS 13.5 o posterior y [Google Chrome](https://www.google.com/chrome). Nada más.
+
+### En la aplicación Claude
+
+1. Descarga **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (unos 90 MB).
+2. Abre ese archivo. La aplicación Claude te muestra qué es. Pulsa **Install** (Instalar).
+3. Pide: «Soy de Madrid. Enséñame mis próximas citas».
+
+Si no se abre, ve en la aplicación Claude a Settings > Extensions > Advanced settings > Install Extension y elige el archivo.
+Para actualizarla, cierra la sesión y haz lo mismo con el archivo nuevo. Para quitarla, usa Settings > Extensions.
+
+### En el terminal
+
+Pega esta línea en la aplicación Terminal. No necesita la contraseña de administrador.
 
 ```sh
-npm install -g https://github.com/anasmidoul/salud-cli/releases/latest/download/salud-cli.tgz
+curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/install.sh | sh
 ```
 
-Después, `salud regions` enumera los portales.
+Abre una ventana nueva de Terminal y escribe `salud regions`. Enumera los portales.
+Para actualizarla, cierra la sesión y pega la línea otra vez. Para quitarla: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`.
 
-- **Si termina con `EACCES`**, no uses `sudo`. Añade `--prefix ~/.salud` a esa línea y escribe `~/.salud/bin/salud` donde esta página dice `salud`.
-- **Para actualizarla**, cierra la sesión, repite esa línea y reinicia tu programa de IA. **Para quitarla**: `npm rm -g salud-cli`.
+### En Claude Code o Codex
 
-## Con un asistente de IA
-
-`salud` lleva dentro un servidor [MCP](https://modelcontextprotocol.io), para los programas de IA que funcionan en tu Mac. Añádelo una vez.
-
-**Claude Code**
+Haz primero [la línea del terminal](#en-el-terminal). Para **Claude Code**, pega después esta:
 
 ```sh
-claude mcp add --transport stdio --scope user salud -- salud mcp
+claude mcp add --scope user salud -- ~/.local/bin/salud mcp
 ```
 
-**Aplicación Claude (Claude Desktop)**: ejecuta esta línea. Escribe unas pocas líneas de configuración.
-
-```sh
-node -p 'JSON.stringify({mcpServers:{salud:{command:process.execPath,args:[fs.realpathSync(process.argv[1]),"mcp"]}}},null,2)' "$(which salud)"
-```
-
-En la aplicación Claude abre Settings > Developer > Edit Config, pégalas en ese archivo y guárdalo. Si el archivo ya tiene `mcpServers`, añádele solo la parte `"salud"`. Después sal de la aplicación con Cmd-Q y vuelve a abrirla.
-
-**Codex**: añade esto a `~/.codex/config.toml`.
+Para **Codex**, añade esto a `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.salud]
@@ -100,6 +101,10 @@ args = ["mcp"]
 tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
+
+## Con un asistente de IA
+
+`salud` lleva dentro un servidor [MCP](https://modelcontextprotocol.io), para los programas de IA que funcionan en tu Mac.
 
 Después solo tienes que preguntar: «Soy de Madrid. Enséñame mis próximas citas». Se abre una ventana de Chrome, inicias sesión y la IA sigue. En algunas comunidades te pide que le digas cuándo has entrado.
 
@@ -110,7 +115,7 @@ Después solo tienes que preguntar: «Soy de Madrid. Enséñame mis próximas ci
 
 Más sobre esto en la [guía completa](docs/guide.es.md#uso-con-un-asistente-de-ia).
 
-## En el terminal
+## Comandos
 
 ```sh
 salud regions

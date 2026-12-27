@@ -335,7 +335,7 @@ salud login --ai
 - **Una IA que pugui fer servir el teu terminal no necessita aquest permís.** Claude Code o Codex, per exemple, podrien executar `salud meds` en qualsevol
   sessió oberta, igual que tu. El que els atura és la seva pròpia pregunta de permís: llegeix-la abans d'acceptar. També podrien escriure per tu el «yes» d'una reserva, o que una d'anterior ja està resolta.
 
-Com s'afegeix al teu programa d'IA és al [README](../README.ca.md#amb-un-assistent-dia).
+Com s'afegeix al teu programa d'IA és al [README](../README.ca.md#instal·lació).
 
 ## Límits coneguts
 

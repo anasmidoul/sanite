@@ -26,7 +26,7 @@ It works on your own Mac. It has no server and no account, it never asks for you
 | "Cancel my visit on Monday" | `salud cancel` |
 | "Log me out" | `salud logout` |
 
-Nothing is booked or cancelled before you say yes to exactly that visit.
+In the terminal, nothing is booked or cancelled before you type yes to exactly that visit. An AI is told to ask you first too, and your AI program normally asks before it lets it.
 
 ## Regions
 
@@ -60,36 +60,37 @@ What each portal can and cannot do is in the [full guide](docs/guide.md#other-re
 
 ## Install
 
-You need macOS, [Node.js](https://nodejs.org) 24 or later, and Google Chrome in `/Applications`. Type this in the Terminal app:
+You need a Mac with macOS 13.5 or later, and [Google Chrome](https://www.google.com/chrome). Nothing else.
+
+### In the Claude app
+
+1. Download **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (about 90 MB).
+2. Open that file. The Claude app shows what it is. Press **Install**.
+3. Ask: "I'm in Madrid. Show me my next visits".
+
+If it does not open, go to Settings > Extensions > Advanced settings > Install Extension in the Claude app, and choose the file.
+To update it, log out and do the same with the new file. To remove it, use Settings > Extensions.
+
+### In the terminal
+
+Paste this line in the Terminal app. It needs no administrator password.
 
 ```sh
-npm install -g https://github.com/anasmidoul/salud-cli/releases/latest/download/salud-cli.tgz
+curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/install.sh | sh
 ```
 
-Then `salud regions` lists the portals.
+Open a new Terminal window and type `salud regions`. It lists the portals.
+To update it, log out and paste the line again. To remove it: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`.
 
-- **If it ends with `EACCES`**, don't use `sudo`. Add `--prefix ~/.salud` to that line, and write `~/.salud/bin/salud` wherever this page says `salud`.
-- **To update**, log out, repeat that line, and restart your AI program. **To remove it**: `npm rm -g salud-cli`.
+### In Claude Code or Codex
 
-## With an AI assistant
-
-`salud` has an [MCP](https://modelcontextprotocol.io) server inside, for AI programs that run on your Mac. Add it once.
-
-**Claude Code**
+Do [the line for the terminal](#in-the-terminal) first. For **Claude Code**, then paste this one:
 
 ```sh
-claude mcp add --transport stdio --scope user salud -- salud mcp
+claude mcp add --scope user salud -- ~/.local/bin/salud mcp
 ```
 
-**Claude app (Claude Desktop)**: run this line. It prints a few lines of settings.
-
-```sh
-node -p 'JSON.stringify({mcpServers:{salud:{command:process.execPath,args:[fs.realpathSync(process.argv[1]),"mcp"]}}},null,2)' "$(which salud)"
-```
-
-In the Claude app open Settings > Developer > Edit Config, paste them in that file, and save it. If the file already has `mcpServers`, add only the part `"salud"` to it. Then quit the app with Cmd-Q and open it again.
-
-**Codex**: add this to `~/.codex/config.toml`.
+For **Codex**, add this to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.salud]
@@ -98,6 +99,10 @@ args = ["mcp"]
 tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
+
+## With an AI assistant
+
+`salud` has an [MCP](https://modelcontextprotocol.io) server inside, for AI programs that run on your Mac.
 
 Then just ask: "I'm in Madrid. Show me my next visits". A Chrome window opens, you log in, and the AI goes on. In some regions it asks you to say when you are in.
 
@@ -108,7 +113,7 @@ Then just ask: "I'm in Madrid. Show me my next visits". A Chrome window opens, y
 
 More about this in the [full guide](docs/guide.md#use-with-an-ai-assistant).
 
-## In the terminal
+## Commands
 
 ```sh
 salud regions

@@ -26,6 +26,8 @@ npm run check
 
 `npm link` makes this copy the `salud` of every terminal.
 
+`npm run extension` builds the two files of a release in `extension/out`: `salud.mcpb`, which the Claude app opens, and `install.sh`, which puts the same file in the terminal.
+
 `npm run check` checks types and lint and runs all tests, with real Chrome windows that you do not see. It takes about a quarter of an hour.
 
 - `src/agent.ts` runs inside La Meva Salut's pages, and `src/older.ts` inside the older booking site. `src/lms.ts` decides what to open and when to trust it. `src/daemon.ts` owns the session.
