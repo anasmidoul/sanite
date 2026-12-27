@@ -45,7 +45,7 @@ const LOG_IN = "Call log_in now, without asking first, with the patient's region
 const LOOK = "After a new log_in, only look: list_appointments.";
 /** What the AI is told where the text for the person would send it the wrong way. */
 const CHANGED = "The list is not the one you saw before, or this is another session. Nothing is shown. Drop what you have of it and call the list tool again, without start and with the same first day if you gave one.";
-const ORIGINAL = "The patient can see the original in the Chrome window: first salud reports, with --from and the same first day if you gave one, and then salud reports, the number and --window.";
+const ORIGINAL = "The patient can see the original on La Meva Salut in their own browser. If they also have salud in their terminal: first salud reports, with --from and the same first day if you gave one, and then salud reports, the number and --window.";
 const FOR_AI: Partial<Record<ErrorCode, string>> = {
   usage: "That day is not accepted. Give a day that exists, as YYYY-MM-DD. For reports: from 1990-01-01 up to today. For slots: from today on, no Saturday or Sunday.",
   no_reason: CHANGED,
@@ -66,7 +66,7 @@ const FOR_AI: Partial<Record<ErrorCode, string>> = {
   person_changed: "The record now open is not the one that was open after the login. Nothing is shown. The patient chooses that person again in the Chrome window. To go on with the other one, call log_out and then log_in.",
   login_unfinished: "The patient has not finished the login in the Chrome window that is open. If you called log_in, call it again: it goes on waiting. If it is log_in that says this, the login was started somewhere else: the patient finishes it there, or types salud logout in their terminal.",
   blocked: `${ERRORS.blocked[1]} ${EMERGENCY}`,
-  old_screen: "The patient has the older version of that page, which this tool cannot read. This does NOT mean that it is empty. They can look at it in the Chrome window. For notifications: salud notifications --window, which may mark them as read.",
+  old_screen: "The patient has the older version of that page, which this tool cannot read. This does NOT mean that it is empty. They can look at it in the Chrome window. Opening older notifications may mark them as read.",
   no_link: "There is no link to that page. The centre or the record may not have it, or La Meva Salut did not load it. This does NOT mean there is nothing to see. For slots, the centre may not offer online booking.",
   slot_gone: "La Meva Salut does not show that day and hour as free now, or proposes another one, or the day is out of the tool's reach: it looks from the first day proposed up to four weeks after that week. La Meva Salut shows the same when something fails on its side. Nothing is booked, and nothing is ready to send. Ask the patient before you look for another slot.",
   booking_open: "It is still not known what became of an earlier booking, so no new one is started. Call check_booking now, without asking first. It tells what to ask the patient. Then go on with this booking.",
@@ -78,7 +78,7 @@ const FOR_AI: Partial<Record<ErrorCode, string>> = {
   pdf_picture: `This report is a picture, not text, so no values are shown. ${ORIGINAL}`,
   pdf_unclear: `The text of this report cannot be read for certain, so no values are shown. ${ORIGINAL}`,
   pdf_broken: `This report is damaged, locked or larger than 20 MB, so no values are shown. ${ORIGINAL}`,
-  cancelled: "Stopped before finishing: it was cancelled or took too long. Nothing is shown. Ask for one thing at a time. If this was the only one, do not repeat it: the patient can read it in the terminal.",
+  cancelled: "Stopped before finishing: it was cancelled or took too long. Nothing is shown. Ask for one thing at a time. If this was the only one, do not repeat it: the patient can read it on the portal itself.",
 };
 
 const stamp = (...what: unknown[]) => createHash("sha256").update(JSON.stringify(what)).digest("hex").slice(0, 16);
@@ -151,7 +151,7 @@ export function serve(options: Options): void {
       });
 
     const list = (name: string, command: keyof typeof LISTS, description: string, properties = {}) =>
-      tool<{ start?: string; from?: string }>(name, `${description} Takes up to three minutes. If a long list needs more, it ends in an error: the patient can then read it in the terminal.`, { ...properties, start }, [], async (get, input) => {
+      tool<{ start?: string; from?: string }>(name, `${description} Takes up to three minutes. If a long list needs more, it ends in an error: the patient can then read it on La Meva Salut itself.`, { ...properties, start }, [], async (get, input) => {
         const asked = input.from ? (`reports --from ${input.from}` as const) : command;
         if (!isList(asked)) throw new SaludError("usage");
         const { ownRecord, sessionStarted, list, ...result } = (await get(`ai ${asked}`)) as Unnamed<ReadResult>;
@@ -310,7 +310,7 @@ export function serve(options: Options): void {
     }, false, true);
     tool<{ booked: boolean }>("settle_booking", "Closes the question of what became of an earlier booking, so that a new one can start. Only with what the patient answered, after check_booking or send_booking said \"unknown\" and showed or looked for that visit. It books and cancels nothing.", { booked: { type: "boolean", description: "The patient's own answer: whether that visit is booked. Never your guess. If they do not know, do not call this." } }, ["booked"], async (get, { booked }) => {
       const { settled } = (await get(booked ? "ai book settled" : "ai book settled no")) as { settled: boolean };
-      if (!settled) return { outcome: "too_early", next: "That answer cannot count yet. It needs a look at the list that worked, more than six minutes after the last moment when the visit can have been sent: La Meva Salut can go on showing an older list for that long. When six minutes have passed since the last look, call check_booking and ask the patient again. If the list still cannot be read then, do not repeat this: the patient asks their centre. If the centre says that there is no visit, they run salud book in their terminal and type settled." };
+      if (!settled) return { outcome: "too_early", next: "That answer cannot count yet. It needs a look at the list that worked, more than six minutes after the last moment when the visit can have been sent: La Meva Salut can go on showing an older list for that long. When six minutes have passed since the last look, call check_booking and ask the patient again. If the list still cannot be read then, do not repeat this: the patient asks their centre. If the centre says that there is no visit, they run salud book in their terminal and type settled, or book on La Meva Salut itself." };
       return { outcome: "settled", next: "Go on with what the patient wanted." };
     }, false);
     /** The document that opened last, because a second look at the page no longer brings it. */

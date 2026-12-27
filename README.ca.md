@@ -7,13 +7,13 @@
 `salud` és un programa gratuït i de codi obert per a macOS. Inicies la sessió a mà al portal de la teva comunitat, en una finestra normal de Chrome.
 Després pots demanar els teus medicaments, visites, informes i analítiques i, a la majoria de comunitats, reservar o anul·lar una visita.
 
-Funciona al teu propi Mac. No té servidor ni compte, no et demana mai la contrasenya i no desa cap dada de salut.
+Funciona al teu propi Mac. No té servidor ni compte, no et demana mai la contrasenya i no conserva cap dada de salut quan tanques la sessió.
 
 > **No oficial.** Cap servei de salut ni govern no ha fet ni aprovat aquest projecte, ni hi dona suport. No dona consells mèdics.
 > Si alguna cosa d'aquí no coincideix amb el teu portal, el que val és el portal.
 
-> **És nou.** Només s'ha provat Catalunya amb un inici de sessió real, i només en part. Els altres portals s'han fet a partir de les seves pàgines públiques i s'han provat amb
-> pàgines inventades. Després d'iniciar la sessió, pot ser que no es trobi alguna part: aleshores l'eina ho diu. Si en fas servir un, [explica'ns](https://github.com/anasmidoul/salud-cli/issues/new/choose) quina part funciona, sense cap dada de salut.
+> **És nou.** Només s'ha provat Catalunya amb un inici de sessió real, i només en part. Els altres portals s'han fet a partir de pàgines públiques, manuals i guies, alguns
+> amb anys d'antiguitat, i s'han provat amb pàgines inventades. Pot ser que no es trobi alguna part, o que s'obri una altra pàgina: mira'n el títol. **Ningú no ha reservat ni anul·lat encara cap visita amb ella en un portal real.** Si en fas servir un, [explica'ns](https://github.com/anasmidoul/salud-cli/issues/new/choose) quina part funciona, sense cap dada de salut.
 
 Aquest text és una traducció: si no coincideix amb l'anglès, val l'anglès. L'eina i els seus missatges són en anglès.
 
@@ -23,12 +23,12 @@ Aquest text és una traducció: si no coincideix amb l'anglès, val l'anglès. L
 |---|---|
 | «Soc d'Andalusia. Ensenya'm els meus medicaments» | `salud login andalucia` i després `salud meds` |
 | «Quan és la meva propera visita?» | `salud appointments` |
-| «Què diu la meva última analítica?» | `salud reports` a Catalunya, `salud open labs` a les altres comunitats |
+| «Què diu la meva última analítica?» | `salud reports` i després `salud reports 1` a Catalunya, `salud open labs` on la taula de sota té un ✓ |
 | «Busca'm una hora lliure amb el meu metge de família» | `salud book` |
 | «Anul·la la meva visita de dilluns» | `salud cancel` |
 | «Tanca la sessió» | `salud logout` |
 
-Al terminal no es reserva ni s'anul·la res abans que escriguis que sí a exactament aquella visita. A una IA se li diu que també t'ho pregunti abans, i el teu programa d'IA normalment pregunta abans de deixar-la.
+Abans de reservar o anul·lar una visita, el terminal et demana que diguis que sí: a Catalunya a exactament aquella visita, i a les altres comunitats a aquell botó, així que mira abans la visita a la pàgina. A una IA se li diu que també t'ho pregunti abans, i el teu programa d'IA normalment pregunta abans de deixar-la.
 
 ## Comunitats
 
@@ -50,6 +50,8 @@ Al terminal no es reserva ni s'anul·la res abans que escriguis que sí a exacta
 | La Rioja | `la-rioja`, o `la-rioja-citas` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | País Basc | `pais-vasco` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Tot Espanya | `nacional` ² | – | – | ✓ | ✓ | – | – |
+
+✓ vol dir que l'eina coneix un camí a aquella part.
 
 ¹ A Catalunya, anul·lar només funciona als centres que encara fan servir el web de reserva més antic.
 
@@ -82,7 +84,7 @@ curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/inst
 ```
 
 Obre una finestra nova de Terminal i escriu `salud regions`. Enumera els portals.
-Per actualitzar-la, tanca la sessió i enganxa la línia una altra vegada. Per treure-la: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`.
+Per actualitzar-la, tanca la sessió i enganxa la línia una altra vegada. Per treure-la: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`, i la línia amb `.local/bin` de `~/.zshrc` si res més no la fa servir.
 
 ### A Claude Code o Codex
 
@@ -106,11 +108,11 @@ default_tools_approval_mode = "prompt"
 
 `salud` porta a dins un servidor [MCP](https://modelcontextprotocol.io), per als programes d'IA que funcionen al teu Mac.
 
-Després només has de preguntar: «Soc de Madrid. Ensenya'm les meves properes visites». S'obre una finestra de Chrome, inicies la sessió i la IA continua. En algunes comunitats et demana que li diguis quan has entrat.
+Després només has de preguntar: «Soc de Madrid. Ensenya'm les meves properes visites». S'obre una finestra de Chrome, inicies la sessió i la IA continua. A la majoria de les comunitats li dius a la IA quan has entrat.
 
 - **El que llegeix la IA surt del teu Mac.** Va a l'empresa que gestiona la IA, amb les condicions d'aquella empresa.
 - **Pot reservar i anul·lar visites de debò.** Se li diu que et mostri la visita i esperi el teu sí, però `salud` no pot comprovar que ho hagi fet. Llegeix el que et pregunta el teu programa d'IA
-  abans de cada pas, i no triïs mai que `send_booking`, `cancel_visit` o `press_button` estiguin sempre permesos.
+  abans de cada pas, i no triïs mai que `send_booking`, `cancel_visit`, `press_button` o `write_in_page` estiguin sempre permesos.
 - Un telèfon no la pot fer servir tot sol: el programa funciona al teu Mac.
 
 Més sobre això a la [guia completa](docs/guide.ca.md#ús-amb-un-assistent-dia).
@@ -135,15 +137,16 @@ i tu escrius el número que s'ha de prémer. La [guia completa](docs/guide.ca.md
 - **Et podrien suspendre l'accés.** Cada portal té les seves pròpies condicions, i algunes limiten la còpia o l'automatització. Les d'Extremadura restringeixen la còpia del que mostra el servei, i les
   d'Astúries prohibeixen extreure'n el codi. Llegeix les condicions del teu portal i decideix tu. Aquest risc és teu.
 - **Fes-la servir només per a un historial que tinguis permís per veure.**
-- **Compara qualsevol cosa important amb el portal.** L'eina no endevina mai un valor: si no n'està segura, s'hi nega. Tot i així, se li pot escapar alguna cosa.
+- **Compara qualsevol cosa important amb el portal.** L'eina no mostra cap valor d'un PDF que no pot llegir amb certesa. D'una pàgina web escriu el que hi ha, i avisa si un encapçalament no és clar. Tot i així, se li pot escapar alguna cosa o es pot equivocar.
 - **Si després de reservar la resposta és "unknown"** (no se sap), no vol dir que no estigui reservada. Mira les teves visites o truca al teu centre.
-- No resol mai una comprovació contra robots, no et manté mai connectat i no esquiva mai un bloqueig. Si un portal et necessita, la finestra de Chrome passa al davant.
+- No resol mai una comprovació contra robots, no esquiva mai un bloqueig i no fa res per allargar l'inici de sessió del portal. La sessió s'acaba quan la tanques, quan l'acaba el portal o al cap d'un dia. Si un portal et necessita, la finestra de Chrome passa al davant.
 - No és per a urgències. Truca al 112.
 
 ## La teva privacitat
 
 Chrome comença amb un perfil nou i buit, que s'esborra quan tanques la sessió. L'eina no llegeix res en aquella finestra fins que dius que has entrat, o fins que la pàgina d'inici de sessió ha quedat enrere. No llegeix galetes ni
-contrasenyes, no escriu dades de salut al disc i no envia res a ningú més que al portal. No té telemetria. Altres programes del teu usuari de macOS podrien fer servir una sessió oberta, així que tanca-la quan acabis.
+contrasenyes. Mentre la sessió és oberta, la carpeta temporal de Chrome pot contenir pàgines i informes. Al final s'esborra. L'eina dona el que llegeix només al teu terminal o al teu programa d'IA, i no té telemetria. Les mateixes pàgines del portal
+poden connectar amb altres serveis, com en qualsevol navegador. Altres programes del teu usuari de macOS podrien fer servir una sessió oberta, així que tanca-la quan acabis.
 [Més](docs/guide.ca.md#la-teva-privacitat)
 
 ## Desenvolupament

@@ -410,7 +410,7 @@ Com s'afegeix al teu programa d'IA és al [README](../README.ca.md#instal·laci�
 - Per llegir un informe, un petit fragment del codi de l'eina s'executa dins de la mateixa pàgina mentre arriba l'informe ([`catchFile`](../src/agent.ts)):
   normalment uns quants segons, com a màxim 40. Només agafa el PDF de la memòria, o l'obre en una pestanya nova, i evita que es desi. A partir del primer informe, aquella finestra de Chrome no desa cap
   fitxer, ni tan sols un que demanis tu, fins que s'acaba la sessió. Un fitxer que hi hagis desat abans és a la carpeta temporal i **s'esborra amb ella**: abans, mou-lo a un altre lloc.
-- L'eina no escriu cap dada de salut al disc i no envia res a ningú més que a La Meva Salut i, si el teu centre el fa servir, al web de reserva més antic. No té telemetria ni cap registre.
+- La mateixa eina no escriu cap dada de salut al disc, tret d'un PDF que un portal d'una altra comunitat dona com a fitxer: és a la carpeta temporal fins que es llegeix, o fins que s'acaba la sessió si no es pot llegir. No envia res a ningú més que al portal i, si el teu centre el fa servir, al web de reserva més antic. No té telemetria ni cap registre.
   Segons el seu codi públic, les pàgines de La Meva Salut també posen en marxa un servei d'analítica extern (Piwik PRO), com fan a qualsevol navegador. No se sap què
   registra, i pot dependre de la teva resposta a l'avís de galetes. El mateix Chrome
   té una memòria cau dins del perfil temporal, a `~/Library/Caches/salud-cli`, que s'esborra quan la sessió
@@ -458,13 +458,14 @@ només per a `salud inspect`; les ordres que llegeixen el teu historial no funci
 | Diagnòstics, i llistes d'espera per a una operació | sí | **encara no** |
 | Hores lliures | sí | **encara no** |
 | Reservar una visita, i trobar-la a l'agenda | sí, enviada per l'eina, per un programa d'IA i per una persona inventada | **encara no**. No facis mai una reserva només per provar-ho |
-| `salud mcp`, amb un client MCP real | sí | **encara no**, i no s'ha provat dins de Claude Code, Claude Desktop ni Codex |
+| `salud mcp`, amb un client MCP real | sí | en part, a l'aplicació Claude. No a Claude Code ni Codex |
 | Tancar la sessió, inclosa la pregunta del mateix web | sí | sí, el mateix dia |
 | La primera pàgina de cadascun d'aquests portals, abans d'iniciar la sessió | sí | sí, 27 de desembre de 2026: cadascuna es va obrir una vegada, i es va reconèixer com una pàgina d'abans d'iniciar la sessió |
 | Els portals de les altres comunitats | sí, amb pàgines inventades a partir dels seus textos públics | **encara no**, en cap. No reservis ni anul·lis mai una visita només per provar-ho |
 | Sessió caducada, sala d'espera, castellà | sí | **encara no** |
 | Comptes que encara tenen les pàgines més antigues de La Meva Salut (agenda, notificacions) | sí | **encara no** |
-| El web de reserva més antic: hores lliures i reservar una visita | sí, en una còpia inventada feta a partir del seu manual públic | **encara no**. No facis mai una reserva només per provar-ho |
+| El web de reserva més antic: hores lliures | sí, en una còpia inventada feta a partir del seu manual públic | sí, en part |
+| El web de reserva més antic: reservar una visita | sí, a la mateixa còpia inventada | **encara no**. No facis mai una reserva només per provar-ho |
 | El web de reserva més antic: anul·lar una visita | sí, a la mateixa còpia inventada, amb tres suposicions de com pregunta si n'estàs segur | **encara no**. No anul·lis mai una visita només per provar-ho |
 
 Les parts que llegeixen una sola prescripció o cita, els informes, els diagnòstics, les llistes d'espera, les notificacions, les hores lliures i la reserva es van escriure a partir del codi públic de les pàgines de La Meva
