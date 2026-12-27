@@ -18,7 +18,7 @@ export const paisVasco: Region = {
     reports: { path: [["Informes y analíticas", "Txostenak eta analitikak"]], note: "Reports and lab results are one list, with several pages. A result comes 7 days after its date, so one that is not there can still come." },
     labs: { path: [["Informes y analíticas", "Txostenak eta analitikak"]], note: "Reports and lab results are one list, with several pages. A result comes 7 days after its date, so one that is not there can still come." },
     vaccines: { path: [["Más información clínica", "Informazio kliniko gehiago"], ["Vacunas", "Historial de vacunación"]], note: "Vaccines given by the old health offices are missing there." },
-    "waiting-lists": { path: [["Trámites"], ["Lista de espera", "Lista de Espera Quirúrgica", "Kirurgiako itxarote-zerrenda"]], note: "Only operations, and only the most frequent ones." },
+    "waiting-lists": { path: [["Trámites", "Izapideak"], ["Lista de espera", "Lista de Espera Quirúrgica", "Kirurgiako itxarote-zerrenda"]], note: "Only operations, and only the most frequent ones." },
     book: { path: [["Nueva cita", "Zita berria"]], note: `Only primary care. First you choose the hour, and then «Confirmar cita» books it at once. If the button after the hour has another name, take it for the one that books. ${CODE}` },
     cancel: { path: [["Citas", ...ACTIVITY]], note: "Only visits of primary care can be cancelled here, not those of a hospital. A visit cannot be moved: cancel it and book another one." },
   },

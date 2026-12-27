@@ -407,6 +407,53 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     assert.equal(hit(w.hits, "/pick"), 1);
   }), {}, false, { loadMs: 4_000, quietMs: 600, slowMs: 1_500 }));
 
+  // What the check of those fixes found.
+  test("headings above two rows, components, a long remark or in a shadow, floats, and a sign made by the style", () => {
+    // ">": the next value leaves the place before it empty, as with an offset class.
+    const row = (...l: string[]) => `<div class=f>${l.map((x, i) => (x === ">" ? "" : `<div${l[i - 1] === ">" ? ' style="margin-left:90px"' : ""}>${x}</div>`)).join("")}</div>`;
+    const css = "<style>.f{display:flex}.f>*{width:90px;flex:none}.r{float:right}.l{float:left}</style>";
+    const long = "x".repeat(130);
+    const [head, glucose, urea] = [row("Prueba", "Actual", "Anterior", "Referencia"), row("Glucosa", ">", "80", "70-110"), row("Urea", ">", "30", "10-50")];
+    const pages: Record<string, string> = {
+      filters: `<div class=th>${head}${row("(buscar)", "(todos)", "(todos)", "(todos)")}</div><div class=tb>${glucose}${urea}</div>`,
+      components: `<x-h>${head}</x-h><x-r class=odd>${glucose}</x-r><x-r class=even>${urea}</x-r>`,
+      remark: `<div class=th>${head}</div><div class=tb>${glucose}${row("Nota", long, long, "x")}${urea}</div>`,
+      shadow: "<x-s id=s></x-s>",
+      only: `<div class=th>${head}</div><div class=tb>${row("Nota", ">", long, long)}</div>`,
+      sign: `<div role=table><div role=row class=f><div role=columnheader>Prueba</div><div role=columnheader>Actual</div></div><div role=row class=f><div role=cell>Glucosa</div><div role=cell>195</div><span title=Alto style="width:20px;height:20px;background-image:linear-gradient(red,red)"></span></div></div>`,
+      comment: "<div><span class=r>95</span><!-- valor --><p>Glucosa</p><span class=r>30</span><!-- valor --><p>Urea</p></div>",
+      hidden: "<div><span class=r>95</span><span hidden>normal</span><p>Glucosa</p><span class=r>30</span><span hidden>normal</span><p>Urea</p></div>",
+      sides: `<div><span class=l>Glucosa</span><span class=r>95</span><p style="clear:both">Ref 70</p><span class=l>Urea</span><span class=r>30</span><p style="clear:both">Ref 10</p></div>`,
+    };
+    return small({
+      "home.html": "<h1>Inicio</h1>",
+      "labs.html": `${css}<div style="width:760px">${Object.entries(pages).map(([name, html]) => `<p>== ${name}</p>${html}`).join("")}<p>== end</p></div><script>s.attachShadow({mode:"open"}).innerHTML=${JSON.stringify(css + head + glucose + urea)}</script>`,
+    }, async (w) => {
+      const { out } = await w.page("open", "labs");
+      const part = (name: string) => out.split(`== ${name}\n`)[1]!.split("\n==")[0]!;
+      for (const name of ["filters", "components", "remark", "shadow"]) assert.match(part(name), /Glucosa \| +\| 80 \| 70-110\n[^]*Urea \| +\| 30 \| 10-50/, name);
+      assert.match(part("only"), /the parts of the next row stand one after another/);
+      assert.match(part("sign"), /Glucosa \| 195 \| \(sign "Alto"\)/);
+      for (const name of ["comment", "hidden"]) assert.match(part(name), /Glucosa\n95\nUrea\n30/, name);
+      assert.match(part("sides"), /Glucosa\s+95\nRef 70\nUrea\s+30\nRef 10/);
+    });
+  });
+
+  test("a clock beside an hour, and a title that says what a step really does", () => small({
+    "home.html": "<h1>Inicio</h1>", hit: "", "hit-go": "", "hit-doc": "",
+    "book.html": `<h2>Hora</h2><p id=h>09:30</p><h2>Tiempo restante</h2><p id=t>4:59</p><button onclick="fetch('/hit')">Confirmar</button><script>n=299;setInterval(()=>{n--;t.textContent=(n/60|0)+':'+String(n%60).padStart(2,'0')},1000);setTimeout(()=>h.textContent='11:45',9000)</script>`,
+    "cancel.html": `<p>Cita del 3 de mayo</p><button title="Confirmar la cita" onclick="fetch('/hit-go')">Continuar</button> <button title="Solicitar cambio de médico" onclick="fetch('/hit-doc')">Seguir</button>`,
+  }, async (w) => {
+    const seen = await w.page("open", "book");
+    assert.match(seen.out, /09:30/);
+    await sleep(9_000);
+    assert.equal((await w.press(seen, "Confirmar", { yes: true })).code, 50);
+    const steps = await w.page("open", "cancel");
+    assert.equal((await w.press(steps, "Continuar")).code, 47);
+    assert.equal((await w.press(steps, "Seguir", { yes: true })).code, 46);
+    assert.equal(hit(w.hits, "/hit"), 0);
+  }, { steps: ["Continuar"] }));
+
   test("an AI asks for the region, and never opens Catalonia by a mistake", () => small({ "home.html": "<h1>Portada pública</h1>" }, async (w) => client(w, async (call) => {
     assert.match((await call("open_part", { part: "meds" })).content[0]!.text, /No session is open[^]*region/);
     assert.match(read(await call("session_status")).next, /region/);

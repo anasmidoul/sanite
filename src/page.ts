@@ -343,8 +343,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
 
   const isStruck = (el: Element) => style(el).textDecorationLine.includes("line-through");
   const box = (el: Element) => el.getBoundingClientRect();
-  /** Nothing to read or press in it, such as a layer over a row that only shows a press. */
-  const isBare = (el: Element) => !tidy(el.textContent ?? "") && ![el, ...all(el)].some((e) => e.matches("img,svg,i,canvas,input,select,textarea,button,a") || ["::before", "::after"].some((p) => /"[^"]+"/.test(e.ownerDocument.defaultView!.getComputedStyle(e, p).content)));
+  /** Nothing to read or press in it, such as a layer over a row that only shows a press. A small part with a title or a picture is a sign. */
+  const isBare = (el: Element) => !tidy(el.textContent ?? "") && !(box(el).width < 100 && (el.getAttribute("title") || el.getAttribute("aria-label") || style(el).backgroundImage !== "none")) && ![el, ...all(el)].some((e) => e.matches("img,svg,i,canvas,input,select,textarea,button,a") || ["::before", "::after"].some((p) => /"[^"]+"/.test(e.ownerDocument.defaultView!.getComputedStyle(e, p).content)));
   const known = new Map<Element, Element[][]>();
   /** Rows that are read part after part, because their parts are long. */
   const tooLong = new Set<Element>();
@@ -392,6 +392,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const down = (el: Element) => [...(el.shadowRoot ?? el).children].filter((c) => !/^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(c.tagName));
   /** The row inside of parts that hold nothing else, such as a component for each row. */
   const core = (el: Element): Element => { for (let e = el; ; ) { if (isRow(e)) return e; const [one, ...others] = down(e); if (!one || others.length) return el; e = one; } };
+  /** The rows in a part of the page, such as the headings and the filters under them. */
+  const rowsIn = (el: Element): Element[] => { const inner = core(el); return (isRow(inner) ? [inner] : down(inner).map(core)).filter(isRow); };
   /** Each part of the shorter row begins where one of the longer does. */
   const aligned = (a: Element[], b: Element[]) => { const [short, long] = a.length < b.length ? [a, b] : [b, a]; return short.every((k) => long.some((c) => Math.abs(box(k).left - box(c).left) <= 4)); };
   /** Rows that seem to belong to a longer one, but do not stand under its parts. */
@@ -400,7 +402,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
     const before = guides.get(el);
     if (before) return before;
     const grid = el.getAttribute("role") === "row" ? el.closest('[role="grid"],[role="table"],[role="treegrid"]') : null;
-    const all = grid ? [...grid.querySelectorAll('[role="row"]')] : el.parentElement ? [...el.parentElement.children] : [el];
+    const all = grid ? [...grid.querySelectorAll('[role="row"]')] : el.parentElement ? [...el.parentElement.children] : up(el) ? down(up(el)!) : [el];
     const ends = (e: Element) => !grid && !isRow(e) && tidy(e.textContent ?? "") !== "";
     const at = all.indexOf(el);
     const from = all.findLastIndex((e, i) => i < at && ends(e)) + 1;
@@ -409,17 +411,19 @@ export function page(q: PageQuery, words: PageWords): unknown {
     const widest = (rows: Element[][]) => rows.reduce((a, b) => (b.length > a.length ? b : a), []);
     let guide = widest(block.flatMap(sideBySide));
     // The headings, or the other rows, can each stand in a part of their own.
-    if (!grid && guide.length) {
+    if (!grid && (guide.length || tooLong.has(el))) {
       let unit = el;
       while (up(unit) && down(up(unit)!).length === 1 && up(unit)!.tagName !== "BODY") unit = up(unit)!;
       const home = up(unit);
-      const like = unit === el || !home ? [] : down(home).filter((e) => e !== unit && e.tagName === unit.tagName && e.className === unit.className).map(core);
-      const list = el.parentElement;
-      const above = list && [...list.children].every(isRow) && list.previousElementSibling ? core(list.previousElementSibling) : undefined;
-      const others = [...like, ...(above ? [above] : [])].flatMap(sideBySide).filter((r) => r.length > guide.length);
-      const right = widest(others.filter((r) => aligned(r, guide)));
+      const beside = home ? down(home) : [];
+      const like = unit === el ? [] : beside.filter((e) => e !== unit && e.tagName === unit.tagName && e.className === unit.className).map(core);
+      const list = up(el);
+      const above = list?.previousElementSibling ? rowsIn(list.previousElementSibling) : [];
+      const sure = list && down(list).every(isRow) ? above : [];
+      const longer = (parts: Element[]) => parts.flatMap(sideBySide).filter((r) => r.length > guide.length);
+      const right = widest(longer([...like, ...above, ...beside.slice(0, Math.max(0, beside.indexOf(unit))).map(core)]).filter((r) => aligned(r, guide)));
       if (right.length) guide = right;
-      else if (widest(others).length > 2 && (guide.length > 2 || like.length)) for (const e of block) doubtful.add(e);
+      else if (widest(longer([...like, ...sure])).length > 2 && (guide.length > 2 || like.length)) for (const e of block) doubtful.add(e);
     }
     for (const e of block) guides.set(e, guide);
     return guide;
@@ -485,11 +489,12 @@ export function page(q: PageQuery, words: PageWords): unknown {
     let begun = false; // There are words on this line already, so what floats belongs to them and not to the next block.
     for (const node of nodes) {
       if (isAside(node) && style(node as Element).float === "right") { right.unshift(node); continue; }
-      const ends = node.nodeName === "BR" || (node.nodeType === 1 && !/^(inline|contents)/.test(style(node as Element).display) && seen(node as Element));
+      // What floats at the left stands on the line of what follows it.
+      const ends = node.nodeName === "BR" || (!isAside(node) && (node.nodeType === 1 && !/^(inline|contents)/.test(style(node as Element).display) && seen(node as Element)));
       if (ends && (begun || node.nodeName === "BR")) { list.push(...right); right = []; }
       list.push(node);
       if (ends) { list.push(...right); right = []; }
-      begun = ends ? false : begun || tidy(node.textContent ?? "") !== "";
+      begun = ends ? false : begun || ((node.nodeType === 3 || (node.nodeType === 1 && seen(node as Element))) && tidy(node.textContent ?? "") !== "");
     }
     return [...list, ...right];
   };
@@ -603,14 +608,16 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const FILLERS = "(?:[\\s:,.]|(?:de|del|en|la|su|le|te|els|un|unos|solo|s[oó]lo|dentro|por|para|per|confirmar|inactividad|autom[aá]ticamente|autom[aà]ticament|aproximadamente|tiempo|temps|tempo|restante|restant|m[aá]ximo|sesi[oó]n|sessi[oó]|reserva|minutos)(?=[\\s:,.\\d]))*";
   const LEFT = new RegExp(`((?:^|[^\\p{L}])(?:dispone|disposa|disposes|quedan?|restan?|falten|faltan|tiempo|temps|tempo|caduca\\p{L}*|expira\\p{L}*|(?:sesi[oó]n?|sessi[oó])[^\\d\\n|[]{0,20}(?:termina|finaliza|cierra|cerrar|tancar)\\p{L}*)${FILLERS})(?:\\d{1,2}\\s*:\\s*\\d{2}(?:\\s*:\\s*\\d{2})?|(?:\\d{1,2} ?(?:min\\p{L}*|m|seg\\p{L}*|s)(?!\\p{L})[\\sy:,]*)+)`, "giu");
   // Any other time that goes down by itself is known by just that: the same line, a moment later, with a little less time in it.
-  const memory = globalThis as unknown as { salud?: { at: number; lines: string[]; down: Map<string, number> } };
+  const memory = globalThis as unknown as { salud?: { at: number; lines: string[]; down: Map<number, number> } };
   const seenBefore = memory.salud;
-  const down60 = seenBefore?.down ?? new Map<string, number>();
+  const down60 = seenBefore?.down ?? new Map<number, number>();
   const shape = (l: string) => l.replace(/\d+/g, "#");
   const plainLines = steadyLines.filter((l) => !l.includes(OWN) && /\d/.test(l));
-  if (seenBefore?.lines.length === plainLines.length) for (const [i, l] of plainLines.entries()) {
+  // Another page, or the same with something else on it: then nothing is known of its lines any more.
+  if (seenBefore?.lines.length !== plainLines.length || plainLines.some((l, i) => shape(l) !== shape(seenBefore.lines[i]!))) down60.clear();
+  else for (const [i, l] of plainLines.entries()) {
     const old = seenBefore.lines[i]!;
-    if (old === l || shape(old) !== shape(l)) continue;
+    if (old === l) continue;
     const [a, b] = [old, l].map((t) => t.match(/\d+/g)!.map(Number)) as [number[], number[]];
     const from = b.findIndex((n, i) => n !== a[i]);
     const to = b.findLastIndex((n, i) => n !== a[i]);
@@ -619,11 +626,11 @@ export function page(q: PageQuery, words: PageWords): unknown {
     if (!l.slice(0, place.index).endsWith(":") && !/^\s*(s|"|seg\p{L}*)(?!\p{L})/iu.test(l.slice(place.index + place[0].length))) continue;
     const seconds = (n: number[]) => n.slice(from, to + 1).reduce((sum, x) => sum * 60 + x, 0);
     const less = seconds(a) - seconds(b);
-    if (to - from < 3 && less > 0 && less <= (now - seenBefore.at) / 1000 + 2) down60.set(shape(l), to);
+    if (to - from < 3 && less > 0 && less <= (now - seenBefore.at) / 1000 + 2) down60.set(i, to);
   }
   memory.salud = { at: now, lines: plainLines, down: down60 };
   const timeless = (l: string) => {
-    const last = l.includes(OWN) ? undefined : down60.get(shape(l));
+    const last = down60.get(plainLines.indexOf(l));
     if (last === undefined) return l;
     const numbers = [...l.matchAll(/\d+/g)];
     let first = last;
