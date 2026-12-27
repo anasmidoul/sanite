@@ -9,8 +9,8 @@ export const illesBalears: Region = {
   name: "Illes Balears", portal: "EspaiSalut",
   start: AT, hosts: ["espaisalut.ibsalut.es"],
   login: "^espaisalut\\.ibsalut\\.es/((es|en-GB|de)/)?(services/|secur/|error-sso)",
-  // The same addresses open for guests too.
-  loginWords: ["Acceder", "Accedir"],
+  // The same addresses open for guests too. Their link is a picture beside "Accede con", as seen on the site on 27 December 2026.
+  loginForm: ".h-login .h-clave-icon", loginWords: ["Acceder", "Accedir"],
   sections: {
     meds: { url: `${AT}menu-medicacion/hoja`, note: "The days to collect them are in «Calendario de dispensación»." },
     appointments: { url: `${AT}menu-citas/proximas`, note: "A visit that was just booked or cancelled can take a while to change here." },
