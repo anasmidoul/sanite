@@ -158,7 +158,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
   let unsaid: string[] = [];
   let gap = false;
   const nameOf = (el: Element) => { const before = naming; naming = true; asRows(el, true); const text = alone(inside(el), true); naming = before; return text; };
-  const TELLS = /arrow|caret|chevron|flecha|fletxa|alert|warn|aviso|exclamation|triangle|danger|error|asterisk|semafor|(^|[-_\s])(up|down|arriba|abajo|high|low|alt[oa]|baj[oa]|red|roj[oa]|green|verde|yellow|amarill[oa]|ok|check|times|cross|plus|minus|star|flag)(?=[-_.\s\d]|$)/i;
+  const TELLS = /trash|papelera|arrow|caret|chevron|flecha|fletxa|alert|warn|aviso|exclamation|triangle|danger|error|asterisk|semafor|(^|[-_\s])(up|down|arriba|abajo|high|low|alt[oa]|baj[oa]|red|roj[oa]|green|verde|yellow|amarill[oa]|ok|check|times|cross|plus|minus|star|flag)(?=[-_.\s\d]|$)/i;
   /** A sign can say that the value beside it is too high, so none next to a number is left out in silence. */
   const sign = (el: Element, text = ""): string => {
     const file = (el.getAttribute("src") ?? el.querySelector("use")?.getAttribute("href") ?? "").replace(/^data:[^]*|[?#].*$/g, (m) => (m.startsWith("#") ? m : ""));
@@ -209,7 +209,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
     const box = boxOf(el);
     const real = box ?? el;
     const type = real.tagName === "INPUT" ? real.type : "";
-    const children = isBox(real) || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) ? "" : (unsaid = [], gap = false, nameOf(el));
+    [unsaid, gap] = [[], false];
+    const children = isBox(real) || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) ? "" : nameOf(el);
     const [signs, gaps] = [unsaid.filter(Boolean), gap];
     const label = labelOf(el);
     const isField = real.matches(FORM) && !["button", "submit", "reset", "image"].includes(type);
@@ -230,19 +231,27 @@ export function page(q: PageQuery, words: PageWords): unknown {
     const href = el.tagName === "A" ? (el as unknown as HTMLAnchorElement) : null;
     let address = href ? (href.protocol === "javascript:" ? href.href : href.pathname + href.search + href.hash) : "";
     try { address = decodeURI(address); } catch { /* Older sites write letters in their own way, and then it stays as it is. */ }
-    const plain = href && /^https?:$/.test(href.protocol) && !el.hasAttribute("onclick") && !href.href.endsWith("#") ? href : null;
+    // What its title or its sign says about it counts like its words.
+    const hints = [el.getAttribute("title") ?? "", label].map(tidy).filter((t) => t && ACTS.test(t) && !tidy(name).toLowerCase().includes(t.toLowerCase()));
+    const bin = /^(A|BUTTON)$/.test(el.tagName) && !ACTS.test(name) ? all(el).flatMap((e) => [...(e.getAttribute("class") ?? "").split(/\s+/), (e.getAttribute("src") ?? "").split("/").at(-1)!]).find((c) => /(^|[-_])(trash|papelera|delete|remove|elimin|anul|cancel)/i.test(c)) : undefined;
+    const doing = hints.length > 0 || bin !== undefined;
+    if (bin && !signs.length) signs.push(` (sign "${tidy(bin.replace(/\.\w{3,4}$/, "").replace(/[-_]+/g, " "))}")`);
+    if (hints[0]) name = `${name} (${hints[0]})`;
+    // A press on it also reaches the shell around it, which can do more than lead to another page.
+    const shell = (e: Element | null): boolean => Boolean(e && (((e.hasAttribute("onclick") || !e.hasAttribute("role")) && isControl(e) && isShell(e)) || shell(e.parentElement)));
+    const leads = href && !shell(el.parentElement) && /^https?:$/.test(href.protocol) && !el.hasAttribute("onclick") && !href.href.endsWith("#") ? href : null;
     const off = real.disabled || el.getAttribute("aria-disabled") === "true" || /(^|[-_\s])disabled([-_\s]|$)/.test(el.getAttribute("class") ?? "");
     const choice = isBox(real) || real.tagName === "SELECT" || /^(checkbox|radio|option)$/.test(el.getAttribute("role") ?? "") || /^ION-(CHECKBOX|RADIO)$/.test(el.tagName);
     const expanded = el.getAttribute("aria-expanded");
     const number = controls.push({
       el, number: controls.length + 1, name: name.slice(0, 300), off,
-      kind: type === "file" ? "file" : choice ? "choice" : isField ? "field" : plain ? "link" : "button",
+      kind: type === "file" ? "file" : choice ? "choice" : isField ? "field" : leads ? "link" : "button",
       toggle: el.tagName === "SUMMARY" || el.getAttribute("role") === "tab" || (expanded !== null && !isField),
       outside: Boolean(href && /^https?:$/.test(href.protocol) && !words.hosts.includes(href.host)), barred: Boolean(words.barred && el.closest(words.barred)), under,
-      acts: ACTS.test(address), opens: Boolean(words.opens && (!words.opensOn || new RegExp(words.opensOn).test(location.pathname)) && el.matches(words.opens)),
+      acts: ACTS.test(address) || doing, opens: Boolean(words.opens && (!words.opensOn || new RegExp(words.opensOn).test(location.pathname)) && el.matches(words.opens)),
     });
     const on = isBox(real) ? real.checked : Boolean(words.chosen && el.matches(words.chosen)) || (el.getAttribute("aria-checked") ?? el.getAttribute("aria-selected") ?? el.getAttribute("aria-pressed")) === "true";
-    const state = `${on ? " (chosen)" : type === "checkbox" ? " (not chosen)" : ""}${expanded === "false" ? " (closed)" : ""}${off ? " (off)" : ""}${/^\d{1,2}([:.]\d{2})?( |$)/.test(name) ? colour(el) : ""}${/\d/.test(name) ? signs.slice(0, 3).join("") : ""}`;
+    const state = `${on ? " (chosen)" : type === "checkbox" ? " (not chosen)" : ""}${expanded === "false" ? " (closed)" : ""}${off ? " (off)" : ""}${/^\d{1,2}([:.]\d{2})?( |$)/.test(name) ? colour(el) : ""}${/\d/.test(name) || doing ? signs.slice(0, 3).join("") : ""}`;
     const inner = choice || isField || /^(BUTTON|A|SUMMARY|LABEL)$/.test(el.tagName) ? [] : within(el);
     if (el.tagName === "TR") line += `${OWN}${number}: open this row${state}]`;
     else if (real.tagName === "SELECT") {
@@ -319,14 +328,18 @@ export function page(q: PageQuery, words: PageWords): unknown {
     if (!certain) lines.push(UNCERTAIN);
     grid.forEach((row, y) => {
       if (apart[y]) return void lines.push(...apart[y]);
-      if (!seen(rows[y]!) || !columns.some((x) => row[x])) return;
-      lines.push(columns.length === 1 ? row[columns[0]!]! : columns.filter((x) => !placing || x < row.length).map((x) => row[x] ?? "").join(certain ? " | " : " / "));
+      if (!seen(rows[y]!)) return;
+      // A second table beside this one can go on with the same rows.
+      if (!columns.some((x) => row[x])) return void (values && box(rows[y]!).height > 10 && lines.push("(empty row)"));
+      const text = columns.length === 1 ? row[columns[0]!]! : columns.filter((x) => !placing || x < row.length).map((x) => row[x] ?? "").join(certain ? " | " : " / ");
+      lines.push([rows[y]!, rows[y]!.parentElement!, el].some(isStruck) ? `(struck out: ${text})` : text);
     });
   }
-  const UNCERTAIN = "(the tool is not certain which heading each value of the next lines belongs to: look at them in the Chrome window)";
+  const UNCERTAIN = "(the tool is not certain which heading each value belongs to in lines with \" / \": look at them in the Chrome window)";
   /** One place of a row. A place with only a sign is not empty. */
   const read = (cell: Element, free: boolean) => alone([cell], free).replaceAll("|", "¦") || (all(cell).some((e) => e.matches("img,svg,i,canvas") && seen(e) && area(e) > 20) ? "(a sign without words)" : "");
 
+  const isStruck = (el: Element) => style(el).textDecorationLine.includes("line-through");
   const box = (el: Element) => el.getBoundingClientRect();
   const known = new Map<Element, Element[][]>();
   /** The lines of parts that a person sees side by side in this element, as in a table, whatever the page made them of. */
@@ -335,14 +348,21 @@ export function page(q: PageQuery, words: PageWords): unknown {
     if (before) return before;
     const find = (): Element[][] => {
       if (el.getAttribute("role") === "row") {
-        const parts = all(el).filter((c) => /^(cell|gridcell|columnheader|rowheader)$/.test(c.getAttribute("role") ?? "") && style(c).display !== "none");
+        const inner = all(el);
+        const cells = inner.filter((c) => /^(cell|gridcell|columnheader|rowheader)$/.test(c.getAttribute("role") ?? ""));
+        // What stands beside the cells without being one is part of the row too.
+        const free = inner.filter((e) => !cells.some((c) => c === e || holds(c, e) || holds(e, c)));
+        const parts = [...cells, ...free.filter((e) => !free.some((other) => other !== e && holds(other, e)) && seen(e))].filter((c) => style(c).display !== "none").sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
         // The order on screen counts, unless they stand on several lines.
         return parts.length < 2 ? [] : [parts.every((c) => box(c).top < box(parts[0]!).bottom || box(c).top === box(parts[0]!).top) ? parts.toSorted((a, b) => box(a).left - box(b).left) : parts];
       }
-      if (el.shadowRoot || el.childElementCount < 1 || [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue!.trim())) return [];
+      if ((el.shadowRoot && [...el.shadowRoot.children].some((c) => !/^(SLOT|STYLE|LINK)$/.test(c.tagName))) || el.childElementCount < 1 || [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue!.trim())) return [];
       const flat = (e: Element): Element[] => [...e.children].flatMap((c) => (style(c).display === "contents" ? flat(c) : [c]));
-      const kids = flat(el).filter((k) => !/^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(k.tagName) && style(k).display !== "none" && !inFront.includes(k) && box(k).width > 1 && !(k.tagName === "LABEL" && (k as HTMLLabelElement).control));
-      if (kids.length < 2 || !kids.every((k) => (k.textContent ?? "").length < 120 && style(k).display !== "inline" && !k.querySelector("table") && ((k as HTMLElement).innerText ?? "").trim().split(/\n+/).length < 4)) return [];
+      const kids = flat(el).filter((k) => !/^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(k.tagName) && style(k).display !== "none" && !inFront.includes(k) && box(k).width > 1 && !isCaption(k));
+      if (kids.length < 2 || !kids.every((k) => style(k).display !== "inline" && !k.querySelector("table"))) return [];
+      // One part can be a long remark, but not a whole page beside its menu.
+      const long = kids.filter((k) => tidy(k.textContent ?? "").length >= 120 || ((k as HTMLElement).innerText ?? "").trim().split(/\n+/).length > 3);
+      if (long.length > 1 || long.some((k) => tidy(k.textContent ?? "").length > 600 || k.querySelector("h1,h2,h3,h4,ul,ol,form,button,input,a"))) return [];
       const rows: Element[][] = [];
       for (const kid of kids) {
         const first = rows.at(-1)?.[0];
@@ -357,24 +377,57 @@ export function page(q: PageQuery, words: PageWords): unknown {
     known.set(el, found);
     return found;
   };
+  /** The words of a field that stands beside them. They are already its name. */
+  const isCaption = (el: Element) => { const field = el.tagName === "LABEL" ? (el as HTMLLabelElement).control : null; return Boolean(field?.matches(FORM) && !el.contains(field) && seen(field) && !labelOf(field)); };
+  /** The row that shows where the columns are: the first of the widest among the rows that follow each other without anything between them, or in the part before them. */
+  const guides = new Map<Element, Element[]>();
+  const isRow = (el: Element) => sideBySide(el).some((r) => r.length > 1);
+  const isList = (el: Element | null) => Boolean(el?.childElementCount) && [...el!.children].every(isRow);
+  const guideOf = (el: Element): Element[] => {
+    const before = guides.get(el);
+    if (before) return before;
+    const grid = el.getAttribute("role") === "row" ? el.closest('[role="grid"],[role="table"],[role="treegrid"]') : null;
+    const home = el.parentElement!;
+    const all = grid ? [...grid.querySelectorAll('[role="row"]')] : [...home.children];
+    const ends = (e: Element) => !grid && !isRow(e) && tidy(e.textContent ?? "") !== "";
+    const at = all.indexOf(el);
+    const from = all.findLastIndex((e, i) => i < at && ends(e)) + 1;
+    const to = all.findIndex((e, i) => i > at && ends(e));
+    const block = all.slice(from, to === -1 ? undefined : to);
+    const list = !grid && isList(home) && isList(home.previousElementSibling) ? [...home.previousElementSibling!.children, ...block] : block;
+    const guide = list.flatMap(sideBySide).reduce((a, b) => (b.length > a.length ? b : a), []);
+    for (const e of block) guides.set(e, guide);
+    return guide;
+  };
+  /** Where the tool already said that it is not certain. */
+  const told = new Set<Element[]>();
   /** Prints rows that are made of other elements than those of a table. A place without a value must be seen as empty, or the next value moves into it. */
   const asRows = (el: Element, free: boolean): boolean => {
     const rows = sideBySide(el);
     if (!rows.length) return false;
-    const list = el.getAttribute("role") === "row" ? [...(el.closest('[role="grid"],[role="table"],[role="treegrid"]') ?? el.parentElement!).querySelectorAll('[role="row"]')] : [...(el.parentElement?.children ?? [])];
-    const others = rows.some((r) => r.length > 1) ? list.filter((e) => e !== el).flatMap(sideBySide) : [];
-    const widest = [...rows, ...others].reduce((a, b) => (b.length > a.length ? b : a));
-    if (widest.length < (el.getAttribute("role") === "row" ? 2 : 3) || !rows.some((r) => r.length > 1)) return false;
-    if (naming) { gap ||= rows.some((r) => r.length > 1 && r.some((k) => !tidy((k as HTMLElement).innerText ?? "") && !all(k).some((e) => e.matches("img,svg,i,input,select")))); return false; }
+    const own = rows.reduce((a, b) => (b.length > a.length ? b : a));
+    if (own.length < 2) return false;
+    const guide = guideOf(el);
+    const widest = own.length > guide.length ? own : guide;
+    // Two parts are only a row of their own if they stand in another order than in the page's code.
+    const turned = rows.some((r) => r.some((k, i) => i > 0 && k.compareDocumentPosition(r[i - 1]!) & 4));
+    if (widest.length < (el.getAttribute("role") === "row" || turned ? 2 : 3)) return false;
+    const within = (a: Element, b: Element) => { const middle = box(a).left + box(a).width / 2; return middle >= box(b).left && middle <= box(b).right; };
+    /** Some part stands under another column than its place in the row says. Real cells say themselves which one they are. */
+    const shifted = (row: Element[]) => el.getAttribute("role") !== "row" && row.length === widest.length && row.some((k, i) => !within(k, widest[i]!) && !within(widest[i]!, k) && widest.some((c) => within(k, c)));
+    if (naming) { gap ||= rows.some((r) => r.length > 1 && (r.length < widest.length || shifted(r) || r.some((k) => !tidy((k as HTMLElement).innerText ?? "") && !all(k).some((e) => e.matches("img,svg,i,input,select"))))); return false; }
     for (const row of rows) {
       flush();
       if (row.length === 1) { walk(row[0]!, free); flush(); continue; }
-      const places = widest.map((c) => row.filter((k) => { const middle = box(k).left + box(k).width / 2; return middle >= box(c).left && middle <= box(c).right; }));
+      const places = widest.map((c) => row.filter((k) => within(k, c)));
       const fits = places.every((p) => p.length < 2) && places.flat().length === row.length;
       const parts = row.map((k) => (seen(k) ? read(k, free) : ""));
-      if (row.length === widest.length) { if (parts.some(Boolean)) lines.push(parts.join(" | ")); }
-      else if (fits) lines.push(places.map(([k]) => (k ? parts[row.indexOf(k)]! : "")).join(" | "));
-      else lines.push(UNCERTAIN, parts.join(" / "));
+      if (!parts.some(Boolean)) continue;
+      const text = row.length === widest.length && !shifted(row) ? parts.join(" | ") : fits ? places.map(([k]) => (k ? parts[row.indexOf(k)]! : "")).join(" | ") : parts.join(" / ");
+      // Several columns that each hold a list of their own: a list with a gap looks like a shorter one.
+      const lists = new Set(parts.filter((p) => p.includes(" / ")).map((p) => p.split(" / ").length));
+      if (!told.has(widest) && ((!fits && (row.length < widest.length || shifted(row))) || (lists.size > 1 && row.length > 2))) { told.add(widest); lines.push(UNCERTAIN); }
+      lines.push(isStruck(el) ? `(struck out: ${text})` : text);
     }
     return true;
   };
@@ -393,10 +446,27 @@ export function page(q: PageQuery, words: PageWords): unknown {
     else if (/[\p{L}\p{N}]/u.test(text) || (!naming && /[<>≤≥±*!%°+↑↓▲▼⇧⇩⬆⬇]/u.test(text))) line += ` ${text} `;
   }
 
-  /** Where the text before this one ends. */
+  /** Where the text before this one ends, and whether that was a part that floats beside others. */
   let last: DOMRect | undefined;
+  let floated = false;
+  /** A short part at the side of a line, such as a value at the right of its name. */
+  const isAside = (node: Node) => node.nodeType === 1 && style(node as Element).float !== "none" && tidy(node.textContent ?? "").length < 60 && !/\n/.test(((node as HTMLElement).innerText ?? "").trim());
+  /** The page's code can hold the part at the right before the words at its left. */
+  const onScreen = (nodes: Node[]): Node[] => {
+    const list: Node[] = [];
+    let right: Node[] = [];
+    for (const node of nodes) {
+      if (isAside(node) && style(node as Element).float === "right") { right.unshift(node); continue; }
+      if (node.nodeName === "BR") { list.push(...right); right = []; }
+      list.push(node);
+      if (right.length && node.nodeType === 1 && !style(node as Element).display.startsWith("inline")) { list.push(...right); right = []; }
+    }
+    return [...list, ...right];
+  };
   /** Lines of a banner that shows one thing after another. shortcut: one with links in it still makes the page another one each time, until a portal needs more. */
   const passing = new Set<string>();
+  /** All that such a banner holds, in sight or not, so that a new text in it still makes another page. */
+  const turning: string[] = [];
   /** "free": inside a control, where nothing else gets a number. */
   function walk(node: Node, free = false): void {
     if (node.nodeType === 3) {
@@ -412,6 +482,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
         const boxes = range.getClientRects();
         // Two texts that a person sees apart are no single word or number, also where the page has no space between them.
         if (/\S$/.test(line) && /^\S/.test(text) && last && boxes[0] && (boxes[0].left - last.right > 1.5 || boxes[0].top > last.bottom - 1)) line += " ";
+        if (floated && last && boxes[0] && boxes[0].top > last.bottom - 1) flush();
+        floated = false;
         last = boxes[boxes.length - 1];
       }
       line += text;
@@ -455,18 +527,21 @@ export function page(q: PageQuery, words: PageWords): unknown {
     // The words of a field are already its name.
     const own = el.tagName === "LABEL" && !free ? (el as unknown as HTMLLabelElement).control : null;
     if (own?.matches(FORM) && seen(own) && !labelOf(own)) { if (el.contains(own)) walk(own); return; }
-    const block = !/^(inline|contents)/.test(css.display) || /^(LI|DT|DD)$/.test(el.tagName);
-    if (block) flush();
+    const aside = isAside(el);
+    const block = !aside && (!/^(inline|contents)/.test(css.display) || /^(LI|DT|DD)$/.test(el.tagName));
+    if (block || (aside && last && box(el).top > last.bottom - 1)) flush();
+    if (aside) line += " ";
     const heading = /^H[1-6]$/.test(el.tagName) || el.getAttribute("role") === "heading";
     const from = lines.length;
-    const struck = css.textDecorationLine.includes("line-through") && tidy(el.textContent ?? "") !== "";
+    const struck = isStruck(el) && tidy(el.textContent ?? "") !== "";
     if (struck) line += " (struck out: ";
     // x10 with a raised 9 is not x109.
     if ((el.tagName === "SUP" || css.verticalAlign === "super") && /\S$/.test(line)) line += "^";
     pseudo(el, "::before");
-    for (const child of inside(el)) walk(child, free);
+    for (const child of onScreen(inside(el))) walk(child, free);
     pseudo(el, "::after");
-    if (el.matches('.carousel,.slick-slider,.swiper,.swiper-container,.owl-carousel,marquee,[aria-roledescription="carousel"]')) { flush(); for (const l of lines.slice(from)) if (!l.includes(OWN) && !/\d/.test(l)) passing.add(l); }
+    if (aside) { line += " "; floated = true; }
+    if (el.matches('.carousel,.slick-slider,.swiper,.swiper-container,.owl-carousel,marquee,[aria-roledescription="carousel"]')) { flush(); for (const l of lines.slice(from)) if (!l.includes(OWN) && !/\d/.test(l)) passing.add(l); turning.push(tidy(el.textContent ?? "").split(" ").sort().join(" ")); }
     if (struck) line += ") ";
     if (block) flush(); else line += /^(TD|TH)$/.test(el.tagName) ? " " : "";
     if (heading && !free && lines.length === from + 1) lines[from] = `# ${lines[from]}`;
@@ -492,12 +567,12 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const isClock = (l: string) => {
     if (l.includes("|") || /\[\d+: /.test(l) || l.length > 90) return false;
     const [, h, m] = /^\D{0,30}(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\D{1,5})?(\d{1,2}):(\d{2}):\d{2}\D{0,10}$/.exec(l) ?? [];
-    if (h) return Math.abs(new Date(now).setHours(Number(h), Number(m)) - now) < 120_000;
-    return /(sesi[oó]n?|sessi[oó]).{0,40}(caduca|expira|termina|finaliza|cierra|cerrar|tancar|queda|resta)|tiempo (restante|de sesi[oó]n)/i.test(l);
+    return Boolean(h) && Math.abs(new Date(now).setHours(Number(h), Number(m)) - now) < 120_000;
   };
   // The time left to confirm goes down while the patient reads. Only that time is left out.
-  const LEFT = /((?:dispone|disposa|disposes|quedan?|restan?|falten|faltan)\b[^\d\n|[]{0,40}|(?:tiempo|temps|tempo|caduca|expira)[^\d|[]{0,40})(?:\d{1,2}\s*:\s*\d{2}(?:\s*:\s*\d{2})?|(?:\d{1,2} ?(?:min\w*|m|seg\w*|s)\b[\sy:,]*)+)/gi;
-  const steady = steadyLines.map(finish).filter((l) => !isClock(l)).join("\n").replace(LEFT, "$1");
+  const FILLERS = "(?:[\\s:,.]|(?:de|del|en|la|su|le|te|els|un|unos|solo|s[oó]lo|dentro|por|para|per|confirmar|inactividad|autom[aá]ticamente|autom[aà]ticament|aproximadamente|tiempo|temps|tempo|restante|restant|m[aá]ximo|sesi[oó]n|sessi[oó]|reserva|minutos)(?=[\\s:,.\\d]))*";
+  const LEFT = new RegExp(`((?:^|[^\\p{L}])(?:dispone|disposa|disposes|quedan?|restan?|falten|faltan|tiempo|temps|tempo|caduca\\p{L}*|expira\\p{L}*|(?:sesi[oó]n?|sessi[oó])[^\\d\\n|[]{0,20}(?:termina|finaliza|cierra|cerrar|tancar)\\p{L}*)${FILLERS})(?:\\d{1,2}\\s*:\\s*\\d{2}(?:\\s*:\\s*\\d{2})?|(?:\\d{1,2} ?(?:min\\p{L}*|m|seg\\p{L}*|s)(?!\\p{L})[\\sy:,]*)+)`, "giu");
+  const steady = steadyLines.map(finish).filter((l) => !isClock(l)).join("\n").replace(LEFT, "$1") + turning.join("\n");
   let [h1, h2] = [0xdeadbeef, 0x41c6ce57];
   for (const char of `${location.pathname}${location.hash}\n${steady}`) { const c = char.codePointAt(0)!; h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
   const stamp = [h1, h2].map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("");

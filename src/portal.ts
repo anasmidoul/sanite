@@ -52,6 +52,8 @@ export class Portal implements Driver {
   #world: number | undefined;
   /** What was pressed after a yes, and on which page, since the visits were last looked at. */
   #pressed = new Set<string>();
+  /** The last press after a yes, if the page did not finish after it. */
+  #running: { name: string; lines: string[] } | undefined;
   /** Whether a question of this page was answered since its part was opened. */
   #asked = false;
   /** Something that a press asked for was still on its way when the tool stopped waiting. */
@@ -317,6 +319,9 @@ export class Portal implements Driver {
       if (!["field", "choice"].includes(control.kind)) throw new SaludError("not_pressed");
       const sure = level === "yes" || (control.kind === "choice" && riskyChoice(command.value));
       if (sure && !command.yes) throw new SaludError("needs_yes");
+      const once = `${stamp} ${number} ${command.value}`;
+      if (sure && reader === "ai" && this.#pressed.has(once)) throw new SaludError("pressed_before");
+      if (sure) this.#pressed.add(once);
       return this.#sent(sure, async () => {
         this.#pressedOr(await this.#ask<Pressed>({ op: "fill", stamp, number, value: command.value }));
         return this.#view(null, { changed: sure });
@@ -327,16 +332,22 @@ export class Portal implements Driver {
     const behind = look.front === null || number > look.front;
     if (level === "yes" && this.#region.oneQuestion && behind && (this.#asked || look.front !== null)) throw new SaludError("view_changed");
     const once = `${stamp} ${number}`;
-    if (level === "yes" && reader === "ai" && this.#pressed.has(once)) throw new SaludError("pressed_before");
+    // The same button on the same page, which only added a word such as "Sending".
+    const { name, lines } = this.#running ?? {};
+    const still = name === control.name && lines!.filter((l) => look.lines.includes(l)).length >= lines!.length * 0.8;
+    if (level === "yes" && reader === "ai" && (still || this.#pressed.has(once))) throw new SaludError("pressed_before");
     // Noted before it is sent: a page can hang and still have sent it.
     const [asked, before] = [this.#asked, this.#pressed.has(once)];
     this.#asked ||= !behind;
     if (level === "yes") this.#pressed.add(once);
     return this.#sent(level === "yes", async () => {
+      if (level === "yes") this.#running = { name: control.name, lines: look.lines };
       const pdf = await this.#press(stamp, number);
-      return this.#view(null, { changed: level === "yes", pdf, pressed: true });
+      const view = await this.#view(null, { changed: level === "yes", pdf, pressed: true });
+      if (!view.loading) this.#running = undefined;
+      return view;
     }).catch((error: unknown) => {
-      if (error instanceof SaludError && NOT_SENT.includes(error.code)) { this.#asked = asked; if (!before) this.#pressed.delete(once); }
+      if (error instanceof SaludError && NOT_SENT.includes(error.code)) { this.#asked = asked; if (!before) this.#pressed.delete(once); this.#running = undefined; }
       throw error;
     });
   }
@@ -419,6 +430,7 @@ export class Portal implements Driver {
     for (const targetId of this.#opened.splice(0)) await this.#chrome.send("Target.closeTarget", { targetId }).catch(() => {});
     if (section === "appointments") this.#pressed.clear();
     this.#asked = false;
+    this.#running = undefined;
     if (!way.url) await this.#leavePaper();
     if (way.url) {
       const place = await this.#place();
@@ -446,7 +458,7 @@ export class Portal implements Driver {
     }
     const view = await this.#view(section, { pdf });
     // Some portals leave the list of another part on the page if this one does not load.
-    return { ...view, missing: Boolean(way.title && !view.pdf && !view.lines.some((l) => way.title!.some((t) => plainWords(t) === plainWords(l)))) };
+    return { ...view, missing: Boolean(way.title && !view.pdf && !view.lines.flatMap((l) => l.split(" | ")).some((l) => way.title!.some((t) => plainWords(t) === plainWords(l)))) };
   }
 
   /** A document that opened in the tab of the portal itself is not the answer to the next question. */

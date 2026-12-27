@@ -202,7 +202,7 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
   }, {}, true, { loadMs: 15_000, quietMs: 1_000, slowMs: 12_000 }));
 
   test("a clock that stops the patient from confirming, a choice without a yes, two equal names, a card with a button in it, and a login in a frame", () => small({
-    "home.html": `<div class="carousel"><p id=s>Vacunate</p></div><button onclick="document.body.append('Abierto')">Ver citas</button><script>n=0;setInterval(()=>{s.textContent=["Vacunate","Dona vida","Verano y calor"][++n%3]},4000)</script>`,
+    "home.html": `<style>.off{display:none}</style><div class="carousel"><p>Vacunate</p><p class=off>Dona vida</p><p class=off>Verano y calor</p></div><button onclick="document.body.append('Abierto')">Ver citas</button><script>n=0;setInterval(()=>{++n;document.querySelectorAll(".carousel p").forEach((p,i)=>p.className=i===n%3?"":"off")},4000)</script>`,
     "book.html": `<p>Dispone de <span id=c>04:59</span> para confirmar la cita</p><button onclick="fetch('/hit-c');document.body.append('Reservada')">Confirmar</button><script>n=299;setInterval(()=>{n--;c.textContent=String(n/60|0).padStart(2,"0")+":"+String(n%60).padStart(2,"0")},1000)</script>`, "hit-c": "",
     "appointments.html": `<label for=s>Confirmar asistencia</label><select id=s onchange="fetch('/hit-s')"><option value=0>Elija<option value=1>No asistiré</select><label for=d>Profesional</label><select id=d onchange="fetch('/hit-d')"><option value=0>-<option value=11>Garcia Ana<option value=22>Garcia Ana</select>
       <div role=button onclick="fetch('/hit-card')"><p>Cita 3 de mayo</p><p>Cardiologia</p><button onclick="event.stopPropagation();fetch('/hit-inner')">Anular</button></div><a href="/ver?centro=Garc%EDa">Ver centro</a>`,
@@ -225,6 +225,73 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     assert.notEqual(login.code, 0);
     assert.doesNotMatch(login.out, /Secreto/);
   }));
+
+  test("rows of real sites that lose a place, a name, a cancelled visit or a button", () => {
+    const cells = (...list: string[]) => list.map((t) => `<div>${t}</div>`).join("");
+    const head = `<div class=f>${cells("Prueba", "Actual", "Anterior")}</div>`;
+    const long = "Valores de referencia: hombres 70-110 mg/dL, mujeres 70-100 mg/dL, embarazo 60-95 mg/dL, y se recomienda repetir la prueba en ayunas dentro de tres meses.";
+    const parts: [string, string, string][] = [
+      ["ionic", `<ion-grid><ion-row>${["Prueba", "Actual", "Anterior"].map((t) => `<ion-col>${t}</ion-col>`).join("")}</ion-row><ion-row><ion-col>Glucosa</ion-col><ion-col></ion-col><ion-col>180</ion-col></ion-row></ion-grid>`, "Prueba | Actual | Anterior\nGlucosa |  | 180"],
+      ["indent", `<div>${head}<div class=f><div>Glucosa</div><div>\n${" ".repeat(150)}<span></span></div><div>180</div></div></div>`, "Prueba | Actual | Anterior\nGlucosa |  | 180"],
+      ["remark", `<div><div class=f>${cells("Prueba", "Actual", "Anterior", "Nota")}</div><div class=f>${cells("Glucosa", "", "180", long)}</div></div>`, `Prueba | Actual | Anterior | Nota\nGlucosa |  | 180 | ${long}`],
+      ["missing", `<div>${head}<div class=f><div>Glucosa</div><div style="margin-left:90px">180</div><div><b>Nota</b></div></div></div>`, "Prueba | Actual | Anterior\n(uncertain)\nGlucosa / 180 / Nota"],
+      ["apart", `<div class=head>${head}</div><div class=body><div class=f><div>Glucosa</div><div style="margin-left:90px">180</div></div></div>`, "Prueba | Actual | Anterior\nGlucosa |  | 180"],
+      ["link", `<div>${head}<a class=f href="/g"><div>Glucosa</div><div style="margin-left:90px">180</div></a></div>`, "Prueba | Actual | Anterior\n[1: press to open this]\nGlucosa |  | 180"],
+      ["badge", `<ul><li><span class=badge>95</span> Glucosa</li><li><span class=badge>30</span> Urea</li></ul>`, "Glucosa 95\nUrea 30"],
+      ["badge br", `<p><span class=badge>95</span>Glucosa<br><span class=badge>30</span>Urea</p>`, "Glucosa 95\nUrea 30"],
+      ["struck", `<div class=f style="text-decoration:line-through">${cells("3 mayo", "09:10", "Cardiologia")}</div><table><tr style="text-decoration:line-through"><td>4 mayo</td><td>09:10</td></tr></table>`, "(struck out: 3 mayo | 09:10 | Cardiologia)\n(struck out: 4 mayo | 09:10)"],
+      ["output", `<div class=f><label for=o>Glucosa</label><output id=o>95</output><div>80</div><div>70-110</div></div>`, "Glucosa | 95 | 80 | 70-110"],
+      ["tick", `<div class=f><label><input type=checkbox> Elegir esta</label><div>Cardiologia</div><div>3 mayo</div></div>`, "[2: Elegir esta (not chosen)] | Cardiologia | 3 mayo"],
+      ["role", `<div role=table><div role=row class=f><div role=cell>Cardiologia</div><div role=cell>3 mayo</div><button>Anular cita</button></div></div>`, "Cardiologia | 3 mayo | [3: Anular cita]"],
+      ["columns", `<div class=f>${[["Prueba", "Glucosa", "Urea"], ["Actual", "", "30"], ["Anterior", "80", "25"]].map((c) => `<div>${c.map((t) => `<p style="height:20px;margin:0">${t}</p>`).join("")}</div>`).join("")}</div>`, "(uncertain)\nPrueba / Glucosa / Urea | Actual / 30 | Anterior / 80 / 25"],
+    ];
+    return small({
+      "labs.html": `<style>.f{display:flex}.f>*{width:90px}.badge{float:right}</style>${parts.map(([name, html]) => `<p>== ${name}</p>${html}`).join("")}<p>== end</p>
+        <script>for(const [n,s] of [["ion-grid","display:block"],["ion-row","display:flex"],["ion-col","flex:1;display:block;min-height:1px"]])customElements.define(n,class extends HTMLElement{connectedCallback(){this.attachShadow({mode:"open"}).innerHTML="<style>:host{"+s+"}</style><slot></slot>"}})</script>`,
+    }, async (w) => {
+      const out = (await w.page("open", "labs")).out.replace(/\(the tool is not certain[^\n]*\)/g, "(uncertain)");
+      assert.deepEqual(parts.map(([name], i) => [name, out.split(`\n== ${name}\n`)[1]?.split(`\n== ${parts[i + 1]?.[0] ?? "end"}\n`)[0]]), parts.map(([name, , text]) => [name, text]));
+    });
+  });
+
+  test("words that change under the same number, and what acts although it does not look like it", () => {
+    const change = (html: string, from: string, to: string, n: number) => `${html.replace(from, `<span id=h>${from}</span>`)}<button onclick="fetch('/hit-${n}')">Confirmar</button><script>setTimeout(()=>h.textContent=${JSON.stringify(to)},4000)</script>`;
+    const pages = {
+      meds: change("<p>Dispone de una cita con Cardiologia a las 09:30</p>", "09:30", "11:20", 1),
+      reports: change("<p>Sesion de fisioterapia: queda libre el 3 de mayo, 09:30</p>", "3 de mayo, 09:30", "9 de junio, 11:20", 2),
+      labs: change('<div class="swiper"><p>Cita con Cardiologia</p></div>', "Cardiologia", "Oncologia", 3),
+    };
+    return small({
+      ...Object.fromEntries(Object.entries(pages).map(([name, html]) => [`${name}.html`, html])), "hit-t": "", "hit-w": "",
+      "book.html": `<a href="/gestion?id=3" title="Anular la cita">Cita del 3 de mayo</a> <a href="/gestion?id=4"><i class="fa fa-trash"></i> Cita del 4 de mayo</a> <a href="/gestion?r=0">No asistiré</a>
+        <ul><li onclick="fetch('/hit-li')"><a href="#m">Cita del 5 de mayo</a></li></ul><label for=s>Asistencia</label><select id=s onchange="fetch('/hit-s')"><option value=2>-<option value=0>No podré ir</select>`,
+      "cancel.html": `<label for=t>Acciones</label><select id=t onchange="fetch('/hit-t');this.selectedIndex=0"><option value=0>-<option value=1>Anular cita</select><p>Cita del 3 de mayo</p><p>Cardiologia</p><p>Centro Uno</p><p>Piso 2</p><button onclick="fetch('/hit-w?ms=30000');document.getElementById('e').textContent='Enviando su peticion'">Confirmar</button><p id=e></p>`,
+    }, async (w) => {
+      await client(w, async (call) => {
+        await call("log_in", { region: "invented" });
+        await w.userLogsIn();
+        await call("log_in", { region: "invented", ready: true });
+        const text = async (tool: string, input: Record<string, unknown>) => (await call(tool, input)).content[0]!.text;
+        for (const part of Object.keys(pages)) {
+          const { page } = read(await call("open_part", { part }));
+          await sleep(4_000);
+          assert.match(await text("press_button", { page, number: 1, patientSaidYes: true }), /the page has changed/, part);
+        }
+        const { page, needsYes } = read(await call("open_part", { part: "book" }));
+        assert.deepEqual(needsYes, ["1: Cita del 3 de mayo (Anular la cita)", "2: Cita del 4 de mayo", "3: No asistiré", "4: Cita del 5 de mayo"]);
+        assert.match(await text("write_in_page", { page, number: 5, value: "No podré ir" }), /ask whether they are sure/);
+        assert.equal(hit(w.hits, "hit-"), 0);
+        const fill = { page: read(await call("open_part", { part: "cancel" })).page, number: 1, value: "Anular cita", patientSaidYes: true };
+        assert.match(await text("write_in_page", fill), /UNKNOWN/);
+        assert.match(await text("write_in_page", fill), /already pressed/);
+        const before = read(await call("open_part", { part: "cancel" })).page;
+        const sending = await text("press_button", { page: before, number: 2, patientSaidYes: true });
+        assert.match(sending, /STILL LOADING[^]*Enviando|Enviando[^]*STILL LOADING/);
+        assert.match(await text("press_button", { page: read(await call("read_page", {})).page, number: 2, patientSaidYes: true }), /already pressed/);
+        assert.deepEqual([hit(w.hits, "hit-t"), hit(w.hits, "hit-w")], [1, 1]);
+      });
+    }, {}, false, { loadMs: 5_000, slowMs: 5_000 });
+  });
 
   test("a second press after a page that hung, and a press that the end of the session hides", () => small({
     "book.html": `<button onclick="fetch('/hit-book',{keepalive:true});for(const t=Date.now();Date.now()-t<9000;);">Confirmar</button>`, "hit-book": "",

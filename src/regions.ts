@@ -71,7 +71,7 @@ const NEVER = new RegExp([
 const MONTHS = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre|gener|febrer|marc|abril|maig|juny|juliol|agost|setembre|desembre|xaneiro|febreiro|maio|xuno|xullo|outubro|novembro|decembro";
 const DAYS = "lunes|martes|miercoles|jueves|viernes|sabado|domingo|dilluns|dimarts|dimecres|dijous|divendres|dissabte|diumenge|luns|mercores|xoves|venres";
 /** Choosing one of these says something in the patient's name. */
-const DECLARES = /\b(acept(o|a|ar)|accept(o|a|ar)|consent|consient|autoriz|autoritz|declar|he leid|he llegit|lin e acepto|confirm|de acuerdo|d acord|onartzen|ados nago)/;
+const DECLARES = /\b(acept(o|a|ar)|accept(o|a|ar)|consent|consient|autoriz|autoritz|declar|he leid|he llegit|lin e acepto|confirm|de acuerdo|d acord|onartzen|ados nago|no (hi )?(asisti|assisti|acudi|podre|puedo|puc|quiero|vull|voy|ire)|asistire|assistire|acudire)/;
 /** Whole names that only show something: a word for it, and then at most what it shows. */
 const SHOWS = new RegExp(`^((ver|veure|ikusi|consultar?|mostrar|muestra|visualizar|visualitzar|abrir|obrir|volver|tornar|itzuli|atras|enrere|cerrar|tancar|pechar|itxi|buscar|cercar|bilatu|filtrar|filtros?|limpiar|ordenar|descargar?|descarregar|deskargatu|imprimir|inicio|inici|hasiera|menu|detalles?|detall|xehetasun(ak)?|informacion|mas|mes|menos|anterior(es)?|primera|ultima|siguiente (pagina|mes|semana)|(mes|semana|pagina) (siguiente|anterior))( (a|al|el|la|los|las|els|les|de|del|en|mi|mis|mas|mes|todos?|todas?|tots|totes|cita|citas|cites|informes?|documentos?|document|pdf|web|detalles?|detall|listado|lista|llista|inicio|inici|menu|pagina|resultados?|resultats?|analiticas?|pruebas?|historial|medicacion|medicamentos?|vacunas?|receta|tratamiento|hoja|informacion|ventana|\\d{1,4}))*|(ver|veure|visualizar|visualitzar|mostrar|descargar|descarregar|imprimir)( (?!(y|i|e|o|eta)\\b)[^ ]+)+|(pagina )?\\d{1,4}|\\d{1,2}( (de|del|d|\\d{1,4}|${MONTHS}|${DAYS}))+)$`);
 const CHANGES = /\b(anul|cancel|elimin|borrar|esborra|ezabatu|baliogabetu|suprimi|confirm|baiezt|baieztatu|berrets|reserv|solicit|sol licit|eskatu|eskaera|pedir|pide|demana|enviar|enviament|bidali|guardar|desar|gorde|garda|grabar|registrar|acept|accept|onartu|modific|cambi|canvi|aldatu|renov|marcar|tramit|proponer|finaliz|firm|rechaz|rebutj|liberar|citar|recibid|si$|bai$|ok$|(cerrar|tancar|pechar) (la |esta |mi )?(cita|cites|visita))/;
@@ -101,7 +101,7 @@ export function risk(control: Control, region: Pick<Region, "steps" | "ask" | "n
   if (control.toggle) return changes ? "yes" : "free";
   if (changes || HOUR.test(control.name)) return "yes";
   if (control.kind === "choice") return DECLARES.test(name) ? "yes" : "free";
-  if (control.kind === "link") return VAGUE.test(name) || (!SHOWS.test(name) && (LINK_CHANGES.test(name) || DOES.test(name))) ? "yes" : "free";
+  if (control.kind === "link") return VAGUE.test(name) || DECLARES.test(name) || (!SHOWS.test(name) && (LINK_CHANGES.test(name) || DOES.test(name))) ? "yes" : "free";
   return SHOWS.test(name) ? "free" : "yes";
 }
 /** Choosing this entry of a list can do it at once. */
