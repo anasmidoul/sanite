@@ -5,7 +5,7 @@ import type { ChildProcess } from "node:child_process";
 import { ask, exchange, startDaemon } from "./ask.ts";
 import type { Options } from "./config.ts";
 import { type AiCommand, type Canceling, type CheckedBooking, cleanWords, isBook, isList, isSlots, isWords, type PortalLine, type Status, type Unnamed } from "./daemon.ts";
-import { codeOf, CUT_OFF, type ErrorCode, ERRORS, messageOf, SaludError } from "./errors.ts";
+import { CHANGING, codeOf, CUT_OFF, type ErrorCode, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion, readQuestion } from "./files.ts";
 import type { LISTS } from "./labels.ts";
 import type { Agenda, Booking, OpenedReport, ReadResult, Report, Visits } from "./lms.ts";
@@ -175,6 +175,7 @@ export function serve(options: Options): void {
       const region = wanted === undefined ? undefined : options.regions[wanted];
       const openIn = (r: Region | undefined) => (r ? { outcome: "open", region: r.name, portal: r.portal, parts: Object.keys(r.sections), limits: ["Nobody has tried this portal with a real patient yet, so a part may not be found.", "The tool cannot tell whose record is open. If the patient can open several, ask them.", ...r.notes], next: "Use open_part, read_page, press_button and write_in_page. Go on with what the patient asked for." } : open);
       const open = { outcome: "open", next: "Go on with what the patient asked for, without asking whether you may." };
+      if (starting && region && region !== inRegion) return { outcome: "other_region", next: `A login for ${inRegion?.name ?? "Catalonia"} still waits in the Chrome window. Ask the patient which one they want. For ${region.name}, they close that window, and then you call log_in for it.` };
       if (!starting) {
         const status = (await get("ai status").catch((error: unknown) => { if (codeOf(error) !== "not_logged_in") throw error; })) as Status | undefined;
         if (status?.ai) return status.region === (region?.name ?? null) ? openIn(region) : { outcome: "other_region", next: `A session is open for ${status.region ?? "Catalonia"}. Go on there if that is what the patient wants, with log_in for that one. For the other region, ask them whether to end it: log_out, then log_in.` };
@@ -311,9 +312,11 @@ export function serve(options: Options): void {
     const view = async (get: (command: AiCommand | PortalLine) => Promise<unknown>, command: PortalLine, from?: string) => {
       const list = (stamp: string) => [stamp, "document"];
       if (from && document && from === fitName(list(document.stamp), document.items, from)) { const { items: part, ...rest } = fit(list(document.stamp), document.items, from); return { ...rest, ...split(part), limits: REPORT_NOTES }; }
-      const seen = (await get(command)) as PageView & { sessionStarted: string };
+      // First this, because after a press nothing may hide what came of it.
       const { region: name } = (await get("ai status")) as Status;
-      const region = Object.values(options.regions).find((r) => r.name === name)!;
+      const region = Object.values(options.regions).find((r) => r.name === name);
+      if (!region) throw new SaludError("other_region");
+      const seen = (await get(command).catch((error: unknown) => { throw CHANGING.test(command) && CUT_OFF.includes(codeOf(error)) ? new SaludError("pressed_unknown") : error; })) as PageView & { sessionStarted: string };
       let unread: string | undefined;
       const pages = seen.pdf && seen.pdf !== "other" ? await readPdf(new Uint8Array(Buffer.from(seen.pdf, "base64"))).catch((error: unknown) => { unread = `A document opened, and the tool shows nothing of it: ${explain(error).replace(/ The patient can see the original[^]*/, " The patient can see it in the Chrome window.")}`; return undefined; }) : undefined;
       const items = [...seen.lines.map((text) => ({ text })), ...(pages ?? []).map(({ lines, sideways, pictures }, i) => ({ page: i + 1, lines, ...(sideways.length ? { writtenSideways: sideways } : {}), picturesNotShown: pictures }))];
@@ -322,7 +325,7 @@ export function serve(options: Options): void {
       const { items: part, warning, ...rest } = fit(document ? list(document.stamp) : [seen.sessionStarted, seen.stamp], clean, from);
       return {
         region: name, sessionStarted: seen.sessionStarted, readAt: seen.readAt, page: seen.stamp, ...rest, ...(warning ? { warning: warning.replace("Call the tool again", "Call read_page") } : {}), notes: [...pageNotes(seen, region), ...(unread ? [unread] : [])],
-        ...split(part), ...(pages ? { limits: REPORT_NOTES } : {}), needsYes: seen.yes, neverPressed: seen.never,
+        ...split(part), ...(pages ? { limits: REPORT_NOTES } : {}), needsYes: seen.yes.map((n) => deepClean(`${n}: ${seen.names[n - 1]}`)), neverPressed: seen.never,
       };
     };
     const at = { page: { type: "string", pattern: "^[0-9a-f]{16}$", description: "\"page\" of the answer where you saw that number." }, number: { type: "integer", minimum: 1, maximum: 9999, description: "The number in front of the button or field." } };

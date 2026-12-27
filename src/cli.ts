@@ -4,7 +4,7 @@ import { createInterface } from "node:readline/promises";
 import { ask, exchange, startDaemon } from "./ask.ts";
 import type { Options } from "./config.ts";
 import { type Canceling, cleanWords, type Command, isBook, isCommand, isList, isSlots, isWords, type PortalLine, type Sent, type Status } from "./daemon.ts";
-import { codeOf, CUT_OFF, ERRORS, messageOf, SaludError } from "./errors.ts";
+import { CHANGING, codeOf, CUT_OFF, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion, readQuestion } from "./files.ts";
 import type { Agenda, Booking, OpenedReport, Outline, Person, ReadResult, Visits } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
@@ -202,7 +202,7 @@ async function portal([verb, ...rest]: string[], options: Options): Promise<numb
   if (verb === "open" && !rest.length) { say(named(`${region.portal} (${region.name}). The parts that this tool knows:\n\n${sectionList(region)}\n\nFor example: salud open ${Object.keys(region.sections)[0]}`)); if (!asks) return 0; }
   const get = async (command: string) => {
     tell(`Reading ${region.portal}. This can take a minute. Please leave the Chrome window alone.`);
-    const view = (await ask(command as PortalLine, options)) as PageView;
+    const view = (await ask(command as PortalLine, options).catch((error: unknown) => { throw CHANGING.test(command) && CUT_OFF.includes(codeOf(error)) ? new SaludError("pressed_unknown") : error; })) as PageView;
     if (view.pdf && view.pdf !== "other") {
       try {
         say(`The document that opened:\n\n${document(await readPdf(new Uint8Array(Buffer.from(view.pdf, "base64"))), process.stdout.columns || 80)}`);

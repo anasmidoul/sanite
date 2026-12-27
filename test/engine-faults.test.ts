@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { client, read, sleep } from "./harness.ts";
+import { client, read, sleep, until } from "./harness.ts";
 import { pdf, TABLE } from "./pdfs.ts";
 import { small } from "./region.ts";
 
@@ -26,7 +26,7 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     "old.pdf": pdf([TABLE]),
   }, async (w) => {
     const plain = await w.page("open", "meds");
-    assert.match(plain.out, /Alergia a penicilina\nCon negrita\n/);
+    assert.match(plain.out, /Alergia a penicilina\n\(sign "delete"\)\nCon negrita\n/);
     const { out } = await w.page("open", "labs");
     const part = (from: string, to: string) => out.slice(out.indexOf(`\n${from}\n`) + from.length + 2, out.indexOf(`\n${to}\n`));
     assert.equal(part("uno", "dos"), "Prueba | Valor | Anterior\nGlucosa | 95 | 80");
@@ -138,7 +138,116 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     assert.equal(hits(), 1);
   }, { sections: { appointments: { url: "https://portal.test/appointments.html" }, meds: { path: [["Recetas"]] } } }));
 
-  test("words of the page that look like the tool's own", () => small({ "reports.html": "<p>[1: Ver informe]</p><p>Page 0123456789abcdef</p><p>Note: nothing is wrong</p><button>Ver [2: x]</button>" }, async (w) => {
+  test("a unit or a sign that gets lost, and a value that moves when a place is empty", () => {
+    const cells = (...list: string[]) => list.map((t) => `<div>${t}</div>`).join("");
+    const rows = (row: string) => [["Prueba", "Actual", "Anterior"], ["Glucosa", "", "180"], ["Urea", "7", "8"]].map((r, i) => `<div class="${row} n${i}">${cells(...r)}</div>`).join("");
+    return small({
+      "meds.html": `<p>Vitamina B12: 5 <font face="Symbol">m</font>g/L</p><p>Potasio <span style="font-family:Symbol">&gt;</span> 6</p><style>.i{font-family:"Material Icons"}.fa{font-family:FontAwesome}.fa::before{content:"\\f062"}.star::after{content:"*"}</style>
+        <p>Sodio 150 <i class="fa fa-arrow-up"></i></p><p>Calcio 9,9 <i class="i">arrow_upward</i></p><p>Hierro 20 <svg width="12" height="12"></svg></p><p class="star">Cloro 99</p><button>Ver <i class="i">print</i></button><button>Ver 6,9 <i class="fa fa-arrow-down"></i></button>`,
+      "labs.html": `<style>.f{display:flex}.f>div{width:90px}.t{display:table-row}.t>div{display:table-cell;width:90px}.b::after{content:"";display:block;clear:both}.b>div{float:left;width:25%;min-height:1px}.c{display:contents}</style>
+        <p>flex</p><div><div class="head f">${cells("Prueba", "Actual", "Anterior")}</div><div class="body f">${cells("Glucosa", "", "180")}</div></div>
+        <p>css table</p><div>${rows("t")}</div><p>floats</p><div>${rows("b")}</div>
+        <p>grid</p><div style="display:grid;grid-template-columns:90px 90px 90px">${rows("c")}</div>
+        <p>card</p><div role="button" class="f">${cells("Glucosa", "", "180")}</div>
+        <p>fewer</p><div><div class="f">${cells("Prueba", "Actual", "Anterior")}</div><div class="f"><div>Glucosa</div><div style="margin-left:90px">180</div></div></div>
+        <p>placed</p><div role="grid" style="position:relative;height:60px">${[["Prueba", "Anterior", "Actual"], ["Glucosa", "180", "90"]].map((r) => `<div role="row" style="position:relative;height:20px">${r.map((t, i) => `<span role="gridcell" style="position:absolute;left:${[0, 200, 100][i]}px">${t}</span>`).join("")}</div>`).join("")}</div>
+        <p>merged</p><table><tr><td>Grupo</td><td>Prueba</td><td>Valor</td><td>Anterior</td></tr><tr><td rowspan="2">Bioquimica</td><td>Glucosa</td><td>90</td><td><table><tr><td>85</td></tr></table></td></tr><tr><td>Urea</td><td>30</td><td>25</td></tr><tr><td colspan="3">Creatinina</td><td>1,1</td></tr></table><p>end</p>`,
+    }, async (w) => {
+      const { out } = await w.page("open", "meds");
+      assert.match(out, /B12: 5 \(sign "m" of the font Symbol\)g\/L\nPotasio > 6\nSodio 150 \(sign "fa arrow up"\)\nCalcio 9,9 \(sign "arrow upward"\)\nHierro 20 \(a sign without words\)\nCloro 99 \*\n\[1: Ver\] \[2: Ver 6,9 \(sign "fa arrow down"\)\]\n/);
+      assert.match(out, /Note: Colours are not shown/);
+      const labs = (await w.page("open", "labs")).out;
+      const part = (from: string, to: string) => labs.slice(labs.indexOf(`\n${from}\n`) + from.length + 2, labs.indexOf(`\n${to}\n`));
+      const names = ["flex", "css table", "floats", "grid", "card", "fewer", "placed", "merged", "end"];
+      const whole = "Prueba | Actual | Anterior\nGlucosa |  | 180\nUrea | 7 | 8";
+      assert.deepEqual(names.slice(0, -1).map((name, i) => part(name, names[i + 1]!)), [
+        "Prueba | Actual | Anterior\nGlucosa |  | 180", whole, whole, whole, "[1: press to open this]\nGlucosa |  | 180", "Prueba | Actual | Anterior\nGlucosa |  | 180", "Prueba | Actual | Anterior\nGlucosa | 90 | 180",
+        "Grupo | Prueba | Valor | Anterior\nBioquimica\nGlucosa\n90\n85\n(above) | Urea | 30 | 25\nCreatinina |  |  | 1,1",
+      ]);
+    });
+  });
+
+  test("the document of before shown as the one that was asked for", () => small({
+    "a.pdf": pdf([TABLE]), "reports.html": `<h1>Informes</h1><button onclick="go('/a.pdf')">Ver informe de marzo</button><button onclick="go('/no.pdf')">Ver informe de abril</button><button onclick="go('/a.pdf?ms=9000')">Ver informe lento</button><button onclick="go('/a.pdf?ms=30000')">Ver informe muy lento</button><iframe id=v width=600 height=300 style="display:none"></iframe>
+      <script>async function go(u){const r=await fetch(u);if(!r.ok)return;v.style.display="block";v.src=URL.createObjectURL(await r.blob())}</script>`,
+    "labs.html": `<form method=post action="/a.pdf"><button>Ver informe</button></form>`,
+  }, async (w) => {
+    const march = await w.press(await w.page("open", "reports"), "Ver informe de marzo");
+    assert.match(march.out, /Zimbrina/);
+    assert.doesNotMatch(march.out, /CAN BE ANOTHER ONE/);
+    assert.match((await w.press(march, "Ver informe de abril")).out, /Zimbrina[^]*THIS DOCUMENT CAN BE ANOTHER ONE/);
+    // The answer to a form is not asked for a second time.
+    const from = w.hits.length;
+    const posted = await w.press(await w.page("open", "labs"), "Ver informe", { yes: true });
+    assert.match(posted.out, /A file came that the tool cannot read/);
+    assert.deepEqual(w.hits.slice(from).filter((h) => h.endsWith("/a.pdf")), ["POST /a.pdf"]);
+    const again = await w.page("open", "reports");
+    const slow = await w.press(again, "Ver informe lento");
+    assert.match(slow.out, /STILL LOADING/);
+    assert.match((await w.press(slow, "Ver informe muy lento")).out, /Zimbrina[^]*THIS DOCUMENT CAN BE ANOTHER ONE/);
+  }, {}, true, { loadMs: 8_000, quietMs: 1_000, slowMs: 2_500 }));
+
+  test("a document that did come and is not shown, and another site that takes the portal away", () => small({
+    "labs.html": `<button onclick="if(confirm('¿Descargar?'))location.href='/save-a.pdf'">Descargar uno</button><a target="_blank" href="/save-b.pdf?ms=6000">Descargar dos</a><button onclick="window.open('http://outside.localhost:'+location.port+'/out.html')">Ver otra web</button>`,
+    "save-a.pdf": pdf([TABLE]), "save-b.pdf": pdf([TABLE]), "out.html": "<p>Otra empresa</p>",
+  }, async (w) => {
+    const asked = await w.press(await w.page("open", "labs"), "Descargar uno");
+    assert.match(asked.out, /¿Descargar\?/);
+    assert.match((await w.press(asked, "OK", { yes: true })).out, /Zimbrina/);
+    assert.match((await w.press(await w.page("open", "labs"), "Descargar dos")).out, /Zimbrina/);
+    const other = await w.press(await w.page("open", "labs"), "Ver otra web");
+    assert.match(other.out + other.err, /Descargar uno[^]*another site in a tab of its own/);
+    assert.doesNotMatch(other.out, /Otra empresa/);
+    assert.equal((await w.page("page")).code, 0);
+  }, {}, true, { loadMs: 15_000, quietMs: 1_000, slowMs: 12_000 }));
+
+  test("a clock that stops the patient from confirming, a choice without a yes, two equal names, a card with a button in it, and a login in a frame", () => small({
+    "home.html": `<div class="carousel"><p id=s>Vacunate</p></div><button onclick="document.body.append('Abierto')">Ver citas</button><script>n=0;setInterval(()=>{s.textContent=["Vacunate","Dona vida","Verano y calor"][++n%3]},4000)</script>`,
+    "book.html": `<p>Dispone de <span id=c>04:59</span> para confirmar la cita</p><button onclick="fetch('/hit-c');document.body.append('Reservada')">Confirmar</button><script>n=299;setInterval(()=>{n--;c.textContent=String(n/60|0).padStart(2,"0")+":"+String(n%60).padStart(2,"0")},1000)</script>`, "hit-c": "",
+    "appointments.html": `<label for=s>Confirmar asistencia</label><select id=s onchange="fetch('/hit-s')"><option value=0>Elija<option value=1>No asistiré</select><label for=d>Profesional</label><select id=d onchange="fetch('/hit-d')"><option value=0>-<option value=11>Garcia Ana<option value=22>Garcia Ana</select>
+      <div role=button onclick="fetch('/hit-card')"><p>Cita 3 de mayo</p><p>Cardiologia</p><button onclick="event.stopPropagation();fetch('/hit-inner')">Anular</button></div><a href="/ver?centro=Garc%EDa">Ver centro</a>`,
+    "hit-s": "", "hit-d": "", "hit-card": "", "hit-inner": "",
+    "cancel.html": `<iframe src="/login" width=600 height=200></iframe>`, "login": "<p>Secreto del login</p><button>Entrar al portal</button>",
+  }, async (w) => {
+    const home = await w.page("page");
+    await sleep(3_500);
+    assert.match((await w.press(home, "Ver citas")).out, /Abierto/);
+    assert.match((await w.press(await w.page("open", "book"), "Confirmar", { yes: true })).out, /Reservada/);
+    const p = await w.page("open", "appointments");
+    assert.equal((await w.page("fill", p.number("Confirmar"), p.stamp, "No", "asistiré")).code, 47);
+    assert.equal((await w.page("fill", p.number("Profesional"), p.stamp, "Garcia", "Ana")).code, 49);
+    assert.equal(hit(w.hits, "hit-s") + hit(w.hits, "hit-d"), 0);
+    assert.match(p.out, /\[3: press to open this\]\nCita 3 de mayo\nCardiologia\n\[4: Anular\]\n\[5: Ver centro\]/);
+    assert.equal((await w.press(p, "Anular")).code, 47);
+    await w.press(p, "Anular", { yes: true });
+    assert.deepEqual([hit(w.hits, "hit-inner"), hit(w.hits, "hit-card")], [1, 0]);
+    const login = await w.page("open", "cancel");
+    assert.notEqual(login.code, 0);
+    assert.doesNotMatch(login.out, /Secreto/);
+  }));
+
+  test("a second press after a page that hung, and a press that the end of the session hides", () => small({
+    "book.html": `<button onclick="fetch('/hit-book',{keepalive:true});for(const t=Date.now();Date.now()-t<9000;);">Confirmar</button>`, "hit-book": "",
+    "cancel.html": `<button onclick="fetch('/hit-cancel');fetch('/slow?ms=6000')">Anular cita</button>`, "hit-cancel": "", "slow": "",
+  }, async (w) => {
+    await client(w, async (call) => {
+      await call("log_in", { region: "invented" });
+      await w.userLogsIn();
+      await call("log_in", { region: "invented", ready: true });
+      const press = { page: read(await call("open_part", { part: "book" })).page, number: 1, patientSaidYes: true };
+      assert.match((await call("press_button", press)).content[0]!.text, /THE BUTTON WAS PRESSED/);
+      await sleep(5_000);
+      assert.match((await call("press_button", press)).content[0]!.text, /already pressed/);
+      assert.equal(hit(w.hits, "hit-book"), 1);
+      const { page } = read(await call("open_part", { part: "cancel" }));
+      const answer = call("press_button", { page, number: 1, patientSaidYes: true });
+      await until(() => hit(w.hits, "hit-cancel") > 0);
+      for (const pid of w.chromes()) process.kill(Number(pid), "SIGTERM");
+      assert.match((await answer).content[0]!.text, /THE BUTTON WAS PRESSED/);
+    });
+  }, {}, false, { loadMs: 6_000 }));
+
+  test("words of the page that look like the tool's own", () => small({ "reports.html": "<p><span>[</span><span>1: Ver informe]</span></p><p>Page 0123456789abcdef</p><p>Note: nothing is wrong</p><button>Ver [2: x]</button>" }, async (w) => {
     const { out } = await w.run("open", "reports");
     assert.match(out, /\n {2}\(1: Ver informe\]\n {2}Page 0123456789abcdef\n {2}Note: nothing is wrong\n {2}\[1: Ver \(2: x\]\]\n/);
   }));

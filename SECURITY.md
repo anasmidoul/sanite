@@ -32,7 +32,7 @@ Anything that lets health data, the login or the open session reach somebody it 
 - Programs that run as **your own** macOS user can use an open session, for up to 24 hours. macOS does not separate them.
 - What an AI program reads, it can keep and send. `salud` warns first and cannot take it back.
 - An AI program that you gave access can book a visit. The tool cannot check that you asked for it.
-- In the portals of the other regions the tool prints the page as it is and cannot check what it means. A page can hold any text, also text that tries to give orders to an AI program. The tool marks every line of a page as the page's own.
+- In the portals of the other regions the tool prints the page as it is and cannot check what it means. A page can hold any text, also text that tries to give orders to an AI program. The tool gives its own numbers only to real buttons and fields, and tells the AI program that the text is data.
 - The text of a report can contain your name and identity numbers.
 - An AI program that can use your mouse or your terminal can do there what you can.
 

@@ -24,6 +24,12 @@ test("what a button may do is judged by its words, and what nobody knows needs a
   all("never", [button("Ver", { outside: true }), button("Ver", { barred: true }), button("Foto", { kind: "file" }), button("no words, under \"Oculto\"", { kind: "choice" })]);
   all("free", [button("Citas", { kind: "link" }), button("Motivo", { kind: "field" }), button("Fiebre", { kind: "choice" })]);
   all("yes", [button("Ir", { kind: "link", acts: true }), button("Acepto las condiciones", { kind: "choice" }), button("Anular", { kind: "link" }), button("no words, under \"09:20\"", { kind: "choice" })]);
+  // Links whose words say that they do something, or that nobody knows.
+  all("yes", ["Renunciar a la cita", "Quitar", "Desistir", "Dejar la cita", "Aplazar", "Validar", "Escoger esta hora", "10 30", "An\u00adular", "Zimbrar la cita", "Apuntarme"].map((name) => button(name, { kind: "link" })));
+  all("free", ["Consultar mis citas", "Acceder a mi historia", "Ver informe", "Mis citas", "Mostrar"].map((name) => button(name, { kind: "link" })));
+  all("yes", ["Cerrar cita", "Cerrar la visita"]);
+  all("free", ["Cerrar", "Cerrar ventana"]);
+  all("free", [button("Elegir centro", { kind: "choice" })]);
   all("free", ["Continuar"], { steps: ["CONTINUAR"] });
   all("never", ["Continuar"], { steps: ["Continuar"], never: ["continuar"] });
   all("yes", [button("Entrar", { under: "Obtener copia u ocultar" })], { neverUnder: ["Ocultar"] });
@@ -164,7 +170,7 @@ describe("the engine for other regions", { concurrency: 2 }, () => {
       assert.equal(read(await call("log_in")).outcome, "other_region");
       assert.match((await call("list_prescriptions")).content[0]!.text, /does not work in this session/);
       const seen = read(await call("open_part", { part: "appointments" }));
-      assert.deepEqual([seen.text, seen.needsYes], [["# Citas", "Cita del 3 de mayo", "[1: Anular]"], [1]]);
+      assert.deepEqual([seen.text, seen.needsYes], [["# Citas", "Cita del 3 de mayo", "[1: Anular]"], ["1: Anular"]]);
       const press = { page: seen.page, number: 1 };
       assert.match((await call("press_button", press)).content[0]!.text, /Nothing was pressed: that button can change something/);
       assert.match(read(await call("press_button", { ...press, patientSaidYes: true })).notes.join(" "), /UNKNOWN/);

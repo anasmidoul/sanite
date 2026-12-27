@@ -58,7 +58,7 @@ export interface Region {
 }
 
 /** Letters and digits only, so that accents, capitals and signs do not matter. */
-export const plainWords = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export const plainWords = (text: string) => text.normalize("NFD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /** Never pressed, whoever asks: what it does is not about reading or a visit, and is hard to take back. In Spanish, Catalan, Galician and Basque. */
 const NEVER = new RegExp([
@@ -74,9 +74,12 @@ const DAYS = "lunes|martes|miercoles|jueves|viernes|sabado|domingo|dilluns|dimar
 const DECLARES = /\b(acept(o|a|ar)|accept(o|a|ar)|consent|consient|autoriz|autoritz|declar|he leid|he llegit|lin e acepto|confirm|de acuerdo|d acord|onartzen|ados nago)/;
 /** Whole names that only show something: a word for it, and then at most what it shows. */
 const SHOWS = new RegExp(`^((ver|veure|ikusi|consultar?|mostrar|muestra|visualizar|visualitzar|abrir|obrir|volver|tornar|itzuli|atras|enrere|cerrar|tancar|pechar|itxi|buscar|cercar|bilatu|filtrar|filtros?|limpiar|ordenar|descargar?|descarregar|deskargatu|imprimir|inicio|inici|hasiera|menu|detalles?|detall|xehetasun(ak)?|informacion|mas|mes|menos|anterior(es)?|primera|ultima|siguiente (pagina|mes|semana)|(mes|semana|pagina) (siguiente|anterior))( (a|al|el|la|los|las|els|les|de|del|en|mi|mis|mas|mes|todos?|todas?|tots|totes|cita|citas|cites|informes?|documentos?|document|pdf|web|detalles?|detall|listado|lista|llista|inicio|inici|menu|pagina|resultados?|resultats?|analiticas?|pruebas?|historial|medicacion|medicamentos?|vacunas?|receta|tratamiento|hoja|informacion|ventana|\\d{1,4}))*|(ver|veure|visualizar|visualitzar|mostrar|descargar|descarregar|imprimir)( (?!(y|i|e|o|eta)\\b)[^ ]+)+|(pagina )?\\d{1,4}|\\d{1,2}( (de|del|d|\\d{1,4}|${MONTHS}|${DAYS}))+)$`);
-const CHANGES = /\b(anul|cancel|elimin|borrar|esborra|ezabatu|baliogabetu|suprimi|confirm|baiezt|baieztatu|berrets|reserv|solicit|sol licit|eskatu|eskaera|pedir|pide|demana|enviar|enviament|bidali|guardar|desar|gorde|garda|grabar|registrar|acept|accept|onartu|modific|cambi|canvi|aldatu|renov|marcar|tramit|proponer|finaliz|firm|rechaz|rebutj|liberar|citar|recibid|si$|bai$|ok$)/;
+const CHANGES = /\b(anul|cancel|elimin|borrar|esborra|ezabatu|baliogabetu|suprimi|confirm|baiezt|baieztatu|berrets|reserv|solicit|sol licit|eskatu|eskaera|pedir|pide|demana|enviar|enviament|bidali|guardar|desar|gorde|garda|grabar|registrar|acept|accept|onartu|modific|cambi|canvi|aldatu|renov|marcar|tramit|proponer|finaliz|firm|rechaz|rebutj|liberar|citar|recibid|si$|bai$|ok$|(cerrar|tancar|pechar) (la |esta |mi )?(cita|cites|visita))/;
+/** On a link these words are clear enough, or it begins with a verb that nobody knows. On a list they mostly ask to choose. */
+const LINK_CHANGES = /\b(renunci|quitar|treure|desist|dejar|deixar|aplaz|ajorn|posponer|validar|elegir|escog|escoll|triar|aukeratu|coger|agafar|apunt|inscri|asign|retirar|revoc|rehus|declin|activar|desactivar|bloque|abandon)/;
+const DOES = /^(?!(acceder|entrar|ir|saber|leer|conocer|accedir|anar|llegir|navegar|lugar|hogar|mujer|familiar|auxiliar|escolar|ayer|taller|alquiler)\b)\p{L}+(ar|er|ir)(se|me|te|la|lo|las|los)?\b/u;
 /** An hour can be booked by choosing it. */
-const HOUR = /(?<![\d.])\d{1,2}\s*[:.h]\s*\d{2}(?!\d|\.\d)/;
+const HOUR = /(?<![\d.])\d{1,2}\s*[:.h]\s*\d{2}(?!\d|\.\d)|^\s*([01]?\d|2[0-3]) [0-5]\d\s*$/;
 /** On a link these say nothing about where it leads. */
 const VAGUE = /^(si|bai|ok|continuar|continua|jarraitu|seguir|finalizar|entendido|dacord|no words.*)$/;
 
@@ -98,7 +101,7 @@ export function risk(control: Control, region: Pick<Region, "steps" | "ask" | "n
   if (control.toggle) return changes ? "yes" : "free";
   if (changes || HOUR.test(control.name)) return "yes";
   if (control.kind === "choice") return DECLARES.test(name) ? "yes" : "free";
-  if (control.kind === "link") return VAGUE.test(name) ? "yes" : "free";
+  if (control.kind === "link") return VAGUE.test(name) || (!SHOWS.test(name) && (LINK_CHANGES.test(name) || DOES.test(name))) ? "yes" : "free";
   return SHOWS.test(name) ? "free" : "yes";
 }
 /** Choosing this entry of a list can do it at once. */

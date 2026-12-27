@@ -9,7 +9,7 @@ export const ERRORS = {
   blocked: [7, "La Meva Salut is showing something that needs you, so the tool stopped. Look at the Chrome window. It can be a waiting room, a check, a notice, a refusal, or a page that is not in Catalan or Spanish or that Chrome has translated. The tool will not work around it. If you see a visit there that you did not choose, do not send it: leave that page."],
   page_changed: [8, "The page does not look as expected, so nothing is shown (check {count}). This does NOT mean that there is nothing. See it in the Chrome window."],
   old_screen: [9, "Your account has the older version of this page, which this tool cannot read yet. This does NOT mean that it is empty."],
-  temporary: [10, "La Meva Salut did not answer properly. This does NOT mean that there is nothing. Try again in a few minutes."],
+  temporary: [10, "The site did not answer properly. This does NOT mean that there is nothing. Try again in a few minutes."],
   busy: [11, "Another salud command is still running. Wait for it to finish. If it is asking you something in another terminal window, answer it there."],
   unsafe_session: [12, "The session folder does not belong to you or is open to others. The tool will not use it."],
   already_open: [13, "You already have a session open, so you can go on. To start again, run salud logout first."],
@@ -74,6 +74,8 @@ export class SaludError extends Error {
 /** Without an answer from the session process nobody knows how far it got. */
 /** After these nobody has looked at the visits, and the page of a booking can still be there. */
 export const NO_LOOK: ErrorCode[] = ["cancelled", "person_changed", "person_unclear", "session_expired", "session_closed", "still_sending"];
+/** A command to a region's portal that can change something. */
+export const CHANGING = /^(ai )?(press \d+ \S+ yes$|fill-yes )/;
 export const CUT_OFF: ErrorCode[] = ["cancelled", "session_closed", "session_expired", "internal"];
 
 /** Unknown failures become "internal": their own message could hold page text. */

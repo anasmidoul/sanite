@@ -42,6 +42,8 @@ export class Chrome {
   /** A question of the browser itself, such as "Are you sure?", that a page waits for. */
   dialog: { type: string; message: string } | undefined;
   onDialog: (() => void) | undefined;
+  /** The documents that came as the answer to a form. Asked for again, their address gives something else. */
+  readonly posted = new Set<string>();
 
   private constructor(process: ChildProcess, limit: number) {
     this.process = process;
@@ -123,7 +125,7 @@ export class Chrome {
       const message = JSON.parse(Buffer.concat([...this.#buffer, chunk.subarray(from, end)]).toString());
       this.#buffer = [];
       from = end + 1;
-      // Events are dropped, because their addresses could hold login codes. This one carries no address, and of the ones in #note only a number, a time and the browser's own question are kept.
+      // Events are dropped, because their addresses could hold login codes. This one carries no address, and of the ones in #note only numbers, a time, whether a form was sent and the browser's own question are kept.
       if (message.method === "Page.lifecycleEvent" && message.params.name === "networkIdle") this.idle.set(message.params.loaderId, Date.now());
       this.#note(message.method, message.params);
       const waiter = this.#waiting.get(message.id);
@@ -137,6 +139,7 @@ export class Chrome {
 
   #note(method: string | undefined, params: any) {
     if (method === "Network.requestWillBeSent" && /^(EventSource|WebSocket|Ping)$/.test(params.type)) return; // Lines that a page keeps open.
+    if (method === "Network.requestWillBeSent" && params.type === "Document") { if (params.request.method === "POST") this.posted.add(params.frameId); else this.posted.delete(params.frameId); }
     if (method === "Network.requestWillBeSent") this.running.set(params.requestId, Date.now());
     else if (method === "Network.loadingFinished" || method === "Network.loadingFailed") this.running.delete(params.requestId);
     else if (method === "Browser.downloadWillBegin") { this.running.set(params.guid, Date.now()); this.files.set(params.guid, undefined); }
