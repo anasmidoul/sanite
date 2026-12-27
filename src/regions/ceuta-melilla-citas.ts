@@ -12,12 +12,12 @@ export const ceutaMelillaCitas: Region = {
     appointments: { path: [["Consultar citas", "Consultar"]], note: "If the way is not found, press «Anterior» until the choice between a new visit and your visits is there." },
     book: { path: [["Solicitar nueva cita", "Solicitar nuevas citas", "Nueva cita"]], note: "The steps are: the doctor or nurse, the day, a part of the day, the hour, and «Confirmar». Days without a number in brackets cannot be chosen. The hours appear below." },
     // Never "Eliminar cita": a button beside one visit could have that name.
-    cancel: { path: [["Eliminar citas"]], note: "«Anular» beside a visit should open a question first. The answer to that question cancels the visit." },
+    cancel: { path: [["Eliminar citas pendientes", "Eliminar citas"]], note: "«Anular» beside a visit should open a question first. The answer to that question cancels the visit." },
   },
-  never: ["Modificar", "Modificar cita", "Modificar citas", "Borrar Paciente", "Nuevo Paciente"], neverAt: '[id*="modific" i],[onclick*="modific" i],[href*="modific" i]',
+  never: ["Modificar", "Modificar cita", "Modificar citas", "Modificar citas aprobadas", "Borrar Paciente", "Nuevo Paciente"], neverAt: '[id*="modific" i],[onclick*="modific" i],[href*="modific" i]',
   pressable: ".btn,.btnhoras",
   warn: [
-    ["Confirmar", "«Confirmar» books the visit, probably without another question."],
+    ["Confirmar", "«Confirmar» does at once what this page asks. It can book a visit or cancel one."],
     ["Cita confirmada", "This message goes away after 20 seconds. The proof is the visit in the list: open «appointments»."],
   ],
   notes: [

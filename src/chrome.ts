@@ -37,6 +37,8 @@ export class Chrome {
   /** The network requests now running, by the number that Chrome gives them, and since when nothing changed there. Only counted if somebody turned that on. */
   readonly running = new Map<string, number>();
   lastRequest = 0;
+  /** The files that pages saved, by the number that Chrome gives them. Undefined: still on its way. Null: stopped. Chrome also saves files of its own in that folder, and they are not here. */
+  readonly files = new Map<string, string | null | undefined>();
   /** A question of the browser itself, such as "Are you sure?", that a page waits for. */
   dialog: { type: string; message: string } | undefined;
   onDialog: (() => void) | undefined;
@@ -137,8 +139,12 @@ export class Chrome {
     if (method === "Network.requestWillBeSent" && /^(EventSource|WebSocket|Ping)$/.test(params.type)) return; // Lines that a page keeps open.
     if (method === "Network.requestWillBeSent") this.running.set(params.requestId, Date.now());
     else if (method === "Network.loadingFinished" || method === "Network.loadingFailed") this.running.delete(params.requestId);
-    else if (method === "Browser.downloadWillBegin") this.running.set(params.guid, Date.now());
-    else if (method === "Browser.downloadProgress") { if (params.state !== "inProgress") this.running.delete(params.guid); }
+    else if (method === "Browser.downloadWillBegin") { this.running.set(params.guid, Date.now()); this.files.set(params.guid, undefined); }
+    else if (method === "Browser.downloadProgress") {
+      if (params.state === "inProgress") return;
+      this.running.delete(params.guid);
+      this.files.set(params.guid, params.state === "completed" ? params.filePath : null);
+    }
     else if (method === "Page.javascriptDialogOpening") {
       this.dialog = { type: params.type, message: params.message };
       this.onDialog?.();

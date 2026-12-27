@@ -87,10 +87,10 @@ const VAGUE = /^(si|bai|ok|continuar|continua|jarraitu|seguir|finalizar|entendid
 export function risk(control: Control, region: Pick<Region, "steps" | "ask" | "never" | "neverUnder">): "free" | "yes" | "never" {
   const name = plainWords(control.name);
   const is = (list: string[] = []) => list.some((w) => plainWords(w) === name);
-  if (control.kind === "file" || control.outside || control.barred || is(region.never) || (control.under && region.neverUnder?.some((w) => plainWords(w) === plainWords(control.under))) || NEVER.test(name)) return "never";
+  if (control.kind === "file" || control.outside || control.barred || is(region.never) || (control.under && region.neverUnder?.some((w) => `${plainWords(control.under)} `.startsWith(`${plainWords(w)} `))) || NEVER.test(name)) return "never";
   if (control.kind === "field") return "free";
   // A box to tick that says nothing about itself can do anything.
-  if (control.kind === "choice" && name.startsWith("no words")) return "never";
+  if (control.kind === "choice" && name.startsWith("no words") && !HOUR.test(control.name)) return "never";
   if (is(region.ask)) return "yes";
   if (is(region.steps) || control.opens) return "free";
   const changes = CHANGES.test(name) || control.acts;

@@ -7,7 +7,7 @@ const ACTIVITY = ["Citas", "Actividad", "Jarduera", "Actividad > ver más", "Jar
 export const paisVasco: Region = {
   name: "País Vasco", portal: "Osakidetza, Carpeta de Salud",
   start: "https://micarpetasaludberria.osakidetza.eus/web/guest/acceso", hosts: ["micarpetasaludberria.osakidetza.eus", "zitaberria.osakidetza.eus"],
-  login: "^micarpetasaludberria\\.osakidetza\\.eus/((eu|es)/)?(web/guest(/|$)|$)|^zitaberria\\.osakidetza\\.eus/o22PlamWar/(iniciologin|login)\\.do",
+  login: "^micarpetasaludberria\\.osakidetza\\.eus/((eu|es)/)?(web/guest(/?$|/(acceso|faq)(/|$))|$)|^zitaberria\\.osakidetza\\.eus/o22PlamWar/(iniciologin|login)\\.do",
   loginForm: 'form#izenpeForm,input[name="tisPac"]',
   menu: ["Inicio", "Hasiera"],
   sections: {

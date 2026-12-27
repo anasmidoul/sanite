@@ -304,7 +304,7 @@ reconeix. `WARNING: ... PARTIAL` (avís: parcial) vol dir que la llista té més
 d'aquell portal tal com és, n'escriu el text i posa un número a cada botó. Tu dius quin botó s'ha de prémer.
 
 > **Ningú no ha provat encara aquesta part amb un pacient de debò, en cap comunitat.** S'ha fet a partir de les pàgines, els manuals i els textos
-> públics de cada portal, i s'ha provat amb pàgines inventades. Després d'iniciar la sessió, les pàgines reals poden ser diferents. Aleshores no troba una part, i l'eina ho diu.
+> públics de cada portal, i s'ha provat amb pàgines inventades. Després d'iniciar la sessió, les pàgines reals poden ser diferents. Aleshores l'eina no troba una part i ho diu.
 
 ```sh
 salud regions
@@ -344,15 +344,15 @@ Un nom que acaba en `-citas` és el web de reserva d'aquella comunitat, si és u
 
 - No sap què vol dir un valor o un botó. No diu mai pel seu compte que no hi ha res, o que una visita està reservada o anul·lada: només compten les paraules del mateix web.
 - No pot saber de qui és la història oberta. Mira el nom a la finestra de Chrome.
-- Un botó que pot canviar alguna cosa, o que no coneix, necessita el teu `yes` cada vegada. N'hi ha que no prem mai, com ara amagar un informe, canviar de metge o les teves dades, o donar un consentiment. Això ho pots fer tu a la finestra de Chrome.
+- Un botó que pot canviar alguna cosa, o que no coneix, necessita el teu `yes` cada vegada. N'hi ha que no prem mai, com ara amagar un informe, o canviar de metge o les teves dades. Això ho pots fer tu a la finestra de Chrome.
 - Si una pàgina és un inici de sessió, les condicions del portal o un altre web, no hi llegeix res i t'ho deixa a tu. No resol cap comprovació de si ets una persona.
 - Un PDF es llegeix amb les mateixes regles estrictes que a Catalunya. Si no n'està segura, no mostra valors.
 
-**No hi són:** Navarra, que a les seves condicions no permet cap altra manera d'entrar-hi que el seu web i la seva aplicació. Cantàbria i Múrcia, que
+**No hi són:** Navarra, que a les seves condicions prohibeix l'accés per qualsevol «mitjà no autoritzat», i una eina com aquesta ho pot ser. Cantàbria i Múrcia, perquè els seus webs
 rebutgen o poden rebutjar una eina com aquesta, i ella no ho esquiva. Per als seus pacients, `salud login nacional` encara pot mostrar els documents
 que aquestes comunitats comparteixen.
 
-Llegeix les condicions del portal de la teva comunitat i decideix tu. Les d'Extremadura limiten copiar el que mostra el servei, i les d'Astúries prohibeixen extreure'n el codi.
+Llegeix les condicions del portal de la teva comunitat i decideix tu. Les d'Extremadura restringeixen la còpia del que mostra el servei, i les d'Astúries prohibeixen extreure'n el codi.
 
 ## Ús amb un assistent d'IA
 

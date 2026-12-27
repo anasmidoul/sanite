@@ -32,7 +32,8 @@ export const aragon: Region = {
     ["renovación de su tratamiento de larga duración", "This is no usual visit: it asks the doctor to renew a long treatment."],
   ],
   notes: [
-    "The record and the visits have two logins. The tool starts at the record. The first time you open appointments, book or cancel, the site can ask for the second login: log in there in the Chrome window and repeat.",
+    "The record and the visits have two logins. The tool starts at the record. The first time you open appointments, book or cancel, the site can ask for the second login: log in there in the Chrome window and repeat. If a login with Cl@ve or a certificate does nothing there, open «Cita primaria / especializada» in the menu of the site and log in on that page.",
+    "Logging out can leave the other one of the two logins open on the site. The tool then closes Chrome and deletes its data, so nobody can go on with it here.",
     "If you do not want that second login, go back to «Carpeta de salud» in the Chrome window before you open a part of the record.",
     "The login with the health card opens only the visits, and has a question that only you may answer.",
     "Lab results and vaccines are not named on this site as far as we know. That does not mean that you have none.",

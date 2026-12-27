@@ -39,7 +39,7 @@ export const castillaLaMancha: Region = {
   // The site makes whole cards and rows into buttons. Those that hold a button of their own are left alone.
   pressable: 'ion-card:not(:has(ion-item,ion-button,button,a,input)),ion-accordion > [slot="header"],#lista-tramites ion-list-header,#lista-tramites ion-item',
   chosenAt: ".hueco-selected",
-  logOut: ['no words, sign "btn logout"', "Sí"],
+  named: [[".btn-logout", "Cerrar sesión"]], logOut: ["Cerrar sesión", "Sí"],
   notes: [
     "The login lives only in the open page. If you reload that page or type an address there, you have to log in again.",
     "The page with your hospital medicines asks people not to use an AI for that list. So the tool does not open it: read it yourself in the Chrome window.",

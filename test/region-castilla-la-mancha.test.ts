@@ -34,7 +34,9 @@ test("Castilla-La Mancha: every part arrives through the menu, reports open, and
   assert.equal((await w.press(p, "Medicación Atención Hospitalaria", { yes: true })).code, 46);
   assert.equal(hits(w, "hospital"), 0);
   const { code, out, err } = await w.press(p, "Notificaciones", { yes: true });
-  assert.equal(code, 44, out);
+  // It was pressed after a yes, so the answer says that first.
+  assert.equal(code, 53, out);
+  assert.equal((await w.page("page")).code, 44);
   assert.doesNotMatch(out + err, /Cita Atención Primaria/);
 }));
 

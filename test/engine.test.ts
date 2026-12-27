@@ -23,10 +23,11 @@ test("what a button may do is judged by its words, and what nobody knows needs a
   all("never", ["Ocultar informe", "Cambiar de médico", "Canviar de metge", "Cerrar sesión", "Tancar sessió", "Desconectar", "Donante de órganos", "Voluntades anticipadas", "Firmar", "Modificar mis datos", "Cambiar contraseña", "Mantener sesión", "Encuesta de satisfacción", "Pagar"]);
   all("never", [button("Ver", { outside: true }), button("Ver", { barred: true }), button("Foto", { kind: "file" }), button("no words, under \"Oculto\"", { kind: "choice" })]);
   all("free", [button("Citas", { kind: "link" }), button("Motivo", { kind: "field" }), button("Fiebre", { kind: "choice" })]);
-  all("yes", [button("Ir", { kind: "link", acts: true }), button("Acepto las condiciones", { kind: "choice" }), button("Anular", { kind: "link" })]);
+  all("yes", [button("Ir", { kind: "link", acts: true }), button("Acepto las condiciones", { kind: "choice" }), button("Anular", { kind: "link" }), button("no words, under \"09:20\"", { kind: "choice" })]);
   all("free", ["Continuar"], { steps: ["CONTINUAR"] });
   all("never", ["Continuar"], { steps: ["Continuar"], never: ["continuar"] });
-  all("never", [button("Entrar", { under: "Oculto" })], { neverUnder: ["Oculto"] });
+  all("yes", [button("Entrar", { under: "Obtener copia u ocultar" })], { neverUnder: ["Ocultar"] });
+  all("never", [button("Entrar", { under: "Oculto" }), button("Solicitar", { under: "Peticiones pendientes: 2" })], { neverUnder: ["Oculto", "Peticiones pendientes"] });
 });
 
 describe("the engine for other regions", { concurrency: 2 }, () => {

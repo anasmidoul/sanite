@@ -40,6 +40,6 @@ export const illesBalears: Region = {
   notes: [
     "This site has no list of diagnoses or vaccines in its menu. «Alergias» is under «Historia clínica».",
     `To cancel a visit in a hospital, use the site yourself. ${HOSPITAL}`,
-    "If you opened the record of another person, «Cerrar Sesión» only leaves that person, and you stay logged in: press it again.",
+    "If you opened the record of another person, «Cerrar Sesión» only leaves that person, and you stay logged in. Do that yourself in the Chrome window before «salud logout».",
   ],
 };

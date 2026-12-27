@@ -5,7 +5,7 @@ export const castillaYLeon: Region = {
   name: "Castilla y León", portal: "Carpeta del Paciente",
   start: "https://ciudadano.saludcastillayleon.es/capa/", hosts: ["ciudadano.saludcastillayleon.es"],
   // The start page can have the same address before and after the login.
-  login: "^ciudadano\\.saludcastillayleon\\.es/($|capa/log(in|out))", loginForm: "#btn-acceder-clave,#btn-acceder-certificado",
+  login: "^ciudadano\\.saludcastillayleon\\.es/($|capa/log(in|out)(/|\\.|$))", loginForm: "#btn-acceder-clave,#btn-acceder-certificado",
   loginWords: ["desde otra pestaña del navegador", "finalizada por motivos de seguridad"],
   menu: ["Informes"],
   sections: {

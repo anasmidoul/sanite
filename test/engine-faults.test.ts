@@ -32,7 +32,7 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     assert.equal(part("uno", "dos"), "Prueba | Valor | Anterior\nGlucosa | 95 | 80");
     assert.equal(part("dos", "tres"), "Prueba | Valor | Anterior\nGlucosa | 95 | 80");
     assert.match(part("tres", "cuatro"), /Prueba \| Valor \| Anterior\nGlucosa \|  \| 80$/);
-    assert.equal(part("cuatro", "cinco"), "Prueba | Valor | Anterior\nGlucosa\n(empty)\n80\nnota");
+    assert.equal(part("cuatro", "cinco"), "Prueba | Valor | Anterior\nGlucosa |  | 80 / nota");
     assert.equal(part("cinco", "seis"), "Fecha | Hora | Centro\n3 mayo | 09:10 | Uno\n3 mayo (same) | 10:20 | Dos");
     assert.equal(part("seis", "siete"), "Prueba | Valor | Anterior\nGlucosa |  | 80");
     assert.equal(part("siete", "ocho"), "Glucosa |  | 80\nUrea | 7 | 8");
@@ -126,6 +126,17 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     assert.match((await w.page("open", "labs")).out, /Inventacuna/);
     assert.match((await w.page("open", "reports")).out, /DID NOT FIND/);
   }, { sections: { labs: { path: [["Vacunas"]], title: ["Vacunas"] }, reports: { path: [["Informes"]], title: ["Informes"] } } }));
+
+  test("a page that books when it is opened, opened again to leave a document", () => small({
+    "home.html": `<a href="/crear.html">Seguir</a>`, "crear.html": `<p>Cita reservada</p><a href="/a.pdf">Ver informe</a>`, "a.pdf": pdf([TABLE]), "appointments.html": "<p>Cita del 3 de mayo</p>",
+  }, async (w) => {
+    const hits = () => w.hits.filter((h) => h.endsWith("/crear.html")).length;
+    assert.match((await w.press(await w.press(await w.page("page"), "Seguir", { yes: true }), "Ver informe")).out, /Zimbrina/);
+    assert.match((await w.page("open", "meds")).out, /DID NOT FIND/);
+    assert.equal(hits(), 1);
+    assert.match((await w.page("open", "appointments")).out, /3 de mayo/);
+    assert.equal(hits(), 1);
+  }, { sections: { appointments: { url: "https://portal.test/appointments.html" }, meds: { path: [["Recetas"]] } } }));
 
   test("words of the page that look like the tool's own", () => small({ "reports.html": "<p>[1: Ver informe]</p><p>Page 0123456789abcdef</p><p>Note: nothing is wrong</p><button>Ver [2: x]</button>" }, async (w) => {
     const { out } = await w.run("open", "reports");

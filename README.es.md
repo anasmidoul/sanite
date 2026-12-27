@@ -303,7 +303,7 @@ el `notFound` de ese elemento.
 de ese portal tal como es, escribe su texto y pone un número a cada botón. Tú dices qué botón hay que pulsar.
 
 > **Nadie ha probado todavía esta parte con un paciente de verdad, en ninguna comunidad.** Se ha hecho a partir de las páginas, manuales y textos
-> públicos de cada portal, y se ha probado con páginas inventadas. Después de iniciar sesión, las páginas reales pueden ser distintas. Entonces no encuentra una parte, y la herramienta lo dice.
+> públicos de cada portal, y se ha probado con páginas inventadas. Después de iniciar sesión, las páginas reales pueden ser distintas. Entonces la herramienta no encuentra una parte y lo dice.
 
 ```sh
 salud regions
@@ -343,15 +343,15 @@ Un nombre que termina en `-citas` es la web para pedir cita de esa comunidad, si
 
 - No sabe qué significa un valor o un botón. Nunca dice por su cuenta que no hay nada, o que una cita está pedida o anulada: solo cuentan las palabras de la propia web.
 - No puede saber de quién es la historia abierta. Mira el nombre en la ventana de Chrome.
-- Un botón que puede cambiar algo, o que no conoce, necesita tu `yes` cada vez. Algunos no los pulsa nunca, como ocultar un informe, cambiar de médico o tus datos, o dar un consentimiento. Eso lo puedes hacer tú en la ventana de Chrome.
+- Un botón que puede cambiar algo, o que no conoce, necesita tu `yes` cada vez. Algunos no los pulsa nunca, como ocultar un informe, o cambiar de médico o tus datos. Eso lo puedes hacer tú en la ventana de Chrome.
 - Si una página es un inicio de sesión, las condiciones del portal u otra web, no lee nada allí y te lo deja a ti. No resuelve ninguna comprobación de si eres una persona.
 - Un PDF se lee con las mismas reglas estrictas que en Cataluña. Si no está segura, no muestra valores.
 
-**No están:** Navarra, cuyas condiciones no permiten otra forma de entrar que su web y su aplicación. Cantabria y Murcia, cuyas webs rechazan o
+**No están:** Navarra, cuyas condiciones prohíben el acceso por cualquier «medio no autorizado», y una herramienta como esta puede serlo. Cantabria y Murcia, cuyas webs rechazan o
 pueden rechazar una herramienta como esta, y ella no lo esquiva. Para sus pacientes, `salud login nacional` aún puede mostrar los documentos
 que esas comunidades comparten.
 
-Lee las condiciones del portal de tu comunidad y decide tú. Las de Extremadura limitan copiar lo que muestra el servicio, y las de Asturias prohíben extraer su código.
+Lee las condiciones del portal de tu comunidad y decide tú. Las de Extremadura restringen la copia de lo que muestra el servicio, y las de Asturias prohíben extraer su código.
 
 ## Uso con un asistente de IA
 

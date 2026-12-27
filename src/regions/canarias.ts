@@ -33,14 +33,14 @@ export const canarias: Region = {
   warn: [
     ["¡Cita cancelada!", "This does NOT prove it: the site writes these words even when the cancelling failed. Open the list of your visits again. If the visit is still there, it is NOT cancelled. If the list is empty or an error stands there, ask your centre by phone."],
     ["Seguro que quieres cancelar tu cita", "Here «Cancelar cita» CANCELS the visit at once, and «Mantener cita» keeps it."],
-    ["Aún no tienes ningún", "This is not proof that there is nothing: when this site fails to load a list, it can write the same words. If you expected something here, open it again later or ask your centre."],
+    ["Aún no ", "This is not proof that there is nothing: when this site fails to load a list, it can write the same words. If you expected something here, open it again later or ask your centre."],
     ["Confirma tu cita", "«Confirmar» books at once. Check the patient, the day and the hour first. It is only booked if the site then writes «Tu cita ha sido correctamente programada»."],
     ["agendar esta nueva cita ese mismo día", "«Agrupar cita» changes the day that you chose. «Saltar este paso» keeps it."],
     ["no tienes acceso a esta sección", "You logged in for primary care visits only, so this says nothing about your record. To see it, log out and log in under «Todos los servicios»."],
   ],
   pressable: ".fc-daygrid-day:has(.selectable-event)",
   chosenAt: ".type-hour.selected",
-  opensAt: ".fc-prev-button,.fc-next-button",
+  opensAt: ".fc-customPrevButton-button,.fc-customNextButton-button",
   logOut: ["Cerrar sesión", "Cerrar sesión"],
   notes: [
     "After 5 minutes without use the site logs you out. Then log in again in the Chrome window.",

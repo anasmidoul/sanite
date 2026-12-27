@@ -6,13 +6,13 @@ export const madrid: Region = {
   start: "https://www.carpetavirtual.sanidadmadrid.org/cavi/mvc/inicio/login", hosts: ["www.carpetavirtual.sanidadmadrid.org"],
   login: "^www\\.carpetavirtual\\.sanidadmadrid\\.org/($|cavi/($|mvc/($|info/|inicio/(login|brokerid))))", loginForm: "#certAcceder",
   loginWords: ["Ha caducado la sesión", "Su sesión ha terminado al"],
-  menu: ["Mi información clínica"],
+  menu: ["Mi información clínica", "Datos clínicos"],
   sections: {
     meds: { path: [["Medicación", "Medicación activa"]] },
     appointments: { path: [["Mi calendario de citas"]], note: "Only visits that are still to come. To change or cancel one, the patient uses the booking service by hand." },
-    reports: { path: [["Informes de consulta, alta y urgencias", "Datos clínicos"]] },
+    reports: { path: [["Informes de consulta, alta y urgencias"]] },
     labs: { path: [["Pruebas de laboratorio"]], note: "Those of primary care go back only 2 years." },
-    summary: { path: [["Problemas de salud en Atención Primaria", "Problemas de salud", "Datos clínicos"]], note: "These are the health problems written down in primary care. Allergies have their own entry, «Alergias y reacciones»." },
+    summary: { path: [["Problemas de salud en Atención Primaria", "Problemas de salud"]], note: "These are the health problems written down in primary care. Allergies have their own entry, «Alergias y reacciones»." },
     vaccines: { path: [["Vacunas"]] },
   },
   // The entries of its menu.

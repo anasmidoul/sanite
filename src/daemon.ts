@@ -323,7 +323,7 @@ export async function runDaemon(options: Options): Promise<void> {
     }
     if (state === "waiting for login") return { lmsLogout: null };
     // Whatever state the page is in, logout must reach the end, where Chrome is closed.
-    const tooLong = new Promise<false>((r) => { setTimeout(r, Math.min(options.loadMs, 30_000), false); });
+    const tooLong = new Promise<false>((r) => { setTimeout(r, options.region ? 30_000 : Math.min(options.loadMs, 30_000), false); });
     return { lmsLogout: await Promise.race([exclusive((l) => l.logOut()).catch(() => false), tooLong]) };
   }
 

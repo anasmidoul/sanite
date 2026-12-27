@@ -341,11 +341,11 @@ A name that ends in `-citas` is the booking site of that region, if that is anot
 
 - It does not know what a value or a button means. It never says by itself that there is nothing, or that a visit is booked or cancelled: only the site's own words count.
 - It cannot tell whose record is open. Look at the name in the Chrome window.
-- A button that can change something, or that it does not know, needs your `yes` each time. Some it never presses, such as hiding a report, changing your doctor or your data, or giving a consent. You can do that yourself in the Chrome window.
+- A button that can change something, or that it does not know, needs your `yes` each time. Some it never presses, such as hiding a report, or changing your doctor or your data. You can do that yourself in the Chrome window.
 - If a page is a login, the terms of the portal or another site, it reads nothing there and leaves it to you. It solves no check that asks whether you are a person.
 - A PDF is read with the same strict rules as in Catalonia. It shows no values if it is not certain.
 
-**Not included:** Navarra, whose terms allow no other way in than its own site and app. Cantabria and Murcia, whose sites refuse or
+**Not included:** Navarra, whose terms forbid access by any “unauthorised means”, which can include a tool like this one. Cantabria and Murcia, whose sites refuse or
 may refuse a tool like this one, and it does not get around that. For their patients, `salud login nacional` can still show the documents
 that those regions share.
 

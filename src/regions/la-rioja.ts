@@ -19,7 +19,8 @@ export const laRioja: Region = {
   },
   steps: ["Mis citas médicas", "Mi historial clínico", "Citas de Atención Primaria", "Citas de Atención Especializada", "Historia Clínica Resumida", "Atención Primaria", "Cuidados de enfermería", "Atención en urgencias", "Alta de hospitalización", "Resultados de pruebas de Imagen", "Resultados de pruebas de laboratorio"],
   never: ["Administración", "Contactar", "Petición de nueva Tarjeta Sanitaria", "Suscripciones", "Protección de acceso por tarjeta", "Protección acceso con tarjeta", "Habilitación App móvil", "Solicitar nuevo acceso", "Revocar", "Donaciones de sangre"],
-  warn: [["Peticiones pendientes de pruebas", "«Solicitar» beside «Peticiones pendientes de pruebas» sends a request for tests. It books no visit."]],
+  neverUnder: ["Peticiones pendientes de pruebas", "No hay peticiones pendientes de pruebas"],
+  warn: [["Peticiones pendientes de pruebas", "«Solicitar» beside «Peticiones pendientes de pruebas» sends a request for tests. It books no visit, and the tool does not press it."]],
   notes: [
     "If the site first asks whose record to open, such as yours or a child's, choose it yourself in the Chrome window.",
     "The words of the pages after the login are guesses from manuals of about 2014, so a part may not be found.",

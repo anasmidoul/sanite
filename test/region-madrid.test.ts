@@ -28,6 +28,12 @@ test("Madrid", async (t) => {
       assert.match((await w.page("open", "vaccines")).out, /# Vacunas\nNo hay información a mostrar en este apartado/);
     });
 
+    await t.test("takes the entry of a part, and not the group that holds it", async () => {
+      const p = await w.press(await w.press(await w.page("open", "meds"), "Mi información clínica"), "Datos clínicos");
+      assert.match(p.out, /: Informes de consulta, alta y urgencias\]/);
+      for (const part of ["reports", "summary", "reports"]) assert.doesNotMatch((await w.page("open", part)).out, /DID NOT FIND/, part);
+    });
+
     await t.test("a report and a lab result are saved by the page, and read", async () => {
       for (const part of ["reports", "labs"]) assert.match((await w.press(await w.page("open", part), "Ver detalle")).out, /Zimbrina\s+\* 7,35\s+mg\/dL\s+4,10 - 6,20/, part);
     });

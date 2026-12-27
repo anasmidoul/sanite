@@ -38,7 +38,7 @@ describe("Carpeta del Ciudadano", () => {
   test("requests and changes of data are kept away, and a visit is cancelled once, after a yes", async () => {
     let p = await w.page("open", "appointments");
     for (const name of ["Contactar", "Administración", "Modificar mis datos", "Suscripciones", "Protección acceso con tarjeta", "Habilitación App móvil"]) assert.equal((await w.press(p, name, { yes: true })).code, 46, name);
-    assert.equal((await w.press(p, "Solicitar")).code, 47);
+    assert.equal((await w.press(p, "Solicitar", { yes: true })).code, 46);
     p = await w.page("open", "cancel");
     assert.equal((await w.press(p, "Anular")).code, 47);
     p = await w.press(p, "Anular", { yes: true });

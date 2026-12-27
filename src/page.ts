@@ -76,7 +76,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
     return fetch(at, { cache: "force-cache" }).then((r) => r.arrayBuffer()).then((buffer) => {
       const bytes = new Uint8Array(buffer);
       let text = "";
-      if (bytes.length > 20 << 20) return { file: null };
+      // Asked for again, the address of an answer to a form gives another page.
+      if (bytes.length > 20 << 20 || !String.fromCharCode(...bytes.subarray(0, 1024)).includes("%PDF")) return { file: null };
       for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       return { file: btoa(text) };
     }, () => ({ file: null }));
@@ -242,8 +243,9 @@ export function page(q: PageQuery, words: PageWords): unknown {
     const rows = [...el.rows].filter((r) => r.closest("table") === el && placed(r));
     const nested = (cell: Element) => cell.querySelector("table") !== null;
     const read = (cell: Element) => alone([cell], free).replaceAll("|", "¦") || (all(cell).some((e) => e.matches("img,svg,i,canvas") && seen(e) && area(e) > 20) ? "(a sign without words)" : "");
-    // One with a row of headings holds values. Another one is mostly there to place things on the page.
-    if (rows.some((r) => cells(r).some(nested)) && !rows.some((r) => cells(r).length > 1 && cells(r).every((c) => c.tagName === "TH" && !nested(c)))) {
+    // One with a row of headings, or whose cells name theirs, holds values. Another one is mostly there to place things on the page.
+    const values = el.getAttribute("role") === "grid" || rows.some((r) => cells(r).length > 1 && (cells(r).every((c) => c.tagName === "TH" && !nested(c)) || cells(r).every((c) => c.hasAttribute("aria-describedby"))));
+    if (!values && rows.some((r) => cells(r).some(nested))) {
       for (const row of rows.filter(seen)) {
         const own = cells(row).filter(placed);
         if (own.length > 1 && !own.some(nested)) lines.push(own.map((c) => (seen(c) ? read(c) : "")).join(" | "));
@@ -258,7 +260,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
     rows.forEach((row, y) => {
       // A row that can be pressed as a whole gets a number of its own.
       let mark = "";
-      if (!free && seen(row) && isControl(row)) { control(row as unknown as El); mark = `${tidy(line)} `; line = ""; }
+      if (!free && seen(row) && cells(row).some((c) => c.tagName === "TD") && isControl(row)) { control(row as unknown as El); mark = `${tidy(line)} `; line = ""; }
       const rest = rows.slice(y).filter((r) => r.parentElement === row.parentElement).length;
       let x = 0;
       for (const cell of cells(row).filter(placed) as HTMLTableCellElement[]) {
@@ -396,7 +398,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
     if (l.includes("|") || /\[\d+: /.test(l) || l.length > 90) return false;
     const [, h, m] = /^\D{0,30}(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\D{1,5})?(\d{1,2}):(\d{2}):\d{2}\D{0,10}$/.exec(l) ?? [];
     if (h) return Math.abs(new Date(now).setHours(Number(h), Number(m)) - now) < 120_000;
-    return /(sesi[oó]n?|sessi[oó]).{0,40}(caduca|expira|termina|finaliza|cierra|queda|resta)|tiempo (restante|de sesi[oó]n)/i.test(l);
+    return /(sesi[oó]n?|sessi[oó]).{0,40}(caduca|expira|termina|finaliza|cierra|cerrar|tancar|queda|resta)|tiempo (restante|de sesi[oó]n)/i.test(l);
   };
   const steady = lines.filter((l) => !isClock(l)).join("\n");
   let [h1, h2] = [0xdeadbeef, 0x41c6ce57];

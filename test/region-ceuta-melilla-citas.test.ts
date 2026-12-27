@@ -25,7 +25,7 @@ test("Ceuta and Melilla, booking", async (t) => {
       p = await w.press(p, "09:00 - 11:00", { yes: true });
       assert.doesNotMatch(p.out, /: Confirmar\]/);
       p = await w.press(p, "09:40", { yes: true });
-      assert.match(p.out, /IMPORTANT: «Confirmar» books the visit/);
+      assert.match(p.out, /IMPORTANT: «Confirmar» does at once what this page asks/);
       assert.equal((await w.press(p, "Confirmar")).code, 47);
       assert.equal(hits("hit-book"), 0);
       p = await w.press(p, "Confirmar", { yes: true });
