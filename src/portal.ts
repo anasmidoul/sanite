@@ -197,7 +197,7 @@ export class Portal implements Driver {
   #question(): Look | undefined {
     const { dialog } = this.#chrome;
     if (!dialog) return undefined;
-    const button = (number: number, name: string): Control => ({ number, name, kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, opens: false });
+    const button = (number: number, name: string): Control => ({ number, name, hint: "", kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, opens: false });
     return {
       stamp: createHash("sha256").update(dialog.message).digest("hex").slice(0, 16), title: "", lines: ["The site asks:", ...said(dialog.message), "[1: OK]", "[2: Cancel]"],
       controls: [button(1, "OK"), button(2, "Cancel")], loading: false, login: false, captcha: false, pdf: false, elsewhere: [], pictures: 0, front: 2, more: false,
@@ -283,6 +283,8 @@ export class Portal implements Driver {
   async #view(section: Section | null = null, { missing = false, changed = false, pdf = null as PageView["pdf"], pressed = false } = {}): Promise<PageView> {
     const look = await this.#stand();
     if (look.captcha) throw new SaludError("blocked");
+    // Whoever reads this sees what became of the last press.
+    if (!pressed && !look.loading) this.#running = undefined;
     // Such a tab shows the answer to a form, which cannot be asked for again.
     const answered = look.stamp === "pdf" && this.#chrome.posted.has(this.#tab!);
     const file = pdf ?? (answered ? "other" : look.pdf ? ((await this.#ask<{ file: string | null }>({ op: "file" }))?.file ?? "other") : null);
@@ -299,7 +301,7 @@ export class Portal implements Driver {
     const of = (level: string) => look.controls.filter((c) => this.#risk(c) === level).map((c) => c.number);
     return {
       readAt: new Date().toISOString(), stamp: look.stamp, title: look.title, lines: [...(notices.length ? ["== The site said ==", ...notices, "== The page =="] : []), ...look.lines],
-      names: look.controls.map((c) => c.name), yes: of("yes"), never: of("never"), section, missing, loading: look.loading, more: look.more, pictures: look.pictures, elsewhere: look.elsewhere, question: Boolean(this.#chrome.dialog), away, changed, pdf: file, late,
+      names: look.controls.map((c) => c.name + c.hint), yes: of("yes"), never: of("never"), section, missing, loading: look.loading, more: look.more, pictures: look.pictures, elsewhere: look.elsewhere, question: Boolean(this.#chrome.dialog), away, changed, pdf: file, late,
     };
   }
 
@@ -321,10 +323,14 @@ export class Portal implements Driver {
       if (sure && !command.yes) throw new SaludError("needs_yes");
       const once = `${stamp} ${number} ${command.value}`;
       if (sure && reader === "ai" && this.#pressed.has(once)) throw new SaludError("pressed_before");
+      const before = this.#pressed.has(once);
       if (sure) this.#pressed.add(once);
       return this.#sent(sure, async () => {
         this.#pressedOr(await this.#ask<Pressed>({ op: "fill", stamp, number, value: command.value }));
         return this.#view(null, { changed: sure });
+      }).catch((error: unknown) => {
+        if (!before && error instanceof SaludError && NOT_SENT.includes(error.code)) this.#pressed.delete(once);
+        throw error;
       });
     }
     if (level === "yes" && !command.yes) throw new SaludError("needs_yes");

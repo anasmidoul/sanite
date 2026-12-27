@@ -18,7 +18,7 @@ export const illesBalears: Region = {
     reports: { url: `${AT}menu-historia/informes` },
     labs: { url: `${AT}menu-historia/resultados`, note: "Lab results and other tests are together here." },
     "waiting-lists": { url: `${AT}menu-citas/espera` },
-    book: { url: `${AT}menu-citas/nueva-cita`, note: "Only primary care. Pressing a visit opens a question, and «Confirmar» there books at once. If the site says nothing after it, nobody knows whether it is booked: open appointments, and do not press again." },
+    book: { url: `${AT}menu-citas/nueva-cita`, note: "Only primary care, and probably only visits of the next 15 days that are not urgent. Pressing a visit opens a question, and «Confirmar» there books at once. If the site says nothing after it, nobody knows whether it is booked: open appointments, and do not press again." },
     cancel: { url: `${AT}menu-citas/proximas`, note: HOSPITAL },
   },
   steps: ["Otras fechas"],
@@ -38,7 +38,7 @@ export const illesBalears: Region = {
     ["Error al obtener", ERROR], ["No se han podido cargar", ERROR], ["No se han encontrado datos válidos", ERROR],
   ],
   notes: [
-    "This site has no list of diagnoses or vaccines in its menu. «Alergias» is under «Historia clínica».",
+    "This site has no list of diagnoses or vaccines in its menu. «Alergias» («Alergias conocidas») is under «Historia clínica».",
     `To cancel a visit in a hospital, use the site yourself. ${HOSPITAL}`,
     "If you opened the record of another person, «Cerrar Sesión» only leaves that person, and you stay logged in. Do that yourself in the Chrome window before «salud logout».",
   ],

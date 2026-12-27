@@ -12,18 +12,16 @@ import type { PageView } from "./portal.ts";
 import { plainWords, type Region, type Section, SECTIONS } from "./regions.ts";
 import { booking, document, EMERGENCY, heading, human, inWindow, json, line, opened, outline, PAGES, pageText, REPORT, sectionList, SITE } from "./render.ts";
 
-const HELP = `salud: see your own health record from La Meva Salut in this terminal, and book a visit
-Unofficial. Not connected to the Generalitat de Catalunya or CatSalut.
+const HELP = `salud: see your own public health record in this terminal, and book a visit. For Catalonia and most other regions of Spain
+Unofficial. Not connected to any health service.
 
 START AND FINISH
 
-  salud login
-      Opens a Chrome window. Log in there yourself, then press Enter here. Everything else needs this first.
   salud login andalucia
-      The same for the portal of another region. salud regions lists them.
-  salud open meds
-      In another region: opens that part of its portal and prints the page, with a number on each button. Then it asks what to press.
-      salud open alone lists the parts. The same words as below, like salud appointments, work too.
+      Opens a Chrome window at the portal of that region. Log in there yourself, then press Enter here.
+      Everything else needs this first. salud regions lists the names.
+  salud login
+      The same for Catalonia (La Meva Salut).
   salud status
       Says whether you are logged in, and for how many more minutes.
   salud window
@@ -31,6 +29,15 @@ START AND FINISH
       Your next command hides it again.
   salud logout
       Logs you out, closes that Chrome window and deletes its data.
+
+IN ANY REGION BUT CATALONIA
+
+  salud open meds
+      Opens that part of the portal and prints the page, with a number on each button. Then it asks what to press.
+      A button that can change something needs your yes. salud open alone lists the parts of your portal.
+      salud meds, salud appointments, salud book and the like do the same.
+
+The rest of this page is for Catalonia.
 
 SEE YOUR RECORD
 
@@ -186,12 +193,13 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
 /** Commands for La Meva Salut that have the same meaning anywhere. */
 const PARTS: Record<string, Section> = { meds: "meds", appointments: "appointments", "appointments --past": "past-appointments", reports: "reports", diagnoses: "summary", "waiting-lists": "waiting-lists", slots: "book", book: "book", cancel: "cancel" };
 
-const regionList = ({ regions }: Options) => `Without a name, salud login opens La Meva Salut, in Catalonia. For another region, type its name after it:
+const regionList = ({ regions }: Options) => `Log in to the portal of your region:
 
+   salud login ${"catalunya".padEnd(22)}La Meva Salut (salud login alone does the same)
 ${Object.entries(regions).map(([id, r]) => `   salud login ${id.padEnd(22)}${r.portal}`).join("\n")}
 
-None of these has been tried with a real patient yet. They were made from the public pages of each portal.
-Nobody has seen them all after the login, so a part may not be found. Then the tool shows the page and its buttons.`;
+Only the one of Catalonia has been tried with a real patient. The others were made from the public pages of each portal,
+so a part may not be found after the login. Then the tool shows the page and its buttons.`;
 
 /** One page of another region's portal and, for somebody at a terminal, what to do there next. */
 async function portal([verb, ...rest]: string[], options: Options): Promise<number> {
@@ -243,7 +251,7 @@ async function portal([verb, ...rest]: string[], options: Options): Promise<numb
 
 async function run(name: Command, asJson: boolean, options: Options): Promise<number> {
   if (isSlots(name)) return await slots(name, options, asJson), 0;
-  if (!["status", "logout", "window"].includes(name)) tell("Reading La Meva Salut. This can take a minute or more. Please leave the Chrome window alone.");
+  if (!["status", "logout", "window"].includes(name)) tell("Reading the site. This can take a minute or more. Please leave the Chrome window alone.");
   if (/^reports \d/.test(name)) return report(name, options);
   let data: unknown;
   try {

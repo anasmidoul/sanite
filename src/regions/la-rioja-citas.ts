@@ -9,7 +9,7 @@ export const laRiojaCitas: Region = {
   // All on one page. Its address after the login is not known, so the tool stays on it.
   sections: {
     appointments: { note: "Only visits in primary care. Those with specialists are in the Carpeta del Ciudadano: la-rioja." },
-    book: { note: "The site offers one hour: the first free one from the day and hour in the form. If you want another one, change the day or the hour and search again. Which button takes the offer is not public, so any button beside it may book." },
+    book: { note: "The site offers one hour: the first free one from the day and hour in the form. If you want another one, change the day or the hour and search again. One press on the button beside the offer books it at once." },
     cancel: { note: "«Anular» stands beside the visit. The first press may already cancel." },
   },
   // They only look for a free hour.

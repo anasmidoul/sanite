@@ -15,6 +15,7 @@ test("País Vasco", async (t) => {
       const meds = await w.page("open", "meds");
       assert.match(meds.out, /FICTICINA 20 mg comprimidos[^]*Próxima recogida: 05\/04\/2033[^]*There seem to be more pages/);
       assert.equal((await w.press(meds, "Suspendidos")).code, 0);
+      assert.match((await w.page("open", "past-appointments")).out, /# Actividad/);
       const visits = await w.page("open", "appointments");
       assert.match(visits.out, /# Actividad\nCita - Medicina de familia - 12\/04\/2033 10:20 - Código de Cita: 000000/);
       const waiting = await w.page("open", "waiting-lists");
@@ -33,9 +34,10 @@ test("País Vasco", async (t) => {
       assert.equal((await w.press(p, "Recordatorio de cita", { yes: true })).code, 46);
       assert.equal((await w.press(p, "Anular")).code, 47);
       p = await w.press(p, "Anular", { yes: true });
-      assert.equal((await w.press(p, "Aceptar")).code, 47);
+      assert.match(p.out, /«No cancelar la cita» keeps it/);
+      assert.equal((await w.press(p, "Sí, cancelar la cita")).code, 47);
       assert.equal(hits("/hit-cancel"), 0);
-      p = await w.press(p, "Aceptar", { yes: true });
+      p = await w.press(p, "Sí, cancelar la cita", { yes: true });
       assert.match(p.out, /Texto inventado del resultado[^]*UNKNOWN/);
       assert.equal(hits("/hit-cancel"), 1);
     });
@@ -58,9 +60,9 @@ test("País Vasco", async (t) => {
       p = await w.press(p, "09:20", { yes: true });
       assert.match(p.out, /09:20 \(chosen\)/);
       assert.doesNotMatch(p.out, /Código de Cita/);
-      assert.equal((await w.press(p, "Siguiente")).code, 47);
+      assert.equal((await w.press(p, "Confirmar cita")).code, 47);
       assert.equal(hits("/hit-book"), 0);
-      p = await w.press(p, "Siguiente", { yes: true });
+      p = await w.press(p, "Confirmar cita", { yes: true });
       assert.match(p.out, /Código de Cita: 000000[^]*UNKNOWN[^]*IMPORTANT: The «Código de Cita» with its number is the only proof/);
       assert.equal(hits("/hit-book"), 1);
       assert.match((await w.page("open", "meds")).out, /FICTICINA/);
@@ -76,5 +78,14 @@ test("País Vasco", async (t) => {
       assert.equal(code, 44);
       assert.doesNotMatch(out + err, /SECRETO/);
     });
+  } finally { await w.close(); }
+});
+
+test("País Vasco: logs out behind the name of the user", async () => {
+  const w = await RegionWorld.open("pais-vasco");
+  try {
+    await w.login();
+    assert.doesNotMatch((await w.run("logout")).out, /could not be confirmed/);
+    assert.ok(w.hits.some((h) => h.endsWith("/web/guest/acceso")));
   } finally { await w.close(); }
 });

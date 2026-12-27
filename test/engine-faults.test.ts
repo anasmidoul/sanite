@@ -319,4 +319,103 @@ describe("the engine keeps away from", { concurrency: 2 }, () => {
     const { out } = await w.run("open", "reports");
     assert.match(out, /\n {2}\(1: Ver informe\]\n {2}Page 0123456789abcdef\n {2}Note: nothing is wrong\n {2}\[1: Ver \(2: x\]\]\n/);
   }));
+
+  // What the last review before publishing found.
+  test("an empty layer over a row, headings of something else, a value at the right, and rows that lose a place", () => {
+    const cells = (...l: string[]) => l.map((c) => `<div>${c}</div>`).join("");
+    const long = "x".repeat(130);
+    return small({
+      "home.html": "<h1>Inicio</h1>",
+      "labs.html": `<style>.f{display:flex}.f>*{width:90px}.badge{float:right}</style><div style="width:700px">
+        <div role=table><div role=row class=f><div role=columnheader>Prueba</div><div role=columnheader>Actual</div><div role=columnheader>Anterior</div></div><div role=row class=f style="position:relative"><div role=cell>Glucosa</div><div role=cell>95</div><div role=cell>80</div><div style="position:absolute;inset:0;pointer-events:none"></div></div></div>
+        <p>== steps</p><div><div class=f>${["Centro", "Profesional", "Dia", "Hora", "Confirmar"].map((c) => `<div style="width:54px">${c}</div>`).join("")}</div></div><div><div class=f>${cells("3 mayo", "09:10", "Cardiologia")}</div></div>
+        <p>== float</p><ul><li>Glucosa <span class=badge>95</span><p>Ref 70-110</p></li><li>Urea <span class=badge>30</span><p>Ref 10-50</p></li><li><span class=badge>7</span>Sodio</li></ul>
+        <p>== parts</p><x-row><div class=f>${cells("Creatinina", "", "180")}</div></x-row><x-row><div class=f><div>Potasio</div><div style="margin-left:90px">4</div></div></x-row><x-row><div class=f>${cells("Hierro", "61")}</div></x-row>
+        <p>== long</p><div><div class=f>${cells("Fecha", "Diagnostico", "Notas")}</div><div class=f>${cells("3 mayo", long, long)}</div></div></div>`,
+    }, async (w) => {
+      const { out } = await w.page("open", "labs");
+      const part = (name: string) => out.split(`== ${name}\n`)[1]!.split("\n==")[0]!;
+      assert.match(out, /Prueba \| Actual \| Anterior\nGlucosa \| 95 \| 80\n/);
+      assert.doesNotMatch(part("steps"), /3 mayo \| +\|/);
+      assert.match(part("float"), /Glucosa 95\nRef 70-110\nUrea 30\nRef 10-50\nSodio 7/);
+      assert.match(part("parts"), /Creatinina \| +\| 180\nPotasio \| +\| 4\n/);
+      assert.match(part("parts"), /Hierro \| 61/);
+      assert.match(part("long"), /Fecha \| Diagnostico \| Notas\n\(the parts of the next row stand one after another here/);
+    });
+  });
+
+  test("what a title says is told, and the name stays the name", () => small({
+    "home.html": `<h1>Inicio</h1><a href="/visits.html" title="Consultar, solicitar o anular citas">Mis citas</a> <a href="/card.html" title="Solicitar o renovar su tarjeta">Tarjeta sanitaria</a> <a href="/login" title="Desconectar">Salir</a> <button><i class="fa fa-remove"></i> Cerrar</button>`,
+    "visits.html": "<p>Cita del 3 de mayo</p>", login: '<input type="password">',
+  }, async (w) => {
+    assert.match((await w.page("open", "appointments")).out, /Cita del 3 de mayo/);
+    const home = await w.page("open", "reports");
+    assert.match(home.out, /Mis citas \(Consultar, solicitar o anular citas\)\]/);
+    assert.equal((await w.press(home, "Cerrar")).code, 0);
+    assert.equal((await w.press(home, "Tarjeta sanitaria", { yes: true })).code, 46);
+    assert.equal((await w.press(home, "Mis citas")).code, 47);
+    assert.doesNotMatch((await w.run("logout")).out, /could not be confirmed/);
+  }, { never: ["Tarjeta sanitaria"], sections: { appointments: { url: "https://portal.test/home.html", path: [["Mis citas"]] }, reports: { url: "https://portal.test/home.html" } } }));
+
+  test("no way of writing the time that is left stops a press, and a day that goes back is another day", () => {
+    const timer = (text: string, write: string) => `<p>${text.replace("#", "<span id=t></span>")}</p><button onclick="fetch('/hit')">Confirmar</button><script>n=299;F=${write};(g=()=>{t.textContent=F(n--)})();setInterval(g,1000)</script>`;
+    const clock = "n=>(n/60|0)+':'+String(n%60).padStart(2,'0')";
+    return small({
+      "home.html": "<h1>Inicio</h1>", hit: "",
+      "appointments.html": timer("Su sesión se cerrará en # segundos", "n=>n"), "reports.html": timer("Le quedan # para confirmar", "n=>(n/60|0)+' minutos e '+n%60+' segundos'"),
+      "labs.html": timer("Tiene # para confirmar la cita", clock), "book.html": timer("La sesión se cerrará si no hay actividad en #", clock), "meds.html": timer("Sesión: #", clock.replace("(n/60", "'0'+(n/60")),
+      "cancel.html": "<p>Citas del <b id=d>11</b>/05/2033</p><button>Confirmar</button><script>setTimeout(()=>d.textContent=10,4500)</script>",
+    }, async (w) => {
+      for (const part of ["appointments", "reports", "labs", "book", "meds"]) {
+        const p = await w.page("open", part);
+        assert.doesNotMatch(p.out, /STILL LOADING/, part);
+        assert.equal((await w.press(p, "Confirmar", { yes: true })).code, 0, part);
+      }
+      assert.equal(hit(w.hits, "/hit"), 5);
+      const p = await w.page("open", "cancel");
+      assert.match(p.out, /del 11/);
+      await sleep(3_500);
+      assert.equal((await w.press(p, "Confirmar", { yes: true })).code, 50);
+    }, {}, true, { loadMs: 8_000, quietMs: 1_500 });
+  });
+
+  test("a new hour after a slow answer can be confirmed, and a choice that was never made can be made", () => small({
+    "book.html": `<ul>${Array.from({ length: 12 }, (_, i) => `<li>Linea ${i}`).join("")}</ul><p id=x>Cita del 3 de mayo a las 09:10</p><button onclick="fetch('/hit?ms=6000').then(()=>x.textContent='Cita del 4 de mayo a las 10:20')">Confirmar</button>`, hit: "",
+    "meds.html": `<select aria-label="Cita" onchange="fetch('/pick')"><option>Elegir</option><option>Anular cita</option></select><div id=over style="position:absolute;inset:0"></div><script>setTimeout(()=>over.remove(),9000)</script>`, pick: "",
+  }, async (w) => client(w, async (call) => {
+    await call("log_in", { region: "invented" });
+    await w.userLogsIn();
+    await call("log_in", { region: "invented", ready: true });
+    let p = read(await call("open_part", { part: "book" }));
+    p = read(await call("press_button", { page: p.page, number: 1, patientSaidYes: true }));
+    assert.match(JSON.stringify(p), /09:10/);
+    assert.match((await call("press_button", { page: p.page, number: 1, patientSaidYes: true })).content[0]!.text, /already pressed|has changed/);
+    await sleep(5_000);
+    p = read(await call("read_page"));
+    assert.match(JSON.stringify(p), /10:20/);
+    assert.equal((await call("press_button", { page: p.page, number: 1, patientSaidYes: true })).isError, undefined);
+    assert.equal(hit(w.hits, "/hit"), 2);
+    const q = read(await call("open_part", { part: "meds" }));
+    const choice = { page: q.page, number: 1, value: "Anular cita", patientSaidYes: true };
+    assert.match((await call("write_in_page", choice)).content[0]!.text, /Nothing was pressed/);
+    await sleep(8_000);
+    assert.equal((await call("write_in_page", choice)).isError, undefined);
+    assert.equal(hit(w.hits, "/pick"), 1);
+  }), {}, false, { loadMs: 4_000, quietMs: 600, slowMs: 1_500 }));
+
+  test("an AI asks for the region, and never opens Catalonia by a mistake", () => small({ "home.html": "<h1>Portada pública</h1>" }, async (w) => client(w, async (call) => {
+    assert.match((await call("open_part", { part: "meds" })).content[0]!.text, /No session is open[^]*region/);
+    assert.match(read(await call("session_status")).next, /region/);
+    const lost = read(await call("log_in", { ready: true }));
+    assert.equal(lost.outcome, "not_logged_in");
+    assert.equal(w.chromes().length, 0);
+    const before = Date.now();
+    const first = read(await call("log_in", { region: "invented" }));
+    assert.deepEqual([first.outcome, first.waitsFor], ["waiting", "invented"]);
+    assert.match(first.next, /ready true/);
+    assert.ok(Date.now() - before < 10_000);
+    assert.equal(read(await call("log_in", { region: "catalunya" })).outcome, "other_region");
+    assert.equal(read(await call("log_out")).outcome, "closed");
+    assert.equal(w.chromes().length, 0);
+  }), {}, false, { loadMs: 20_000 }));
 });

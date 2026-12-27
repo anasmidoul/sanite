@@ -14,9 +14,10 @@ export type PageQuery =
 /**
  * "link": only leads to another page. "field": takes text. "choice": one of a list, or a box to tick. "outside": leads to a site that is not the portal. "barred": one of those that the region's facts forbid.
  * "under": the heading of its column, or the words beside it, for a button that says too little by itself.
+ * "hint": what its title says about it, if that speaks of cancelling, booking or the like. It is no part of the name, by which menus and forbidden buttons are known.
  * "toggle": opens or closes a part of the page. "acts": its address speaks of cancelling, booking or the like. "opens": one of those that only show something, by the region's facts.
  */
-export interface Control { number: number; name: string; kind: "link" | "button" | "field" | "choice" | "file"; off: boolean; toggle: boolean; outside: boolean; barred: boolean; under: string; acts: boolean; opens: boolean }
+export interface Control { number: number; name: string; hint: string; kind: "link" | "button" | "field" | "choice" | "file"; off: boolean; toggle: boolean; outside: boolean; barred: boolean; under: string; acts: boolean; opens: boolean }
 export interface Look {
   /** Names exactly this page as it is now. */
   stamp: string;
@@ -233,10 +234,11 @@ export function page(q: PageQuery, words: PageWords): unknown {
     try { address = decodeURI(address); } catch { /* Older sites write letters in their own way, and then it stays as it is. */ }
     // What its title or its sign says about it counts like its words.
     const hints = [el.getAttribute("title") ?? "", label].map(tidy).filter((t) => t && ACTS.test(t) && !tidy(name).toLowerCase().includes(t.toLowerCase()));
-    const bin = /^(A|BUTTON)$/.test(el.tagName) && !ACTS.test(name) ? all(el).flatMap((e) => [...(e.getAttribute("class") ?? "").split(/\s+/), (e.getAttribute("src") ?? "").split("/").at(-1)!]).find((c) => /(^|[-_])(trash|papelera|delete|remove|elimin|anul|cancel)/i.test(c)) : undefined;
+    // The usual X of a button that only closes something is called "remove" too.
+    const bin = /^(A|BUTTON)$/.test(el.tagName) && !ACTS.test(name) && !/^(cerrar|tancar|pechar|itxi|close|[x×])$/i.test(name) ? all(el).flatMap((e) => [...(e.getAttribute("class") ?? "").split(/\s+/), (e.getAttribute("src") ?? "").split("/").at(-1)!]).find((c) => /(^|[-_])(trash|papelera|delete|remove|elimin|anul|cancel)/i.test(c)) : undefined;
     const doing = hints.length > 0 || bin !== undefined;
     if (bin && !signs.length) signs.push(` (sign "${tidy(bin.replace(/\.\w{3,4}$/, "").replace(/[-_]+/g, " "))}")`);
-    if (hints[0]) name = `${name} (${hints[0]})`;
+    const hint = hints[0] ? ` (${hints[0]})`.replace(/\[(?=\d+:)/g, "(") : "";
     // A press on it also reaches the shell around it, which can do more than lead to another page.
     const shell = (e: Element | null): boolean => Boolean(e && (((e.hasAttribute("onclick") || !e.hasAttribute("role")) && isControl(e) && isShell(e)) || shell(e.parentElement)));
     const leads = href && !shell(el.parentElement) && /^https?:$/.test(href.protocol) && !el.hasAttribute("onclick") && !href.href.endsWith("#") ? href : null;
@@ -244,14 +246,14 @@ export function page(q: PageQuery, words: PageWords): unknown {
     const choice = isBox(real) || real.tagName === "SELECT" || /^(checkbox|radio|option)$/.test(el.getAttribute("role") ?? "") || /^ION-(CHECKBOX|RADIO)$/.test(el.tagName);
     const expanded = el.getAttribute("aria-expanded");
     const number = controls.push({
-      el, number: controls.length + 1, name: name.slice(0, 300), off,
+      el, number: controls.length + 1, name: name.slice(0, 300), hint: hint.slice(0, 200), off,
       kind: type === "file" ? "file" : choice ? "choice" : isField ? "field" : leads ? "link" : "button",
       toggle: el.tagName === "SUMMARY" || el.getAttribute("role") === "tab" || (expanded !== null && !isField),
       outside: Boolean(href && /^https?:$/.test(href.protocol) && !words.hosts.includes(href.host)), barred: Boolean(words.barred && el.closest(words.barred)), under,
       acts: ACTS.test(address) || doing, opens: Boolean(words.opens && (!words.opensOn || new RegExp(words.opensOn).test(location.pathname)) && el.matches(words.opens)),
     });
     const on = isBox(real) ? real.checked : Boolean(words.chosen && el.matches(words.chosen)) || (el.getAttribute("aria-checked") ?? el.getAttribute("aria-selected") ?? el.getAttribute("aria-pressed")) === "true";
-    const state = `${on ? " (chosen)" : type === "checkbox" ? " (not chosen)" : ""}${expanded === "false" ? " (closed)" : ""}${off ? " (off)" : ""}${/^\d{1,2}([:.]\d{2})?( |$)/.test(name) ? colour(el) : ""}${/\d/.test(name) || doing ? signs.slice(0, 3).join("") : ""}`;
+    const state = `${hint}${on ? " (chosen)" : type === "checkbox" ? " (not chosen)" : ""}${expanded === "false" ? " (closed)" : ""}${off ? " (off)" : ""}${/^\d{1,2}([:.]\d{2})?( |$)/.test(name) ? colour(el) : ""}${/\d/.test(name) || doing ? signs.slice(0, 3).join("") : ""}`;
     const inner = choice || isField || /^(BUTTON|A|SUMMARY|LABEL)$/.test(el.tagName) ? [] : within(el);
     if (el.tagName === "TR") line += `${OWN}${number}: open this row${state}]`;
     else if (real.tagName === "SELECT") {
@@ -341,7 +343,11 @@ export function page(q: PageQuery, words: PageWords): unknown {
 
   const isStruck = (el: Element) => style(el).textDecorationLine.includes("line-through");
   const box = (el: Element) => el.getBoundingClientRect();
+  /** Nothing to read or press in it, such as a layer over a row that only shows a press. */
+  const isBare = (el: Element) => !tidy(el.textContent ?? "") && ![el, ...all(el)].some((e) => e.matches("img,svg,i,canvas,input,select,textarea,button,a") || ["::before", "::after"].some((p) => /"[^"]+"/.test(e.ownerDocument.defaultView!.getComputedStyle(e, p).content)));
   const known = new Map<Element, Element[][]>();
+  /** Rows that are read part after part, because their parts are long. */
+  const tooLong = new Set<Element>();
   /** The lines of parts that a person sees side by side in this element, as in a table, whatever the page made them of. */
   const sideBySide = (el: Element): Element[][] => {
     const before = known.get(el);
@@ -352,7 +358,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
         const cells = inner.filter((c) => /^(cell|gridcell|columnheader|rowheader)$/.test(c.getAttribute("role") ?? ""));
         // What stands beside the cells without being one is part of the row too.
         const free = inner.filter((e) => !cells.some((c) => c === e || holds(c, e) || holds(e, c)));
-        const parts = [...cells, ...free.filter((e) => !free.some((other) => other !== e && holds(other, e)) && seen(e))].filter((c) => style(c).display !== "none").sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
+        const parts = [...cells, ...free.filter((e) => !free.some((other) => other !== e && holds(other, e)) && seen(e) && !isBare(e))].filter((c) => style(c).display !== "none").sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
         // The order on screen counts, unless they stand on several lines.
         return parts.length < 2 ? [] : [parts.every((c) => box(c).top < box(parts[0]!).bottom || box(c).top === box(parts[0]!).top) ? parts.toSorted((a, b) => box(a).left - box(b).left) : parts];
       }
@@ -362,7 +368,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
       if (kids.length < 2 || !kids.every((k) => style(k).display !== "inline" && !k.querySelector("table"))) return [];
       // One part can be a long remark, but not a whole page beside its menu.
       const long = kids.filter((k) => tidy(k.textContent ?? "").length >= 120 || ((k as HTMLElement).innerText ?? "").trim().split(/\n+/).length > 3);
-      if (long.length > 1 || long.some((k) => tidy(k.textContent ?? "").length > 600 || k.querySelector("h1,h2,h3,h4,ul,ol,form,button,input,a"))) return [];
+      if (long.length > 1 || long.some((k) => tidy(k.textContent ?? "").length > 600 || k.querySelector("h1,h2,h3,h4,ul,ol,form,button,input,a"))) { tooLong.add(el); return []; }
       const rows: Element[][] = [];
       for (const kid of kids) {
         const first = rows.at(-1)?.[0];
@@ -382,28 +388,49 @@ export function page(q: PageQuery, words: PageWords): unknown {
   /** The row that shows where the columns are: the first of the widest among the rows that follow each other without anything between them, or in the part before them. */
   const guides = new Map<Element, Element[]>();
   const isRow = (el: Element) => sideBySide(el).some((r) => r.length > 1);
-  const isList = (el: Element | null) => Boolean(el?.childElementCount) && [...el!.children].every(isRow);
+  const up = (el: Element): Element | null => el.parentElement ?? (el.getRootNode() as ShadowRoot).host ?? null;
+  const down = (el: Element) => [...(el.shadowRoot ?? el).children].filter((c) => !/^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(c.tagName));
+  /** The row inside of parts that hold nothing else, such as a component for each row. */
+  const core = (el: Element): Element => { for (let e = el; ; ) { if (isRow(e)) return e; const [one, ...others] = down(e); if (!one || others.length) return el; e = one; } };
+  /** Each part of the shorter row begins where one of the longer does. */
+  const aligned = (a: Element[], b: Element[]) => { const [short, long] = a.length < b.length ? [a, b] : [b, a]; return short.every((k) => long.some((c) => Math.abs(box(k).left - box(c).left) <= 4)); };
+  /** Rows that seem to belong to a longer one, but do not stand under its parts. */
+  const doubtful = new Set<Element>();
   const guideOf = (el: Element): Element[] => {
     const before = guides.get(el);
     if (before) return before;
     const grid = el.getAttribute("role") === "row" ? el.closest('[role="grid"],[role="table"],[role="treegrid"]') : null;
-    const home = el.parentElement!;
-    const all = grid ? [...grid.querySelectorAll('[role="row"]')] : [...home.children];
+    const all = grid ? [...grid.querySelectorAll('[role="row"]')] : el.parentElement ? [...el.parentElement.children] : [el];
     const ends = (e: Element) => !grid && !isRow(e) && tidy(e.textContent ?? "") !== "";
     const at = all.indexOf(el);
     const from = all.findLastIndex((e, i) => i < at && ends(e)) + 1;
     const to = all.findIndex((e, i) => i > at && ends(e));
     const block = all.slice(from, to === -1 ? undefined : to);
-    const list = !grid && isList(home) && isList(home.previousElementSibling) ? [...home.previousElementSibling!.children, ...block] : block;
-    const guide = list.flatMap(sideBySide).reduce((a, b) => (b.length > a.length ? b : a), []);
+    const widest = (rows: Element[][]) => rows.reduce((a, b) => (b.length > a.length ? b : a), []);
+    let guide = widest(block.flatMap(sideBySide));
+    // The headings, or the other rows, can each stand in a part of their own.
+    if (!grid && guide.length) {
+      let unit = el;
+      while (up(unit) && down(up(unit)!).length === 1 && up(unit)!.tagName !== "BODY") unit = up(unit)!;
+      const home = up(unit);
+      const like = unit === el || !home ? [] : down(home).filter((e) => e !== unit && e.tagName === unit.tagName && e.className === unit.className).map(core);
+      const list = el.parentElement;
+      const above = list && [...list.children].every(isRow) && list.previousElementSibling ? core(list.previousElementSibling) : undefined;
+      const others = [...like, ...(above ? [above] : [])].flatMap(sideBySide).filter((r) => r.length > guide.length);
+      const right = widest(others.filter((r) => aligned(r, guide)));
+      if (right.length) guide = right;
+      else if (widest(others).length > 2 && (guide.length > 2 || like.length)) for (const e of block) doubtful.add(e);
+    }
     for (const e of block) guides.set(e, guide);
     return guide;
   };
+  const LOOSE = "(the parts of the next row stand one after another here, and an empty place does not show: look at it in the Chrome window)";
   /** Where the tool already said that it is not certain. */
   const told = new Set<Element[]>();
   /** Prints rows that are made of other elements than those of a table. A place without a value must be seen as empty, or the next value moves into it. */
   const asRows = (el: Element, free: boolean): boolean => {
     const rows = sideBySide(el);
+    if (!naming && tooLong.has(el) && guideOf(el).length > 2) { flush(); lines.push(LOOSE); }
     if (!rows.length) return false;
     const own = rows.reduce((a, b) => (b.length > a.length ? b : a));
     if (own.length < 2) return false;
@@ -411,7 +438,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
     const widest = own.length > guide.length ? own : guide;
     // Two parts are only a row of their own if they stand in another order than in the page's code.
     const turned = rows.some((r) => r.some((k, i) => i > 0 && k.compareDocumentPosition(r[i - 1]!) & 4));
-    if (widest.length < (el.getAttribute("role") === "row" || turned ? 2 : 3)) return false;
+    if (widest.length < (el.getAttribute("role") === "row" || turned || doubtful.has(el) ? 2 : 3)) return false;
     const within = (a: Element, b: Element) => { const middle = box(a).left + box(a).width / 2; return middle >= box(b).left && middle <= box(b).right; };
     /** Some part stands under another column than its place in the row says. Real cells say themselves which one they are. */
     const shifted = (row: Element[]) => el.getAttribute("role") !== "row" && row.length === widest.length && row.some((k, i) => !within(k, widest[i]!) && !within(widest[i]!, k) && widest.some((c) => within(k, c)));
@@ -423,10 +450,10 @@ export function page(q: PageQuery, words: PageWords): unknown {
       const fits = places.every((p) => p.length < 2) && places.flat().length === row.length;
       const parts = row.map((k) => (seen(k) ? read(k, free) : ""));
       if (!parts.some(Boolean)) continue;
-      const text = row.length === widest.length && !shifted(row) ? parts.join(" | ") : fits ? places.map(([k]) => (k ? parts[row.indexOf(k)]! : "")).join(" | ") : parts.join(" / ");
+      const text = doubtful.has(el) ? parts.join(" / ") : row.length === widest.length && !shifted(row) ? parts.join(" | ") : fits ? places.map(([k]) => (k ? parts[row.indexOf(k)]! : "")).join(" | ") : parts.join(" / ");
       // Several columns that each hold a list of their own: a list with a gap looks like a shorter one.
       const lists = new Set(parts.filter((p) => p.includes(" / ")).map((p) => p.split(" / ").length));
-      if (!told.has(widest) && ((!fits && (row.length < widest.length || shifted(row))) || (lists.size > 1 && row.length > 2))) { told.add(widest); lines.push(UNCERTAIN); }
+      if (!told.has(widest) && (doubtful.has(el) || (!fits && (row.length < widest.length || shifted(row))) || (lists.size > 1 && row.length > 2))) { told.add(widest); lines.push(UNCERTAIN); }
       lines.push(isStruck(el) ? `(struck out: ${text})` : text);
     }
     return true;
@@ -455,11 +482,14 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const onScreen = (nodes: Node[]): Node[] => {
     const list: Node[] = [];
     let right: Node[] = [];
+    let begun = false; // There are words on this line already, so what floats belongs to them and not to the next block.
     for (const node of nodes) {
       if (isAside(node) && style(node as Element).float === "right") { right.unshift(node); continue; }
-      if (node.nodeName === "BR") { list.push(...right); right = []; }
+      const ends = node.nodeName === "BR" || (node.nodeType === 1 && !/^(inline|contents)/.test(style(node as Element).display) && seen(node as Element));
+      if (ends && (begun || node.nodeName === "BR")) { list.push(...right); right = []; }
       list.push(node);
-      if (right.length && node.nodeType === 1 && !style(node as Element).display.startsWith("inline")) { list.push(...right); right = []; }
+      if (ends) { list.push(...right); right = []; }
+      begun = ends ? false : begun || tidy(node.textContent ?? "") !== "";
     }
     return [...list, ...right];
   };
@@ -572,7 +602,36 @@ export function page(q: PageQuery, words: PageWords): unknown {
   // The time left to confirm goes down while the patient reads. Only that time is left out.
   const FILLERS = "(?:[\\s:,.]|(?:de|del|en|la|su|le|te|els|un|unos|solo|s[oó]lo|dentro|por|para|per|confirmar|inactividad|autom[aá]ticamente|autom[aà]ticament|aproximadamente|tiempo|temps|tempo|restante|restant|m[aá]ximo|sesi[oó]n|sessi[oó]|reserva|minutos)(?=[\\s:,.\\d]))*";
   const LEFT = new RegExp(`((?:^|[^\\p{L}])(?:dispone|disposa|disposes|quedan?|restan?|falten|faltan|tiempo|temps|tempo|caduca\\p{L}*|expira\\p{L}*|(?:sesi[oó]n?|sessi[oó])[^\\d\\n|[]{0,20}(?:termina|finaliza|cierra|cerrar|tancar)\\p{L}*)${FILLERS})(?:\\d{1,2}\\s*:\\s*\\d{2}(?:\\s*:\\s*\\d{2})?|(?:\\d{1,2} ?(?:min\\p{L}*|m|seg\\p{L}*|s)(?!\\p{L})[\\sy:,]*)+)`, "giu");
-  const steady = steadyLines.map(finish).filter((l) => !isClock(l)).join("\n").replace(LEFT, "$1") + turning.join("\n");
+  // Any other time that goes down by itself is known by just that: the same line, a moment later, with a little less time in it.
+  const memory = globalThis as unknown as { salud?: { at: number; lines: string[]; down: Map<string, number> } };
+  const seenBefore = memory.salud;
+  const down60 = seenBefore?.down ?? new Map<string, number>();
+  const shape = (l: string) => l.replace(/\d+/g, "#");
+  const plainLines = steadyLines.filter((l) => !l.includes(OWN) && /\d/.test(l));
+  if (seenBefore?.lines.length === plainLines.length) for (const [i, l] of plainLines.entries()) {
+    const old = seenBefore.lines[i]!;
+    if (old === l || shape(old) !== shape(l)) continue;
+    const [a, b] = [old, l].map((t) => t.match(/\d+/g)!.map(Number)) as [number[], number[]];
+    const from = b.findIndex((n, i) => n !== a[i]);
+    const to = b.findLastIndex((n, i) => n !== a[i]);
+    // A day can become the one before it too: only seconds count, written as 4:59 or with their name.
+    const place = [...l.matchAll(/\d+/g)][to]!;
+    if (!l.slice(0, place.index).endsWith(":") && !/^\s*(s|"|seg\p{L}*)(?!\p{L})/iu.test(l.slice(place.index + place[0].length))) continue;
+    const seconds = (n: number[]) => n.slice(from, to + 1).reduce((sum, x) => sum * 60 + x, 0);
+    const less = seconds(a) - seconds(b);
+    if (to - from < 3 && less > 0 && less <= (now - seenBefore.at) / 1000 + 2) down60.set(shape(l), to);
+  }
+  memory.salud = { at: now, lines: plainLines, down: down60 };
+  const timeless = (l: string) => {
+    const last = l.includes(OWN) ? undefined : down60.get(shape(l));
+    if (last === undefined) return l;
+    const numbers = [...l.matchAll(/\d+/g)];
+    let first = last;
+    // The minutes and the hours before those seconds.
+    while (first > 0 && /^\s*(:|(h|m)\p{L}*[\s,.]*((y|e|i|eta)\s+)?)\s*$/iu.test(l.slice(numbers[first - 1]!.index + numbers[first - 1]![0].length, numbers[first]!.index))) first--;
+    return l.slice(0, numbers[first]!.index) + l.slice(numbers[last]!.index + numbers[last]![0].length);
+  };
+  const steady = steadyLines.map(timeless).map(finish).filter((l) => !isClock(l)).join("\n").replace(LEFT, "$1") + turning.join("\n");
   let [h1, h2] = [0xdeadbeef, 0x41c6ce57];
   for (const char of `${location.pathname}${location.hash}\n${steady}`) { const c = char.codePointAt(0)!; h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
   const stamp = [h1, h2].map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("");

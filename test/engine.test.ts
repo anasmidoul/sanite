@@ -6,7 +6,7 @@ import { client, read, sleep, until } from "./harness.ts";
 import { pdf, TABLE } from "./pdfs.ts";
 import { small as world } from "./region.ts";
 
-const button = (name: string, more: Partial<Control> = {}): Control => ({ number: 1, name, kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, opens: false, ...more });
+const button = (name: string, more: Partial<Control> = {}): Control => ({ number: 1, name, hint: "", kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, opens: false, ...more });
 
 test("what a button may do is judged by its words, and what nobody knows needs a yes", () => {
   const of = (list: (string | Control)[], region = {}) => list.map((c) => risk(typeof c === "string" ? button(c) : c, region));

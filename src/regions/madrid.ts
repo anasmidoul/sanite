@@ -9,7 +9,7 @@ export const madrid: Region = {
   menu: ["Mi información clínica", "Datos clínicos"],
   sections: {
     meds: { path: [["Medicación", "Medicación activa"]] },
-    appointments: { path: [["Mi calendario de citas"]], note: "Only visits that are still to come. To change or cancel one, the patient uses the booking service by hand." },
+    appointments: { path: [["Mi calendario de citas"]], note: "Only visits that are still to come. This page may have buttons that change or cancel a visit: nobody has tried them with this tool." },
     reports: { path: [["Informes de consulta, alta y urgencias"]] },
     labs: { path: [["Pruebas de laboratorio"]], note: "Those of primary care go back only 2 years." },
     summary: { path: [["Problemas de salud en Atención Primaria", "Problemas de salud"]], note: "These are the health problems written down in primary care. Allergies have their own entry, «Alergias y reacciones»." },

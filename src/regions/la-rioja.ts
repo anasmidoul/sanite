@@ -14,7 +14,7 @@ export const laRioja: Region = {
     labs: { path: [["Mi historial clínico"], ["Informes y pruebas"]], note: "Lab results are under «Resultados de pruebas de laboratorio»." },
     summary: { path: [["Mi historial clínico"], ["Informes y pruebas"]], note: "The summary of your record is the report «Historia Clínica Resumida»." },
     vaccines: { path: [["Mi historial clínico"], ["Historial de vacunación"]], note: "The site gives your vaccines as a PDF." },
-    book: { path: [["Mis citas médicas"], ["Citas de Atención Primaria"]], note: "Primary care only. Nobody who made this tool has seen the steps here, so any button may be the one that books." },
+    book: { path: [["Mis citas médicas"], ["Citas de Atención Primaria"]], note: "Primary care only. The site offers the first free hour, and one press on it probably books it at once. Nobody who made this tool has seen the steps here, so any button may be the one that books." },
     cancel: { path: [["Mis citas médicas"], ["Citas de Atención Primaria"]], note: "Primary care only. Specialist visits can only be seen here. The first press on «Anular» may already cancel." },
   },
   steps: ["Mis citas médicas", "Mi historial clínico", "Citas de Atención Primaria", "Citas de Atención Especializada", "Historia Clínica Resumida", "Atención Primaria", "Cuidados de enfermería", "Atención en urgencias", "Alta de hospitalización", "Resultados de pruebas de Imagen", "Resultados de pruebas de laboratorio"],

@@ -25,6 +25,7 @@ export const aragon: Region = {
   neverAt: '.icono_modificar,.icono_telefonica,#modificarEspecializada,#cambiarATelefonicaEspecializada,#confirmacionEmail,#confirmacionAnulacionLeq,form[id^="envAnu"],[onclick*="Leq"],.botonRepresentados,.entrarRep,.salirRep,#btnVideoConsulta,#btnVideoConsultaAvaiable,[href*="anularCitaVacunacionCovid"],[onclick*="anularCitaVacunacionCovid"]',
   oneQuestion: true,
   warn: [
+    ["Desea confirmarla", "«Confirmar» books this visit at once."],
     ["Si continúa se anulará la cita", "One button cancels the visit at once, the other only closes this question. A button «Cancelar» can be the one that only closes it and keeps the visit."],
     ["se solicitará la anulación de la cita", "This only asks for the visit to be cancelled. It is NOT cancelled until the hospital says so."],
     ["no puede ser reservada desde el portal SaludInforma", "If you cancel this visit, you cannot book it again on this site."],

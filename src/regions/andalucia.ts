@@ -16,10 +16,10 @@ export const andalucia: Region = {
     summary: { path: [["Datos básicos de salud"]] },
     vaccines: { path: [["Vacunas"]], note: "«Mis beneficiarios» holds the vaccines of your children, not yours." },
     "waiting-lists": { path: [["Lista de espera quirúrgica"]], note: "This is only the waiting list for operations." },
-    book: { path: [["Pedir cita atención primaria"]], note: "Primary care only. Two months stand side by side with the same day numbers: the name of the month stands above its days, and only days with a button are free. The site marks days with afternoon hours only by a round frame, which the tool does not show. You can have one such visit at a time: for another one, the first has to be cancelled." },
+    book: { path: [["Pedir cita atención primaria"]], note: "Primary care only. Two months stand side by side with the same day numbers: the name of the month stands above its days, and only days with a button are free. The site marks days with afternoon hours only by a round frame, which the tool does not show. You can have one such visit at a time: if you have one, the page shows that visit, and for another one it has to be cancelled first." },
     cancel: { path: [["Mis citas"]] },
   },
-  steps: ["Medicina de familia", "Enfermería", "Citas pendientes", "Citas pasadas", "Todas", "Todos", "Atención primaria", "Consultas hospitalarias", "Pruebas diagnósticas", "Hospitalización", "Consultas externas", "Urgencias"],
+  steps: ["Medicina de familia", "Enfermería", "Gestiones administrativas", "Citas pendientes", "Citas pasadas", "Todas", "Todos", "Atención primaria", "Consultas hospitalarias", "Pruebas diagnósticas", "Hospitalización", "Consultas externas", "Urgencias"],
   never: ["Gestionar tarjeta sanitaria", "Renovar tarjeta sanitaria", "Desplazamiento temporal", "Elección de centro y profesional", "Datos de contacto", "Seguimiento", "Buzón de contacto", "Voluntad vital anticipada", "Compartir"],
   neverAt: "#abrePdfCertificado",
   warn: [
