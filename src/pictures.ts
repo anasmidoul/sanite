@@ -6,7 +6,7 @@ import { sheetOf } from "./pdf.ts";
 
 /**
  * Draws one page of a PDF as it is printed, for an AI that reads pictures, if its text cannot be read for certain.
- * PDFKit of macOS does it, in a process of its own: no window, and nothing on disk.
+ * PDFKit of macOS does it, or pdftoppm of poppler on Linux, in a process of its own: no window, and nothing on disk.
  */
 
 /** Pixels for each point of the paper, so that a comma in 6 point type can be told from a full stop. */
@@ -44,21 +44,55 @@ function run([page, turn, scale, narrowest, widest, most, seconds]) {
   out.writeData($.NSData.dataWithBytesLength($.CGBitmapContextGetData(ctx), 4 * wide * high));
 }`;
 
+type Drawn = { pages: number; width: number; height: number; k: number; pixels: Buffer };
+
+/** What a program writes that gets the file. The error of a failed process holds its command and what it wrote, so nobody hands it on. */
+const run = (program: string, args: string[], pdf: Uint8Array, timeout: number, signal?: AbortSignal) => new Promise<{ out: Buffer; err: string } | undefined>((resolve) => {
+  const child = execFile(program, args, { env: {}, cwd: "/", encoding: "buffer", timeout, killSignal: "SIGKILL", maxBuffer: 4 * MOST_PIXELS + 100, signal }, (error, out, err) => resolve(error ? undefined : { out, err: err.toString("latin1") }));
+  child.stdin?.on("error", () => {}).end(pdf); // It may end before it has read everything.
+});
+
+async function byMac(pdf: Uint8Array, page: number, turn: number, { osascript, drawMs }: Pick<Options, "osascript" | "drawMs">, signal?: AbortSignal): Promise<Drawn | undefined> {
+  const { out } = await run(osascript, ["-l", "JavaScript", "-e", DRAW, ...[page, turn, SCALE, NARROWEST, WIDEST, MOST_PIXELS, Math.ceil(drawMs / 1000) + 5].map(String)], pdf, drawMs, signal) ?? {};
+  const start = (out?.indexOf("\n") ?? -1) + 1;
+  if (!out || !start) return undefined;
+  const [pages, width, height, k] = out.toString("latin1", 0, start).split(" ").map(Number) as [number, number, number, number];
+  return out.length === start + 4 * width * height ? { pages, width, height, k, pixels: out.subarray(start) } : undefined;
+}
+
+/** The same with pdftoppm. The shell only sets limits, and then becomes that program: no file at all, and an end by itself, also if nobody is left to stop it. */
+async function byPoppler(pdf: Uint8Array, page: number, sheet: { pages: number; across: number; down: number; turn: number }, pdftoppm: string, drawMs: number, signal?: AbortSignal): Promise<Drawn | undefined> {
+  const onSide = sheet.turn % 180 !== 0, [across, down] = onSide ? [sheet.down, sheet.across] : [sheet.across, sheet.down];
+  const width = Math.round(Math.min(WIDEST, Math.max(NARROWEST, across * SCALE))), k = width / across, height = Math.round(down * k), many = width * height;
+  if (!(many > 0 && many <= MOST_PIXELS)) return undefined;
+  const { out, err } = await run("/bin/sh", ["-c", 'ulimit -f 0; ulimit -t "$1"; shift; exec "$@"', "sh", String(Math.ceil(drawMs / 1000) + 5), pdftoppm, "-f", String(page), "-l", String(page), "-cropbox", "-r", String(72 * k), "-"], pdf, drawMs, signal) ?? {};
+  // It goes on after an error, for example without the letters of a font that is missing, and only says so there. A picture does not show that.
+  if (!out || /Error/.test(err!)) return undefined;
+  const [head, w, h] = /^P6\n(\d+) (\d+)\n255\n/.exec(out.toString("latin1", 0, 40)) ?? [], [wide, high] = [Number(w), Number(h)];
+  // It rounds up where the rest of the tool rounds, so a side can be one dot longer.
+  const [rightWide, rightHigh] = onSide ? [height, width] : [width, height];
+  if (!head || Math.abs(wide - rightWide) > 1 || Math.abs(high - rightHigh) > 1 || out.length !== head.length + 3 * wide * high) return undefined;
+  const pixels = Buffer.alloc(4 * many, 255);
+  for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i += 4) {
+    const fromX = sheet.turn === 0 ? x : sheet.turn === 90 ? y : rightWide - 1 - (onSide ? y : x), fromY = sheet.turn === 0 ? y : sheet.turn === 270 ? x : rightHigh - 1 - (onSide ? x : y);
+    if (fromX >= wide || fromY >= high) continue;
+    const from = head.length + 3 * (fromY * wide + fromX);
+    pixels[i] = out[from]!;
+    pixels[i + 1] = out[from + 1]!;
+    pixels[i + 2] = out[from + 2]!;
+  }
+  return { pages: sheet.pages, width, height, k, pixels };
+}
+
 /**
  * The strips of page "page" from top to bottom, as PNG files in base64, and how many pages there are. No strips: the page is white.
  * "hard": what makes an AI guess digits there, a bad scan for example. An error with a count: only this page cannot be drawn, of so many.
  */
-export async function drawPage(pdf: Uint8Array, page: number, { osascript, drawMs }: Pick<Options, "osascript" | "drawMs">, signal?: AbortSignal): Promise<{ pages: number; strips: string[]; hard?: "FAINT" | "VERY SMALL" }> {
-  const sheet = await sheetOf(pdf, page), failed = () => new SaludError("pdf_broken", sheet.pages || undefined);
-  const drawn = await new Promise<Buffer>((resolve, reject) => {
-    // The error of a failed process holds its command and what it wrote, so only its name goes on.
-    const child = execFile(osascript, ["-l", "JavaScript", "-e", DRAW, ...[page, sheet.turn, SCALE, NARROWEST, WIDEST, MOST_PIXELS, Math.ceil(drawMs / 1000) + 5].map(String)], { env: {}, cwd: "/", encoding: "buffer", timeout: drawMs, killSignal: "SIGKILL", maxBuffer: 4 * MOST_PIXELS + 100, signal }, (error, out) => (error ? reject(failed()) : resolve(out)));
-    child.stdin?.on("error", () => {}).end(pdf); // It may end before it has read everything.
-  });
-  const start = drawn.indexOf("\n") + 1;
-  const [pages, width, height, k] = drawn.toString("latin1", 0, start).split(" ").map(Number) as [number, number, number, number];
-  if (!start || drawn.length !== start + 4 * width * height) throw failed();
-  const pixels = drawn.subarray(start);
+export async function drawPage(pdf: Uint8Array, page: number, options: Pick<Options, "osascript" | "drawMs" | "pdftoppm">, signal?: AbortSignal): Promise<{ pages: number; strips: string[]; hard?: "FAINT" | "VERY SMALL" }> {
+  const sheet = await sheetOf(pdf, page);
+  const drawn = options.pdftoppm ? await byPoppler(pdf, page, sheet, options.pdftoppm, options.drawMs, signal) : await byMac(pdf, page, sheet.turn, options, signal);
+  if (!drawn) throw new SaludError("pdf_broken", sheet.pages || undefined);
+  const { pages, width, height, k, pixels } = drawn;
   // A page without words can hold drawn ones, of a size that nobody knows. A photo has its own size, whatever its paper is.
   const small = sheet.letters ? sheet.letters * k < LEAST : k < 1 && !sheet.photo;
   // A photo on paper of two metres is still a page of some 60 lines.

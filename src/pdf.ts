@@ -174,14 +174,15 @@ export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
  * What must be known of page "n" to draw it. "turn": how far, clockwise, until most of its text stands upright, because an AI misreads small text that lies on its side.
  * "letters": the size of its smallest words, 0 without any. "photo": it has no words, and is mostly one picture. No pages: the file does not open.
  */
-export async function sheetOf(data: Uint8Array, n: number): Promise<{ pages: number; turn: number; letters: number; photo: boolean }> {
+export async function sheetOf(data: Uint8Array, n: number): Promise<{ pages: number; /** What a reader sees, in points, once it is turned as the file says. */ across: number; down: number; turn: number; letters: number; photo: boolean }> {
   const { getDocument, OPS, Util } = await pdfjs();
   const task = getDocument({ data: new Uint8Array(data), verbosity: 0, disableFontFace: true, useSystemFonts: false, useWasm: false });
-  const sheet = { pages: 0, turn: 0, letters: 0, photo: false };
+  const sheet = { pages: 0, across: 0, down: 0, turn: 0, letters: 0, photo: false };
   try {
     const doc = await task.promise;
     sheet.pages = doc.numPages;
     const page = await doc.getPage(n), view = page.getViewport({ scale: 1 }), ways = [0, 0, 0, 0], sizes: number[] = [];
+    [sheet.across, sheet.down] = [view.width, view.height];
     for (const item of (await page.getTextContent()).items) if ("str" in item) {
       const [a, b] = Util.transform(view.transform, item.transform) as [number, number], many = item.str.trim().length;
       ways[(Math.round((Math.atan2(b, a) * 2) / Math.PI) + 4) % 4]! += many;
