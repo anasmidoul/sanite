@@ -125,19 +125,19 @@ export const FILES = {
 /** The rules LMS's own pages set for themselves (24 December 2026), as far as they matter here. */
 const RULES = "default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; style-src 'unsafe-inline' https:; frame-src 'self' blob: http://localhost:*; object-src blob:";
 
-export interface Portal { port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Why the patient wants each visit booked on the older site, as that site got it. */ words: string[]; /** What was typed into the login with a form, and where its parts are on the screen. */ typed: Record<string, string>[]; where: Record<string, { x: number; y: number }>; /** Logged-in tabs that have finished opening. */ ready: number; /** Where the window of the older booking site is. */ left: number; /** When a page that LMS opened in a second tab was last open, and in front. */ alive: number; front: number; close(): Promise<void> }
+export interface Portal { port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Why the patient wants each visit booked on the older site, as that site got it. */ words: string[]; /** What was typed into the login with a form, and where its parts are on the screen. */ typed: Record<string, string>[]; where: Record<string, { x: number; y: number }>; pressed: string[]; /** Logged-in tabs that have finished opening. */ ready: number; /** Where the window of the older booking site is. */ left: number; /** When a page that LMS opened in a second tab was last open, and in front. */ alive: number; front: number; close(): Promise<void> }
 
 export async function startPortal(changes: Partial<Scenario> = {}): Promise<Portal> {
-  const portal = { scenario: { ...NORMAL, ...changes }, hits: [] as string[], clicks: [] as string[], words: [] as string[], typed: [] as Record<string, string>[], where: {} as Portal["where"], ready: 0, alive: 0, front: 0, left: 0 } as Portal;
+  const portal = { scenario: { ...NORMAL, ...changes }, hits: [] as string[], clicks: [] as string[], words: [] as string[], typed: [] as Record<string, string>[], where: {} as Portal["where"], pressed: [] as string[], ready: 0, alive: 0, front: 0, left: 0 } as Portal;
   const server = createServer((request, response) => {
     const url = new URL(request.url!, "http://x");
     const send = (type: string, body: string, status = 200) => response.writeHead(status, { "content-type": `${type}; charset=utf-8`, "cache-control": "no-store", "content-security-policy": RULES }).end(body);
     if (url.pathname === "/scenario") return send("application/json", JSON.stringify(portal.scenario));
     if (url.pathname === "/data") return void setTimeout(() => send("text/plain", ""), Number(url.searchParams.get("ms")));
-    if (url.pathname === "/where" || url.pathname === "/entered") {
+    if (["/where", "/pressed", "/entered"].includes(url.pathname)) {
       let given = "";
       return void request.on("data", (d) => { given += d; }).on("end", () => {
-        if (url.pathname === "/where") portal.where = JSON.parse(given); else { portal.typed.push(JSON.parse(given)); portal.scenario.loggedIn = true; }
+        if (url.pathname === "/where") portal.where = JSON.parse(given); else if (url.pathname === "/pressed") portal.pressed.push(JSON.parse(given).name); else { portal.typed.push(JSON.parse(given)); portal.scenario.loggedIn = true; }
         send("text/plain", "");
       });
     }
@@ -215,9 +215,9 @@ function filled(this: void) {
   const popup = location.search.includes("popup"), code = () => { $("who").hidden = true; $("second").hidden = false; };
   $("go").onclick = () => { if (!$("kind").value || !$("number").value) return void ($("wrong").textContent = "Falta alguna cosa"); alert("T'hem enviat un codi: 123456"); code(); };
   $("other").onclick = () => void open("/login?stay&popup");
-  $("low").onclick = () => { $("wrong").textContent = "baix"; void post("/where", { low: { x: scrollY, y: 0 } }); };
+  $("low").onclick = () => { void post("/pressed", { name: "low" }); };
   $("enter").onclick = async () => {
-    if ($("code").value !== "123456") return void ($("wrong").textContent = "Codi incorrecte");
+    if ($("code").value !== "123456") { void post("/pressed", { name: "wrong code" }); return void ($("wrong").textContent = "Codi incorrecte"); }
     await post("/entered", { kind: $("kind").value, number: $("number").value, code: $("code").value });
     if (popup) close();
   };

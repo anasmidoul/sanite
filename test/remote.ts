@@ -39,6 +39,7 @@ export class Phone {
     const { sessionId } = await chrome.send("Target.attachToTarget", { targetId: targetInfos.find((t: { type: string }) => t.type === "page").targetId, flatten: true });
     const phone = new Phone(chrome, sessionId);
     await phone.send("Page.enable");
+    await phone.send("Network.enable");
     await phone.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 3, mobile: true });
     await phone.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     return phone;

@@ -138,6 +138,8 @@ export class Live {
   #then(job: () => Promise<unknown>): Promise<void> { return (this.#work = this.#work.then(job).catch(() => {})) as Promise<void>; }
   #tell(shown: Shown, then?: () => void) { this.#viewer?.write(`${JSON.stringify(shown)}\n`, then); }
   #send(method: string, params: object = {}) { return this.#chrome.send(method, params, this.#session); }
+  /** Chrome sometimes never answers one of these, for example if the page gets another size in the middle of it. What comes next does not wait for that. */
+  async #input(method: string, params: object) { await Promise.race([this.#send(method, params), new Promise((r) => { setTimeout(r, 400).unref(); })]); }
 
   #heard(method: string, params: any, session: string | undefined) {
     if (method === "Target.targetCreated" || method === "Target.targetInfoChanged") {
@@ -254,10 +256,10 @@ export class Live {
         const list = await this.#ask<{ options: { text: string; off: boolean }[]; chosen: number } | false>({ op: "tap", x: done.x, y: done.y });
         if (list) return this.#tell({ k: "choose", ...list });
         const at = { x: done.x, y: done.y, button: "left", clickCount: 1 };
-        await this.#send("Input.dispatchMouseEvent", { ...at, type: "mouseMoved", button: "none" });
-        await this.#send("Input.dispatchMouseEvent", { ...at, type: "mousePressed" });
-        await this.#send("Input.dispatchMouseEvent", { ...at, type: "mouseReleased" });
-      } else if (done.k === "wheel") await this.#send("Input.dispatchMouseEvent", { type: "mouseWheel", x: done.x, y: done.y, deltaX: done.dx, deltaY: done.dy });
+        await this.#input("Input.dispatchMouseEvent", { ...at, type: "mouseMoved", button: "none" });
+        await this.#input("Input.dispatchMouseEvent", { ...at, type: "mousePressed" });
+        await this.#input("Input.dispatchMouseEvent", { ...at, type: "mouseReleased" });
+      } else if (done.k === "wheel") await this.#input("Input.dispatchMouseEvent", { type: "mouseWheel", x: done.x, y: done.y, deltaX: done.dx, deltaY: done.dy });
       else if (done.k === "pick") await this.#ask({ op: "pick", index: done.index });
       else if (done.k === "key") await this.#press(done.key, done.shift);
       else if (done.k === "type") {
@@ -275,8 +277,8 @@ export class Live {
 
   #press(key: keyof typeof KEYS, shift: boolean) { const [windowsVirtualKeyCode, text] = KEYS[key]; return this.#stroke({ key, code: key, windowsVirtualKeyCode, modifiers: shift ? 8 : 0, ...(text ? { text } : {}) }); }
   async #stroke(key: { key: string; text?: string; [more: string]: unknown }) {
-    await this.#send("Input.dispatchKeyEvent", { ...key, type: key.text ? "keyDown" : "rawKeyDown" });
-    await this.#send("Input.dispatchKeyEvent", { ...key, text: undefined, type: "keyUp" });
+    await this.#input("Input.dispatchKeyEvent", { ...key, type: key.text ? "keyDown" : "rawKeyDown" });
+    await this.#input("Input.dispatchKeyEvent", { ...key, text: undefined, type: "keyUp" });
   }
 
   /** From now on the person may look, at this tab. */

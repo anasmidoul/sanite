@@ -20,6 +20,7 @@ export function viewer(words: ViewWords) {
       const body = JSON.stringify(queue.splice(0, 50));
       // What was typed must not get lost without a word, nor arrive twice.
       if (!(await fetch(`${here}/do`, { method: "POST", headers: { "content-type": "application/json" }, body }).then((r) => r.ok, () => false))) { queue.length = 0; if (!over) say.textContent = words.lost; }
+      else if (say.textContent === words.lost && source.readyState === EventSource.OPEN) say.textContent = "";
     }
     sending = false;
   };
