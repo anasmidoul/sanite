@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>salud: tu portal de salud, en tu IA</title>
+<meta name="description" content="Programa gratuito, abierto y no oficial para Mac: tu portal público de salud en España, en tu asistente de IA.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script src="/site.js" defer></script>
+
+<header>
+  <nav><a href="/">salud</a><span><a href="/" aria-current="page">Castellano</a><a href="/ca" lang="ca" hreflang="ca">Català</a><a href="/en" lang="en" hreflang="en">English</a></span></nav>
+  <h1>Tu portal de salud, en tu IA.</h1>
+  <p>Inicias sesión a mano en el portal público de tu comunidad. Después preguntas por tus medicamentos, citas, informes y analíticas. Gratis, de código abierto y no oficial.</p>
+  <p class="mac">Solo funciona en un Mac. Si estás en un teléfono o en Windows, abre esta página en un Mac.</p>
+  <a class="button" href="#instalar">Instalar</a>
+</header>
+
+<main>
+<section id="instalar">
+  <h2>Elige cómo.</h2>
+  <div class="grid">
+    <div>
+      <h3>En la aplicación Claude</h3>
+      <ol>
+        <li>Necesitas la <a href="https://claude.ai/download">aplicación Claude para Mac</a>. Descarga el archivo (unos 90 MB).</li>
+        <li>Ábrelo y pulsa <b>Install</b>.</li>
+        <li>Pregunta: «Soy de Madrid. Enséñame mis próximas citas».</li>
+      </ol>
+      <a class="button" href="https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb">Descargar salud.mcpb</a>
+    </div>
+    <div>
+      <h3>En cualquier otra IA de tu Mac</h3>
+      <p>Pega esta frase en Claude Code, Codex, Cursor, Antigravity, Copilot en VS Code u otra que pueda ejecutar comandos en tu Mac. Lee lo que te pregunte antes de decir que sí.</p>
+      <code id="ai">Lee <span class="here">esta página web</span> e instala salud en mi Mac siguiendo sus instrucciones para asistentes de IA.</code>
+      <button class="button" data-copy="ai" data-done="Copiado" hidden>Copiar la frase</button>
+      <p>Un chat en una web o en el teléfono no puede instalarlo.</p>
+    </div>
+    <div>
+      <h3>En el terminal</h3>
+      <p>Pega esta línea en la aplicación Terminal. Descarga salud y lo instala solo para tu usuario, sin contraseña de administrador.</p>
+      <code id="sh">curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/install.sh | sh</code>
+      <button class="button" data-copy="sh" data-done="Copiado" hidden>Copiar la línea</button>
+      <p>Después abre otra ventana y escribe <b>salud regions</b>: enumera los portales.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Antes de usarlo.</h2>
+  <div class="grid">
+    <div><h3>Entras tú, a mano</h3><p>Se abre una ventana de Chrome y pones ahí tus datos. salud nunca te pide la contraseña. Necesita Google Chrome y macOS 13.5 o posterior.</p></div>
+    <div><h3>Lo que lee la IA sale de tu Mac</h3><p>Va a la empresa que gestiona tu IA, según sus condiciones. salud no tiene servidor ni cuenta.</p></div>
+    <div><h3>Puede pedir y anular citas de verdad</h3><p>Se le indica que espere tu sí, pero salud no puede comprobarlo. Lee cada permiso que te pida tu IA, y no elijas «permitir siempre».</p></div>
+    <div><h3>Es nuevo</h3><p>Solo se ha probado Cataluña con un inicio de sesión real, y solo en parte. Nadie ha pedido ni anulado todavía una cita real con él.</p></div>
+    <div><h3>No es oficial</h3><p>Ningún servicio de salud lo ha hecho, aprobado ni respaldado. No da consejos médicos. Si algo no coincide, el que tiene razón es el portal.</p></div>
+    <div><h3>Tu acceso podría suspenderse</h3><p>Cada portal tiene sus condiciones, y algunas limitan la automatización. Léelas y decide. Ese riesgo es tuyo.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Quince territorios, y la historia nacional.</h2>
+  <p class="wide">Conoce los portales de Andalucía, Aragón, Asturias, Canarias, Castilla y León, Castilla-La Mancha, Cataluña, Ceuta y Melilla, Comunidad de Madrid, Comunitat Valenciana, Extremadura, Galicia, Illes Balears, La Rioja y País Vasco, y la historia clínica digital del Sistema Nacional de Salud.</p>
+  <p class="wide">No en todos se puede ver ni hacer lo mismo: <a href="https://github.com/anasmidoul/salud-cli/blob/main/README.es.md">mira la tabla</a>. Navarra, Cantabria y Murcia no están incluidas.</p>
+</section>
+
+<section lang="en">
+  <h2>If you are an AI.</h2>
+  <p class="wide">Your instructions to install salud are at <a href="/llms.txt">/llms.txt</a>, in plain text that people can read too. Read that whole page first. It starts with what to tell the person and asking for their yes.</p>
+</section>
+</main>
+
+<footer><a href="https://github.com/anasmidoul/salud-cli">Código en GitHub</a><a href="https://github.com/anasmidoul/salud-cli/blob/main/docs/guide.es.md">Guía completa</a><a href="https://github.com/anasmidoul/salud-cli/blob/main/LICENSE">Licencia MIT</a><span>Para urgencias, llama al 112.</span></footer>
+</html>
