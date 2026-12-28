@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { type Options, PRODUCTION } from "../src/config.ts";
+import { forServer, type Options, PRODUCTION } from "../src/config.ts";
 import { socketPath } from "../src/files.ts";
 import { NORMAL, type Portal, type Scenario, SECRET, startPortal } from "./portal.ts";
 
@@ -35,11 +35,18 @@ export class World {
     const { port, origin } = world.portal;
     world.options = {
       ...PRODUCTION, origin, startUrl: `http://localhost:${port}/login`, loginHosts: [`localhost:${port}`], queueHosts: [`queue.localhost:${port}`], bookingSite: `http://citasalut.localhost:${port}/PPM/`,
-      base: world.base, serveBase: `${world.root}/s`, daemon: [here("daemon-entry.ts"), world.config], loadMs: 6_000, agendaMs: scenario.older ? 12_000 : 6_000, detourMs: 1_500, settleMs: 1_500, emptyMs: { meds: 2_500, "previous-meds": 800, appointments: 800, "past-appointments": 800, reports: 800, notifications: 800, diagnoses: 800, "past-diagnoses": 800, "waiting-lists": 800 },
+      base: world.base, serveBase: world.base, daemon: [here("daemon-entry.ts"), world.config], loadMs: 6_000, agendaMs: scenario.older ? 12_000 : 6_000, detourMs: 1_500, settleMs: 1_500, emptyMs: { meds: 2_500, "previous-meds": 800, appointments: 800, "past-appointments": 800, reports: 800, notifications: 800, diagnoses: 800, "past-diagnoses": 800, "waiting-lists": 800 },
       chromeArgs: [...(process.env.SALUD_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"], ...options,
     };
     writeFileSync(world.config, JSON.stringify(world.options));
     return world;
+  }
+
+  /** What "salud serve" works with here: a Chrome that reaches nothing but the invented portal. */
+  serving(): Options {
+    this.options.remote = { near: ["127.0.0.1", "localhost", "queue.localhost", "citasalut.localhost"].map((h) => `${h}:${this.portal.port}`), far: false };
+    writeFileSync(this.config, JSON.stringify(this.options));
+    return forServer(this.options);
   }
 
   spawn(...args: string[]): ChildProcess {

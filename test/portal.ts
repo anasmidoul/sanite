@@ -44,6 +44,8 @@ export interface Scenario extends Site {
   /** Changes the person when the detail page with this number opens. */
   swapAt: number | null; expireAt: number | null; queueAt: number | null;
   loginTab: boolean;
+  /** Somebody really has to fill in the login: a list, a number, a question of the browser, and a code. It takes anything, but the code is 123456. */
+  form: boolean;
   /** Accepting LMS's logout question does nothing, or its login host fails. */
   logoutBroken: boolean; logoutFails: boolean; /** LMS forgets the login on this side only. */ logoutLocal: boolean; /** LMS comes back from its login host to its first page. */ logoutHome: boolean;
   /** Milliseconds without any request before the list is asked for. */
@@ -100,7 +102,7 @@ export const NORMAL: Scenario = {
   ...SITE,
   itemTrick: "", loggedIn: false, lang: "ca", ward: false, chooser: false, meds: 2, asNeeded: 1, appointments: 2, screen: "new", delay: 60, staleEmpty: false, error: false,
   detailError: false, pager: false, filter: false, missingRow: false, unknownSection: false, brokenTitle: false, emptyText: null, hostile: false, captcha: false, stalled: false, expiredBanner: false, wrongDetail: false, sameName: false, oddCard: false, earlyCard: false, action: false, inParts: false, counter: false, repeatedRow: false, oddBadge: false, untitled: false, listChangesAt: null,
-  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, unread: 1, variety: false, associated: false, noticeTrick: "", swapAtPage: false, laterAway: null, finished: 2, past: 2, diagnoses: 2, pastDiagnoses: 1, waiting: 2, recordTrick: "", booking: true, byHand: null, older: false, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
+  dialog: false, extraSecrets: false, swapAt: null, expireAt: null, queueAt: null, loginTab: false, form: false, logoutBroken: false, logoutFails: false, logoutLocal: false, logoutHome: false, quiet: 0, undated: false, notifications: 2, unread: 1, variety: false, associated: false, noticeTrick: "", swapAtPage: false, laterAway: null, finished: 2, past: 2, diagnoses: 2, pastDiagnoses: 1, waiting: 2, recordTrick: "", booking: true, byHand: null, older: false, bell: true, title: null, slowLink: 0, watchMenu: false, reports: 23, oddReport: false, bareReport: false, uncounted: false, newReport: false, file: "text", fileDelay: 50, twins: false, onTop: false, signsOut: false, swapAtFile: false,
   since: "2029-12-24", lag: 50, laterDelay: null, laterError: false, laterOdd: false, laterText: null, laterSwap: false, laterExtra: false, laterHelp: false, laterNotice: false, leaveAfter: null, lateSwap: false, pxm: false, pastLink: true, pastLate: 0, pastTrick: "",
   // A Wednesday, in a week that ends in another year.
   assistant: false, campaign: false, first: "2032-12-29 09:30", free: { "2032-12-29": ["09:30", "10:15", "12:00"], "2032-12-31": ["08:45"], "2033-01-05": ["11:00", "11:10"], "2033-01-26": ["16:20"], "2033-01-28": ["17:00"], "2033-02-02": ["10:00"] },
@@ -123,15 +125,22 @@ export const FILES = {
 /** The rules LMS's own pages set for themselves (24 December 2026), as far as they matter here. */
 const RULES = "default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; style-src 'unsafe-inline' https:; frame-src 'self' blob: http://localhost:*; object-src blob:";
 
-export interface Portal { port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Why the patient wants each visit booked on the older site, as that site got it. */ words: string[]; /** Logged-in tabs that have finished opening. */ ready: number; /** Where the window of the older booking site is. */ left: number; /** When a page that LMS opened in a second tab was last open, and in front. */ alive: number; front: number; close(): Promise<void> }
+export interface Portal { port: number; origin: string; scenario: Scenario; hits: string[]; clicks: string[]; /** Why the patient wants each visit booked on the older site, as that site got it. */ words: string[]; /** What was typed into the login with a form, and where its parts are on the screen. */ typed: Record<string, string>[]; where: Record<string, { x: number; y: number }>; /** Logged-in tabs that have finished opening. */ ready: number; /** Where the window of the older booking site is. */ left: number; /** When a page that LMS opened in a second tab was last open, and in front. */ alive: number; front: number; close(): Promise<void> }
 
 export async function startPortal(changes: Partial<Scenario> = {}): Promise<Portal> {
-  const portal = { scenario: { ...NORMAL, ...changes }, hits: [] as string[], clicks: [] as string[], words: [] as string[], ready: 0, alive: 0, front: 0, left: 0 } as Portal;
+  const portal = { scenario: { ...NORMAL, ...changes }, hits: [] as string[], clicks: [] as string[], words: [] as string[], typed: [] as Record<string, string>[], where: {} as Portal["where"], ready: 0, alive: 0, front: 0, left: 0 } as Portal;
   const server = createServer((request, response) => {
     const url = new URL(request.url!, "http://x");
     const send = (type: string, body: string, status = 200) => response.writeHead(status, { "content-type": `${type}; charset=utf-8`, "cache-control": "no-store", "content-security-policy": RULES }).end(body);
     if (url.pathname === "/scenario") return send("application/json", JSON.stringify(portal.scenario));
     if (url.pathname === "/data") return void setTimeout(() => send("text/plain", ""), Number(url.searchParams.get("ms")));
+    if (url.pathname === "/where" || url.pathname === "/entered") {
+      let given = "";
+      return void request.on("data", (d) => { given += d; }).on("end", () => {
+        if (url.pathname === "/where") portal.where = JSON.parse(given); else { portal.typed.push(JSON.parse(given)); portal.scenario.loggedIn = true; }
+        send("text/plain", "");
+      });
+    }
     if (url.pathname === "/book") {
       if (!portal.scenario.lost) portal.scenario.booked = [...portal.scenario.booked, [url.searchParams.get("day")!, url.searchParams.get("time")!]];
       return send("text/plain", "");
@@ -175,7 +184,8 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
     if (request.headers.host!.startsWith("queue.")) return send("text/html", `<h1>Sala d'espera</h1>${alive}`);
     if (url.pathname === "/end") return send("text/html", `<script>setTimeout(()=>{location="http://127.0.0.1:${portal.port}/v2/"},600)</script>`);
     if (url.pathname === "/v2/") return send("text/html", "<h1>La Meva Salut</h1>");
-    if (request.headers.host!.startsWith("localhost")) return send("text/html", login(portal.port));
+    if (request.headers.host!.startsWith("localhost")) return send("text/html", login(portal.port) + (portal.scenario.form ? form : ""));
+    if (url.pathname === "/v2/logout" && portal.scenario.form) portal.scenario.loggedIn = false;
     if (url.pathname === "/v2/logout") return send("text/html", "<h1>Has tancat la sessió correctament.</h1>");
     if (portal.scenario.stalled && /medicacio|agenda|informes/.test(url.pathname)) return;
     if (url.pathname.startsWith("/group/cps/")) return send("text/html", `<h1>${portal.scenario.title ?? SECRET.heading}</h1><table><tr><td>${SECRET.medA}</td></tr></table>`);
@@ -192,6 +202,32 @@ export async function startPortal(changes: Partial<Scenario> = {}): Promise<Port
 /** The login host. It holds a filled password field and sends the browser back with a one-time code, as real logins do. */
 const login = (port: number) => `<!doctype html><title>login</title><h1>Entrar</h1><input type="password" value="${SECRET.password}">
 <script>if(location.search.includes("stay"))fetch("/ready");setInterval(async()=>{const s=await (await fetch("/scenario")).json();if(s.loggedIn&&!location.search.includes("stay"))location="http://127.0.0.1:${port}/v2/home?code=${SECRET.code}#state=${SECRET.token}"},100)</script>`;
+
+const form = `<meta name="viewport" content="width=device-width"><style>body{font:18px sans-serif;margin:1rem}h1+input{display:none}label,button{display:block;margin:1rem 0}input,select,button{font:inherit;padding:.6rem;width:100%;box-sizing:border-box}</style>
+<p>Portal inventat. No hi escriguis cap dada teva.</p><div id="who"><label>Document<select id="kind"><option value="">Tria'n un</option><option>DNI</option><option>NIE</option><option disabled>Targeta vella</option><option>Passaport</option></select></label>
+<label>Número<input id="number" autocomplete="off"></label><button id="go">Continuar</button><button id="other">Continuar en una altra finestra</button></div>
+<div id="second" hidden><label>Codi (123456)<input id="code" inputmode="numeric" type="password"></label><button id="enter">Entrar</button></div><p id="wrong" role="alert"></p><p style="margin-top:900px"><button id="low">Al final de tot</button></p>
+<script>(${filled.toString()})()</script>`;
+
+/** Runs in the browser. */
+function filled(this: void) {
+  const $ = (id: string) => document.getElementById(id) as HTMLInputElement, post = (path: string, body: object) => fetch(path, { method: "POST", body: JSON.stringify(body) });
+  const popup = location.search.includes("popup"), code = () => { $("who").hidden = true; $("second").hidden = false; };
+  $("go").onclick = () => { if (!$("kind").value || !$("number").value) return void ($("wrong").textContent = "Falta alguna cosa"); alert("T'hem enviat un codi: 123456"); code(); };
+  $("other").onclick = () => void open("/login?stay&popup");
+  $("low").onclick = () => { $("wrong").textContent = "baix"; void post("/where", { low: { x: scrollY, y: 0 } }); };
+  $("enter").onclick = async () => {
+    if ($("code").value !== "123456") return void ($("wrong").textContent = "Codi incorrecte");
+    await post("/entered", { kind: $("kind").value, number: $("number").value, code: $("code").value });
+    if (popup) close();
+  };
+  if (popup) code();
+  let last = "";
+  setInterval(() => {
+    const seen = JSON.stringify({ ...Object.fromEntries([...document.querySelectorAll("select,input,button")].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); return [e.id, { x: b.x + b.width / 2, y: b.y + b.height / 2 }]; })), size: { x: innerWidth, y: innerHeight } });
+    if (document.visibilityState === "visible" && seen !== last) void post("/where", JSON.parse(last = seen));
+  }, 100);
+}
 
 /** Runs in the browser. */
 function app(this: void) {
