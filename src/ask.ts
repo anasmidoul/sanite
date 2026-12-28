@@ -45,7 +45,7 @@ const talk = (name: Command | AiCommand | BookStep | PortalLine, options: Option
 export function startDaemon(options: Options, region?: string): ChildProcess {
   // Only what Chrome needs: NODE_OPTIONS can open a debugging port, and SSLKEYLOGFILE makes Chrome write its keys to a file.
   const env = Object.fromEntries(["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG"].map((name) => [name, process.env[name]]));
-  return spawn(process.execPath, [...options.daemon, region ?? "", ...(options.remote ? [options.base] : [])], { env, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], cwd: "/" }).setMaxListeners(0);
+  return spawn(process.execPath, [...options.daemon, region ?? "", ...(options.remote ? ["serve"] : [])], { env, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], cwd: "/" }).setMaxListeners(0);
 }
 
 /** Sends one message to the starting background process, if any, and waits for its answer. */

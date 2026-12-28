@@ -27,12 +27,12 @@ const farOnly: LookupFunction = (name, options, done) => lookup(name, { ...optio
   done(null, far[0]!.address, far[0]!.family);
 });
 
-/** "allowed": hosts with their port that may be near. Only the tests have any. */
-export async function openProxy(allowed: string[] = []): Promise<number> {
+/** "allowed": hosts with their port that may be near. Without "far", they are the only ones. */
+export async function openProxy({ near: allowed, far }: { near: string[]; far: boolean }): Promise<number> {
   const way = (host: string, port: number) => {
     const name = host.replace(/^\[|\]$/g, "");
     if (allowed.includes(`${host}:${port}`)) return { host: name.endsWith("localhost") ? "127.0.0.1" : name, port };
-    if (!(port === 80 || port === 443 || (port >= 1024 && port <= 65535)) || (isIP(name) && !isFar(name))) return undefined;
+    if (!far || !(port === 80 || port === 443 || (port >= 1024 && port <= 65535)) || (isIP(name) && !isFar(name))) return undefined;
     return { host: name, port, lookup: farOnly };
   };
   const server = createServer((request, response) => { // http, without the s

@@ -2,7 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { ask, exchange, startDaemon } from "./ask.ts";
-import type { Options } from "./config.ts";
+import { forServer, type Options } from "./config.ts";
 import { type Canceling, cleanWords, type Command, isBook, isCommand, isList, isSlots, isWords, type PortalLine, type Sent, type Status } from "./daemon.ts";
 import { CHANGING, codeOf, CUT_OFF, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion, readQuestion } from "./files.ts";
@@ -109,6 +109,8 @@ WITH AN AI PROGRAM
       Like salud login, but an AI program on this Mac may then read your record, and book or cancel a visit for you.
   salud mcp
       For that AI program, which starts it by itself.
+  salud serve
+      To use salud from your phone or from the web, through this computer. Without anything else it explains how.
 
 IF SOMETHING DOES NOT WORK
 
@@ -146,6 +148,7 @@ const sayWindow = (text: string) => { say(text); if (text.includes("Chrome windo
 export async function main(typedArgs: string[], options: Options): Promise<number> {
   const args = typedArgs.map(tidy);
   try {
+    if (args[0] === "serve") return await (await import("./serve.ts")).serveCommand(typedArgs.slice(1), forServer(options));
     if (process.platform !== "darwin") throw new SaludError("unsupported");
     const command = args.join(" ");
     if (["", "help", "--help", "-h"].includes(command)) return say(named(HELP)), 0;

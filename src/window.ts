@@ -15,8 +15,9 @@ export class Window {
    * Hides Chrome. First the window goes to the corner of the screen, so that hardly anything flashes up when a page opens a tab: that brings Chrome back for a moment.
    * macOS does not let a window leave the screen altogether. Without all this the tool works too, so nothing here is an error. "home": any tab of that window that stays open.
    */
-  hide(home: string | undefined): Promise<void> {
-    if (this.#chrome.live) return this.#chrome.live.end();
+  async hide(home: string | undefined): Promise<void> {
+    await this.#chrome.live?.end();
+    if (process.platform !== "darwin") return; // Nobody sits in front of a server.
     return this.#move(async () => {
       const { windowId, bounds } = await this.#chrome.send("Browser.getWindowForTarget", { targetId: home });
       const set = (to: object) => this.#chrome.send("Browser.setWindowBounds", { windowId, bounds: to });
@@ -34,7 +35,7 @@ export class Window {
   #move(job: () => Promise<unknown>): Promise<void> { return (this.#moving = this.#moving.then(job).then(() => {}, () => {})); }
 
   async show(home: string | undefined, tab: string | undefined): Promise<void> {
-    if (this.#chrome.live) return this.#chrome.live.show(tab ?? home);
+    await this.#chrome.live?.show(tab ?? home);
     await this.#move(async () => {
       if (!this.#shownAt) return;
       const { windowId, bounds } = await this.#chrome.send("Browser.getWindowForTarget", { targetId: home });

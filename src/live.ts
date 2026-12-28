@@ -120,6 +120,7 @@ export class Live {
   #address = "";
   #size = { w: 390, h: 700 };
   #work: Promise<unknown> = Promise.resolve();
+  // oxlint-disable-next-line no-unused-private-class-members -- it is used, by ??=
   #looking: NodeJS.Timeout | undefined;
   #last = "";
   #changed = 0;

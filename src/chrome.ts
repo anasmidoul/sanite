@@ -91,7 +91,7 @@ export class Chrome {
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-backgrounding-occluded-windows", // The terminal often covers the window while a page loads.
-      ...(options.remote ? [`--proxy-server=http://127.0.0.1:${await openProxy(options.remote.near)}`, ...REMOTE] : []),
+      ...(options.remote ? [`--proxy-server=http://127.0.0.1:${await openProxy(options.remote)}`, ...REMOTE] : []),
       ...options.chromeArgs,
       options.startUrl,
     ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], ...(screen ? { env: { ...process.env, HOME: session, DISPLAY: screen.name } } : {}) });

@@ -52,7 +52,7 @@ export const ERRORS = {
   other_region: [51, "That command does not work at the portal of this session. For La Meva Salut, see: salud help. For another region: salud open"],
   pressed_unknown: [53, "THE BUTTON WAS PRESSED, and then something went wrong, so nobody knows what became of it: the visit can be booked or cancelled, or not. Do not press it again. First look at the list of your visits, or at the Chrome window: salud window"],
   no_region: [52, "The tool does not know that region. To see the ones it knows: salud regions"],
-  unsupported: [19, "This version only works on macOS."],
+  unsupported: [19, "This version only works on macOS. On Linux, only salud serve works."],
 } as const satisfies Record<string, readonly [number, string]>;
 
 export type ErrorCode = keyof typeof ERRORS;
