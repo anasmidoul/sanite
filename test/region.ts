@@ -16,6 +16,8 @@ export class RegionWorld extends World {
   loggedIn = false;
   hits: string[] = [];
   #server!: Server;
+  #port!: number;
+  protected override near() { return ["clave", "portal", "h1", "h2"].map((h) => `${h}.localhost:${this.#port}`); }
 
   /**
    * "home": the path where the login ends. "pages": more pages than the files in regions/<id>, by path without the first "/".
@@ -42,6 +44,7 @@ export class RegionWorld extends World {
     });
     await new Promise<void>((resolve) => { w.#server.listen(0, "127.0.0.1", resolve); });
     const { port } = w.#server.address() as AddressInfo;
+    w.#port = port;
     const facts: Region = { name: id, portal: `Portal ${id}`, start: "", hosts: ["portal.test"], login: "^portal\\.test/login", sections: {}, notes: [], ...REGIONS[id], ...change };
     let text = JSON.stringify(facts);
     facts.hosts.forEach((host, i) => {
@@ -50,7 +53,7 @@ export class RegionWorld extends World {
     });
     w.region = { ...(JSON.parse(text) as Region), start: `http://clave.localhost:${port}/`, http: true };
     w.options = {
-      ...PRODUCTION, regions: { ...REGIONS, [id]: w.region }, base: w.base, daemon: [fileURLToPath(new URL("daemon-entry.ts", import.meta.url)), w.config], loadMs: 8_000, detourMs: 1_500, quietMs: 600, slowMs: 5_000,
+      ...PRODUCTION, regions: { ...REGIONS, [id]: w.region }, base: w.base, serveBase: w.base, daemon: [fileURLToPath(new URL("daemon-entry.ts", import.meta.url)), w.config], loadMs: 8_000, detourMs: 1_500, quietMs: 600, slowMs: 5_000,
       chromeArgs: [...(process.env.SALUD_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"],
     };
     writeFileSync(w.config, JSON.stringify(w.options));

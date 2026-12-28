@@ -123,7 +123,7 @@ Después solo tienes que preguntar: «Soy de Madrid. Enséñame mis próximas ci
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa.
 - **Puede pedir y anular citas de verdad.** Se le indica que te muestre la cita y espere tu sí, pero `salud` no puede comprobar que lo haya hecho. Lee lo que te pregunta tu programa de IA
   antes de cada paso, y no elijas nunca que `send_booking`, `cancel_visit`, `press_button` o `write_in_page` estén siempre permitidos.
-- Un teléfono no puede usarla por sí solo: el programa funciona en tu Mac.
+- Un teléfono no puede usarla por sí solo: el programa funciona en tu Mac. Si dejas ese Mac encendido, o tienes una máquina Linux tuya, con [`salud serve`](docs/server.md) (en inglés) puedes usarla desde el teléfono, solo para ti.
 
 Más sobre esto en la [guía completa](docs/guide.es.md#uso-con-un-asistente-de-ia).
 

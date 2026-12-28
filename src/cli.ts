@@ -2,7 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { basename, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { ask, exchange, startDaemon } from "./ask.ts";
-import type { Options } from "./config.ts";
+import { forServer, type Options } from "./config.ts";
 import { type Canceling, cleanWords, type Command, isBook, isCommand, isList, isSlots, isWords, type PortalLine, type Sent, type Status } from "./daemon.ts";
 import { CHANGING, codeOf, CUT_OFF, ERRORS, messageOf, SaludError } from "./errors.ts";
 import { hasQuestion, readQuestion } from "./files.ts";
@@ -109,6 +109,8 @@ WITH AN AI PROGRAM
       Like salud login, but an AI program on this Mac may then read your record, and book or cancel a visit for you.
   salud mcp
       For that AI program, which starts it by itself.
+  salud serve
+      To use salud from your phone or from the web, through this computer. Without anything else it explains how.
 
 IF SOMETHING DOES NOT WORK
 
@@ -134,7 +136,7 @@ const tidy = (word: string) => word
 
 const NOTHING = "This time the tool has booked nothing.";
 /** While an earlier booking is open, NOTHING would read like the answer about that one. */
-const stoppedText = ({ base }: Options) => (hasQuestion(base) ? "Stopped." : `Stopped. ${NOTHING}`);
+const stoppedText = (options: Options) => (hasQuestion(options) ? "Stopped." : `Stopped. ${NOTHING}`);
 const say = (text: string) => process.stdout.write(`${text}\n`);
 const tell = (text: string) => process.stderr.write(`${text}\n`);
 /** What is enough to read once, also where one command asks several things. */
@@ -146,6 +148,7 @@ const sayWindow = (text: string) => { say(text); if (text.includes("Chrome windo
 export async function main(typedArgs: string[], options: Options): Promise<number> {
   const args = typedArgs.map(tidy);
   try {
+    if (args[0] === "serve") return await (await import("./serve.ts")).serveCommand(typedArgs.slice(1), forServer(options));
     if (process.platform !== "darwin") throw new SaludError("unsupported");
     const command = args.join(" ");
     if (["", "help", "--help", "-h"].includes(command)) return say(named(HELP)), 0;
@@ -161,8 +164,8 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     if (command === "mcp") return (await import("./mcp.ts")).serve(options), 0;
     // Somebody who can answer questions gets the booking step by step. A script gets the list.
     const asks = process.stdin.isTTY && process.stdout.isTTY;
-    if (command === "book" && (!asks || hasQuestion(options.base))) {
-      if (!hasQuestion(options.base)) return say(messageOf(new SaludError("no_booking"))), 0;
+    if (command === "book" && (!asks || hasQuestion(options))) {
+      if (!hasQuestion(options)) return say(messageOf(new SaludError("no_booking"))), 0;
       await settle(options);
       return say(named("Settled. To book another visit: salud book")), 0;
     }
@@ -178,7 +181,7 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     if (section) return portal(["open", section], options).catch((e: unknown) => { tell(`salud: ${named(messageOf(e))}`); return ERRORS[codeOf(e)][0]; });
     // Once a slot is ready, "book" turns this into "booking_unknown".
     tell(codeOf(error) === "cancelled" && /^(slots|book)$/.test(args[0]!) ? `\n${stoppedText(options)}` : `salud: ${named(messageOf(error))}`);
-    if (/^(blocked|page_changed|temporary|other_site|session_closed|session_expired)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !hasQuestion(options.base)) tell(NOTHING);
+    if (/^(blocked|page_changed|temporary|other_site|session_closed|session_expired)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !hasQuestion(options)) tell(NOTHING);
     if (args[0] === "cancel" && /^(page_changed|list_changed)$/.test(codeOf(error))) tell("Nothing was cancelled.");
     if (codeOf(error) === "no_link" && /^(slots|book)$/.test(args[0]!)) tell("Your centre may not offer online booking in La Meva Salut.");
     const seen = error instanceof SaludError && error.seen;
@@ -355,7 +358,7 @@ async function settle(options: Options): Promise<void> {
   const list = (all: string[][]) => all.map((v) => `\n   ${v.map(line).join("\n   ")}\n`).join("");
   sayWindow(`Upcoming appointments of ${line(person.name)}${whole ? "" : " (PARTIAL: see the rest in the Chrome window)"}\n${list(visits) || "\n   La Meva Salut shows none.\n"}`);
   if (site) sayWindow(`On your centre's older booking site\n${site === "unread" ? `\n${SITE.unread}\n` : site.length ? `(the same visit can be in both lists)\n${list(site)}` : `\n${SITE.empty}\n`}`);
-  const prepared = new Date(readQuestion(options.base).time).toLocaleString("en-GB");
+  const prepared = new Date(readQuestion(options).time).toLocaleString("en-GB");
   const answer = await prompt(`You started a booking on ${prepared}, which is not the day of the visit, and the tool does not know whether it went through. If it was for another person, open that person's record first.
 La Meva Salut can go on showing an older list for about five minutes, and can leave out appointments without a word.
 If you know now whether that visit is booked, type the word settled. You know it if you see it in a list of your visits, or if your centre told you.
@@ -370,9 +373,9 @@ const SENDS = "La Meva Salut will receive the reason you chose. It may record th
 async function book(name: Command, options: Options): Promise<number> {
   const prepare = async () => {
     tell(`${once(EMERGENCY)}${once(SENDS)}Preparing the booking. This can take three minutes or more. Nothing is booked before you say yes. Please leave the Chrome window alone.`);
-    const before = hasQuestion(options.base);
+    const before = hasQuestion(options);
     return (await ask(name, options).catch((error: unknown) => {
-      if (before || !hasQuestion(options.base)) throw error;
+      if (before || !hasQuestion(options)) throw error;
       // The slot was already chosen, and may be on screen.
       tell(`\nsalud: ${named(messageOf(error))}`);
       throw new SaludError("booking_unknown");

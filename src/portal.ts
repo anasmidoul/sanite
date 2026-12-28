@@ -152,6 +152,7 @@ export class Portal implements Driver {
   }
 
   async #attach(): Promise<void> {
+    await this.#chrome.live?.rest(this.#session ? undefined : this.#tab);
     if (this.#session) return;
     this.#session = (await this.#chrome.send("Target.attachToTarget", { targetId: this.#tab, flatten: true })).sessionId as string;
     await this.#chrome.send("Emulation.setFocusEmulationEnabled", { enabled: true }, this.#session);

@@ -261,7 +261,9 @@ export function page(q: PageQuery, words: PageWords): unknown {
       const chosen = (real as unknown as HTMLSelectElement).selectedOptions[0];
       line += ` ${OWN}${number}: choose ${name} = ${tidy(chosen?.text ?? "") || "nothing yet"}${state}. It can be: ${options.slice(0, 60).join(" | ")}${options.length > 60 ? ` | and ${options.length - 60} more` : ""}] `;
     } else if (isField && !choice) {
-      const value = tidy(real.value ?? real.textContent ?? "");
+      // A code that the patient got by SMS can stand here, typed by themselves in the window.
+      const secret = /\b(pin|otp|sms|token|clave|clau|password|c[oó]digo|codi|kodea?)\b|contrase|pasahitz/i.test(name) || /otp|sms|token|one-time|password|(^|[-_ ])pin([-_ ]|$)/i.test(`${real.getAttribute("autocomplete")} ${real.getAttribute("name")} ${real.id}`);
+      const text = tidy(real.value ?? real.textContent ?? ""), value = text && secret ? "(filled in, and not shown: it can be a code)" : text;
       line += ` ${OWN}${number}: write ${name}${value ? ` = ${value}` : ""}${state}] `;
     } else if (children.length > 120 || gaps || inner.length || (children.includes(" / ") && !/^(BUTTON|A)$/.test(el.tagName))) {
       // A whole card that can be pressed: its text is read like any other, and what can be pressed inside it gets a number of its own.

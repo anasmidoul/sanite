@@ -1,8 +1,11 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import type { Options } from "./config.ts";
 import { type ErrorCode, SaludError } from "./errors.ts";
+import type { Live } from "./live.ts";
+import { openProxy } from "./proxy.ts";
 
 /** Hides Chrome, as Cmd-H does. With "next" it does so when Chrome comes back by itself, once and within 50 seconds: a page can take that long to open its tab. The program that had the keyboard gets it back. It needs no permission, and looks at nothing but which program is in front. */
 const HIDE = `ObjC.import("AppKit");
@@ -23,6 +26,9 @@ function run([pid, next]) {
   }
 }`;
 
+/** On a server. Everything goes through the tool's own door, also what Chrome would send to this computer directly. What Chrome does by itself, and no page asked for, is off. */
+const REMOTE = ["--proxy-bypass-list=<-loopback>", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-breakpad", "--password-store=basic", "--window-position=0,0", "--window-size=1280,1000"];
+
 /** A minimal Chrome DevTools Protocol client over --remote-debugging-pipe: NUL-separated JSON. */
 export class Chrome {
   readonly process: ChildProcess;
@@ -42,6 +48,9 @@ export class Chrome {
   /** A question of the browser itself, such as "Are you sure?", that a page waits for. */
   dialog: { type: string; message: string } | undefined;
   onDialog: (() => void) | undefined;
+  /** On a server: what shows the window to the person, and what it hears. True: that was for the person, and the tool does not know it, as on a Mac. */
+  live: Live | undefined;
+  onEvent: ((method: string, params: any, session?: string) => boolean) | undefined;
   /** The documents that came as the answer to a form. Asked for again, their address gives something else. */
   readonly posted = new Set<string>();
 
@@ -75,20 +84,38 @@ export class Chrome {
       download: { default_directory: downloads, prompt_for_download: false },
       savefile: { default_directory: downloads },
       translate: { enabled: false },
+      ...(options.remote ? { webrtc: { ip_handling_policy: "disable_non_proxied_udp" } } : {}), // Video calls go around a proxy.
     }), { mode: 0o600 });
+    const screen = options.remote && process.platform === "linux" ? await Chrome.#screen(`${session}/screen`) : undefined;
     const child = spawn(binary, [
       `--user-data-dir=${profile}`,
       "--remote-debugging-pipe",
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-backgrounding-occluded-windows", // The terminal often covers the window while a page loads.
+      ...(options.remote ? [`--proxy-server=http://127.0.0.1:${await openProxy(options.remote)}`, ...REMOTE] : []),
       ...options.chromeArgs,
       options.startUrl,
-    ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+    ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], ...(screen ? { env: { ...process.env, HOME: session, DISPLAY: screen.name, XAUTHORITY: `${session}/screen` } } : {}) });
+    if (screen) child.once("exit", () => screen.process.kill()).once("error", () => screen.process.kill());
     const chrome = new Chrome(child, options.loadMs);
     const early = await Promise.race([chrome.exited.then(() => true), new Promise<false>((r) => { setTimeout(r, 1000, false); }), new Promise<true>((r) => { child.once("error", () => r(true)); })]);
     if (early) throw new SaludError("chrome_missing");
     return chrome;
+  }
+
+  /**
+   * A server has no screen, so Chrome gets one of its own that exists only in memory. Without a window it would call itself "HeadlessChrome", and it should not have to say anything else than what it is. It ends with Chrome, also after a crash.
+   * Only who can read "file" gets in: whoever reaches a screen sees it and can type on it. The file is one entry of Xauthority, for any address and any number: 65535, no address, no number, the name, the secret, each after its length.
+   */
+  static async #screen(file: string): Promise<{ name: string; process: ChildProcess }> {
+    try { mkdirSync("/tmp/.X11-unix", { mode: 0o1777 }); } catch { /* it is there */ }
+    const part = (bytes: Buffer) => Buffer.concat([Buffer.from([bytes.length >> 8, bytes.length & 255]), bytes]);
+    writeFileSync(file, Buffer.concat([Buffer.from([255, 255, 0, 0, 0, 0]), part(Buffer.from("MIT-MAGIC-COOKIE-1")), part(randomBytes(16))]), { mode: 0o600 });
+    const process = spawn("/usr/bin/Xvfb", ["-displayfd", "3", "-screen", "0", "1400x1100x24", "-nolisten", "tcp", "-nolisten", "local", "-auth", file, "-terminate"], { stdio: ["ignore", "ignore", "ignore", "pipe"] });
+    const number = await new Promise<string>((resolve) => { let text = ""; process.once("error", () => resolve("")).once("exit", () => resolve("")); (process.stdio[3] as Readable).on("data", (d: Buffer) => { text += d; if (text.endsWith("\n")) resolve(text.trim()); }); });
+    if (!number) throw new SaludError("chrome_missing");
+    return { name: `:${number}`, process };
   }
 
   /** Takes Chrome out of sight. "next": it is hidden now, and what follows can bring it back, such as a page that opens a tab. */
@@ -128,7 +155,7 @@ export class Chrome {
       from = end + 1;
       // Events are dropped, because their addresses could hold login codes. This one carries no address, and of the ones in #note only numbers, a time, whether a form was sent and the browser's own question are kept.
       if (message.method === "Page.lifecycleEvent" && message.params.name === "networkIdle") this.idle.set(message.params.loaderId, Date.now());
-      this.#note(message.method, message.params);
+      if (message.method && !this.onEvent?.(message.method, message.params, message.sessionId)) this.#note(message.method, message.params);
       const waiter = this.#waiting.get(message.id);
       if (!waiter) continue;
       this.#waiting.delete(message.id);

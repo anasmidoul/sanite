@@ -264,6 +264,7 @@ export class Lms {
   /** While the tool is attached, a page behind another tab or in a hidden window goes on as if it were in sight. Otherwise Chrome would nearly stop it. */
   async #attach(): Promise<void> {
     if (this.#session) return;
+    await this.#chrome.live?.rest(this.#tab);
     this.#session = (await this.#chrome.send("Target.attachToTarget", { targetId: this.#tab, flatten: true })).sessionId as string;
     await this.#chrome.send("Emulation.setFocusEmulationEnabled", { enabled: true }, this.#session);
   }

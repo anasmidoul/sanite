@@ -1,4 +1,6 @@
-import { forRegion, PRODUCTION } from "./config.ts";
+import { forRegion, forServer, PRODUCTION } from "./config.ts";
 import { runDaemon } from "./daemon.ts";
 
-await runDaemon(forRegion(PRODUCTION, process.argv[2]));
+const [, , region, serves] = process.argv;
+const options = forRegion(PRODUCTION, region || undefined);
+await runDaemon(serves ? forServer(options) : options);

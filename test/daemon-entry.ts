@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
-import { forRegion } from "../src/config.ts";
+import { forRegion, forServer } from "../src/config.ts";
 import { runDaemon } from "../src/daemon.ts";
 
-await runDaemon(forRegion(JSON.parse(readFileSync(process.argv[2]!, "utf8")), process.argv[3]));
+const [, , file, region, serves] = process.argv;
+const options = forRegion(JSON.parse(readFileSync(file!, "utf8")), region || undefined);
+await runDaemon(serves ? forServer(options) : options);
