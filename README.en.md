@@ -4,7 +4,7 @@
 
 **Your public health portal in Spain, in your AI assistant or in your terminal.**
 
-`sanite` is a free, open-source program for macOS. You log in by hand at the portal of your region, in a normal Chrome window.
+Sanite is a free, open-source program for macOS. You log in by hand at the portal of your region, in a normal Chrome window.
 Then you can ask for your medicines, visits, reports and lab results, and in most regions book or cancel a visit.
 
 It works on your own Mac. It has no server and no account, it never asks for your password, and it keeps no health data after you log out.
@@ -107,19 +107,19 @@ default_tools_approval_mode = "prompt"
 Paste this into an AI that can run commands on your Mac, such as Cursor, Antigravity or Copilot in VS Code:
 
 ```text
-Read https://raw.githubusercontent.com/anasmidoul/sanite/main/docs/install-with-ai.md and install sanite on my Mac by following its instructions.
+Read https://raw.githubusercontent.com/anasmidoul/sanite/main/docs/install-with-ai.md and install Sanite on my Mac by following its instructions.
 ```
 
 Read what it asks before you say yes. A chat on a website or on a phone cannot install it.
 
 ## With an AI assistant
 
-`sanite` has an [MCP](https://modelcontextprotocol.io) server inside, for AI programs that run on your Mac.
+Sanite has an [MCP](https://modelcontextprotocol.io) server inside, for AI programs that run on your Mac.
 
 Then just ask: "I'm in Madrid. Show me my next visits". A Chrome window opens, you log in, and the AI goes on. In most regions you tell the AI when you are in.
 
 - **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms.
-- **It can really book and cancel visits.** It is told to show you the visit and wait for your yes, but `sanite` cannot check that it did. Read what your AI program asks
+- **It can really book and cancel visits.** It is told to show you the visit and wait for your yes, but Sanite cannot check that it did. Read what your AI program asks
   before each step, and never choose to always allow `send_booking`, `cancel_visit`, `press_button` or `write_in_page`.
 - A phone cannot use it by itself: the program runs on your Mac.
 

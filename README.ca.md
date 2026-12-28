@@ -4,7 +4,7 @@
 
 **El teu portal públic de salut a Espanya, al teu assistent d'IA o al teu terminal.**
 
-`sanite` és un programa gratuït i de codi obert per a macOS. Inicies la sessió a mà al portal de la teva comunitat, en una finestra normal de Chrome.
+Sanite és un programa gratuït i de codi obert per a macOS. Inicies la sessió a mà al portal de la teva comunitat, en una finestra normal de Chrome.
 Després pots demanar els teus medicaments, visites, informes i analítiques i, a la majoria de comunitats, reservar o anul·lar una visita.
 
 Funciona al teu propi Mac. No té servidor ni compte, no et demana mai la contrasenya i no conserva cap dada de salut quan tanques la sessió.
@@ -109,19 +109,19 @@ default_tools_approval_mode = "prompt"
 Enganxa això a una IA que pugui executar ordres al teu Mac, com Cursor, Antigravity o Copilot a VS Code:
 
 ```text
-Llegeix https://raw.githubusercontent.com/anasmidoul/sanite/main/docs/install-with-ai.md i instal·la sanite al meu Mac seguint les seves instruccions.
+Llegeix https://raw.githubusercontent.com/anasmidoul/sanite/main/docs/install-with-ai.md i instal·la Sanite al meu Mac seguint les seves instruccions.
 ```
 
 Llegeix el que et pregunti abans de dir que sí. Un xat en un web o al telèfon no el pot instal·lar.
 
 ## Amb un assistent d'IA
 
-`sanite` porta a dins un servidor [MCP](https://modelcontextprotocol.io), per als programes d'IA que funcionen al teu Mac.
+Sanite porta a dins un servidor [MCP](https://modelcontextprotocol.io), per als programes d'IA que funcionen al teu Mac.
 
 Després només has de preguntar: «Soc de Madrid. Ensenya'm les meves properes visites». S'obre una finestra de Chrome, inicies la sessió i la IA continua. A la majoria de les comunitats li dius a la IA quan has entrat.
 
 - **El que llegeix la IA surt del teu Mac.** Va a l'empresa que gestiona la IA, amb les condicions d'aquella empresa.
-- **Pot reservar i anul·lar visites de debò.** Se li diu que et mostri la visita i esperi el teu sí, però `sanite` no pot comprovar que ho hagi fet. Llegeix el que et pregunta el teu programa d'IA
+- **Pot reservar i anul·lar visites de debò.** Se li diu que et mostri la visita i esperi el teu sí, però Sanite no pot comprovar que ho hagi fet. Llegeix el que et pregunta el teu programa d'IA
   abans de cada pas, i no triïs mai que `send_booking`, `cancel_visit`, `press_button` o `write_in_page` estiguin sempre permesos.
 - Un telèfon no la pot fer servir tot sol: el programa funciona al teu Mac.
 

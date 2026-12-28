@@ -19,7 +19,7 @@ Un programa gratuito, abierto y no oficial para Mac.
 
 Le preguntas a tu IA «¿qué dice mi última analítica?». Se abre una ventana de Chrome, inicias sesión tú en el portal de tu comunidad, y la IA lo lee y te contesta. No tienes que descargar ni adjuntar ningún informe.
 
-`sanite` funciona en tu propio Mac: es un servidor [MCP](https://modelcontextprotocol.io) para tu IA y también un comando para el terminal. No tiene servidor en internet ni cuenta, nunca te pide la contraseña y no conserva ningún dato de salud cuando cierras la sesión. Lo que lee tu IA sí va a la empresa que la gestiona.
+Sanite funciona en tu propio Mac: es un servidor [MCP](https://modelcontextprotocol.io) para tu IA y también un comando para el terminal. No tiene servidor en internet ni cuenta, nunca te pide la contraseña y no conserva ningún dato de salud cuando cierras la sesión. Lo que lee tu IA sí va a la empresa que la gestiona.
 
 > **No oficial.** Ningún servicio de salud ni gobierno ha hecho, aprobado ni respaldado este proyecto. No da consejos médicos.
 > Si algo de aquí y tu portal no coinciden, el que tiene razón es el portal.
@@ -76,7 +76,7 @@ default_tools_approval_mode = "prompt"
 Pega esto en una IA que pueda ejecutar comandos en tu Mac, como Cursor, Antigravity o Copilot en VS Code:
 
 ```text
-Lee https://raw.githubusercontent.com/anasmidoul/sanite/main/docs/install-with-ai.md e instala sanite en mi Mac siguiendo sus instrucciones.
+Lee https://raw.githubusercontent.com/anasmidoul/sanite/main/docs/install-with-ai.md e instala Sanite en mi Mac siguiendo sus instrucciones.
 ```
 
 Lee lo que te pregunte antes de decir que sí. Un chat en una web o en el teléfono no puede instalarlo.
@@ -128,12 +128,12 @@ Qué puede y qué no puede hacer cada portal está en la [guía completa](docs/g
 
 ## Con un asistente de IA
 
-`sanite` lleva dentro un servidor [MCP](https://modelcontextprotocol.io), para los programas de IA que funcionan en tu Mac.
+Sanite lleva dentro un servidor [MCP](https://modelcontextprotocol.io), para los programas de IA que funcionan en tu Mac.
 
 Después solo tienes que preguntar: «Soy de Madrid. Enséñame mis próximas citas». Se abre una ventana de Chrome, inicias sesión y la IA sigue. En la mayoría de las comunidades le dices a la IA cuándo has entrado.
 
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa.
-- **Puede pedir y anular citas de verdad.** Se le indica que te muestre la cita y espere tu sí, pero `sanite` no puede comprobar que lo haya hecho. Lee lo que te pregunta tu programa de IA
+- **Puede pedir y anular citas de verdad.** Se le indica que te muestre la cita y espere tu sí, pero Sanite no puede comprobar que lo haya hecho. Lee lo que te pregunta tu programa de IA
   antes de cada paso, y no elijas nunca que `send_booking`, `cancel_visit`, `press_button` o `write_in_page` estén siempre permitidos.
 - Un teléfono no puede usarla por sí solo: el programa funciona en tu Mac.
 
