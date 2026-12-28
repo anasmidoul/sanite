@@ -4,7 +4,7 @@ import type { Control } from "../src/page.ts";
 import { risk, riskyChoice } from "../src/regions.ts";
 import { drawPage } from "../src/pictures.ts";
 import { type Answer, client, read, sleep, until } from "./harness.ts";
-import { pdf, TABLE } from "./pdfs.ts";
+import { at, pdf, TABLE } from "./pdfs.ts";
 import { FILES } from "./portal.ts";
 import { small as world } from "./region.ts";
 
@@ -186,7 +186,7 @@ describe("the engine for other regions", { concurrency: 2 }, () => {
   }, { inside: "^portal\\.test/never" }, false));
 
   test("an AI gets a document whose text is refused as pictures of its pages, all of them", () => world({
-    "a.pdf": FILES.unclear, "long.pdf": FILES.long, "bad.pdf": Buffer.from("%PDF-1.4 nothing"), "good.pdf": pdf([TABLE]),
+    "a.pdf": FILES.unclear, "long.pdf": FILES.long, "bad.pdf": FILES.before, "good.pdf": pdf([TABLE]), "many.pdf": pdf(Array.from({ length: 60 }, () => TABLE + Array.from({ length: 30 }, (_, k) => at(40, 200 + 12 * k, `Comentari ${k}: ${"zimbrina ".repeat(8)}`)).join(""))),
     "text.html": `${"<p>Zimbrina 7,35 mg/dL y más palabras para llenar</p>".repeat(700)}<iframe src="/long.pdf" width="600" height="800"></iframe>`,
   }, async (w) => {
     await w.login("yes");
@@ -194,7 +194,7 @@ describe("the engine for other regions", { concurrency: 2 }, () => {
     const pictures = (answer: Answer) => answer.content.flatMap((c) => (c.type === "image" ? [c.data!] : []));
     await client(w, async (call) => {
       /** The pictures of this answer, and of all after it. */
-      const all = async (answer: Answer) => { const found = pictures(answer); for (let start = read(answer).nextStart; start; ) { const next = await call("read_page", { start }); assert.match(read(next).how, /Read them yourself/); found.push(...pictures(next)); start = read(next).nextStart; } return found; };
+      const all = async (answer: Answer) => { const found = pictures(answer); for (let start = read(answer).nextStart; start; ) { const next = await call("read_page", { start }); assert.match(read(next).how, /Read them yourself/); assert.deepEqual([read(next).sessionStarted, read(next).region], [read(answer).sessionStarted, "invented"]); found.push(...pictures(next)); start = read(next).nextStart; } return found; };
       const one = await call("open_part", { part: "reports" });
       assert.deepEqual(pictures(one), await drawn(FILES.unclear));
       assert.match(read(one).how, /Read them yourself[^]*Do not ask them to open, download, photograph or attach/);
@@ -218,6 +218,18 @@ describe("the engine for other regions", { concurrency: 2 }, () => {
       assert.match(JSON.stringify(read(good).document), /7,35/);
       assert.deepEqual([pictures(good), read(good).how], [[], undefined]);
       assert.doesNotMatch(good.content[0]!.text, /--window/);
+      // The rest of a document, as text or as pictures, only in the session that opened it.
+      for (const [part, drawn] of [["summary", false], ["labs", true]]) {
+        const { nextStart } = read(await call("open_part", { part }));
+        const next = read(await call("read_page", { start: nextStart }));
+        assert.equal(nextStart.includes("."), drawn);
+        assert.equal(next.sessionStarted, read(await call("session_status")).sessionStarted);
+        await w.run("logout");
+        await w.login("yes");
+        const other = await call("read_page", { start: nextStart });
+        assert.ok(other.isError);
+        assert.match(other.content[0]!.text, /this is another session\. Nothing is shown/);
+      }
     });
-  }, { sections: Object.fromEntries(Object.entries({ reports: "a.pdf", labs: "long.pdf", meds: "text.html", appointments: "bad.pdf", vaccines: "good.pdf" }).map(([k, v]) => [k, { url: `https://portal.test/${v}` }])) }, false));
+  }, { sections: Object.fromEntries(Object.entries({ reports: "a.pdf", labs: "long.pdf", meds: "text.html", appointments: "bad.pdf", vaccines: "good.pdf", summary: "many.pdf" }).map(([k, v]) => [k, { url: `https://portal.test/${v}` }])) }, false));
 });

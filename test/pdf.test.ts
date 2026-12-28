@@ -103,6 +103,11 @@ test("half a report is not a report", async () => {
   await refused("pdf_broken", read([long], { squeeze: (d) => d.subarray(0, 0.6 * d.length) }));
   // A corrected version was added at the end, and the end is missing.
   await refused("pdf_broken", readPdf(new Uint8Array(Buffer.concat([pdf([TABLE]), Buffer.from("\n7 0 o")]))));
+  // That a later page is damaged says more than that an earlier one, or the whole, is not clear.
+  let pages = 0;
+  for (const first of [TABLE + at(250, 180, "7", 10, "F3"), picture(0, 0, 595, 842), TABLE + at(252, 132, "9,99")]) await refused("pdf_broken", read([first, TABLE, long], { squeeze: (d) => (pages++ % 3 === 2 ? d.subarray(0, 0.6 * d.length) : d) }));
+  // A few kilobytes that unpack into millions of instructions would take gigabytes of memory.
+  for (const many of ["0 0 5 5 re f\n", "BT /F1 9 Tf (a) Tj ET\n"]) await refused("pdf_broken", read([TABLE + many.repeat(200_000)], { squeeze: (d) => d }));
   await refused("pdf_broken", read([TABLE], { part: "99 0 R" })); // A page in two parts, one of them missing.
 });
 

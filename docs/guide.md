@@ -101,7 +101,7 @@ tool shows **no values at all** when
 - the file is damaged, cut short, locked with a password or larger than 20 MB (25).
 
 The original then opens in the Chrome window. With exit code 24, the message ends with the number of the check that stopped the tool, such as `(check 12)`. It says
-nothing about your report: write it when you report the problem. An AI program gets [pictures of the pages](#use-with-an-ai-assistant) instead.
+nothing about your report: write it when you report the problem. With 23 and 24, an AI program gets [pictures of the pages](#use-with-an-ai-assistant) instead.
 
 `salud reports 1 --window` opens the original at once. Do that too before you rely on a value: colours, drawings, ticked boxes and
 pictures are not printed. Text that the page hides behind a shape or a picture, in white or by cutting it off **is** printed in full,
@@ -316,7 +316,7 @@ salud login --ai
 - The AI can ask for the session status, any list that `salud` can show you, a report, and free slots.
 - **If the text of a report cannot be read for certain, or the report is a scan, the AI gets its pages as pictures** and reads them itself. You need not open, download or send anything. macOS draws the pages out of sight, in memory, and `salud` writes no file for it. Your AI program may keep the pictures with the conversation.
   In a test with invented reports, Claude Sonnet copied nearly every value correctly, also from clean scans. It made mistakes where two columns touch, and many in a very faint scan. `salud` measures how faint a page is and warns the AI, but an AI can still get a value wrong: compare those that matter with the original.
-  Only a file that is damaged, locked with a password or larger than 20 MB still gives the AI nothing.
+  The AI gets no values if the file is damaged, cut short, locked with a password or larger than 20 MB, or if macOS cannot draw any of its pages or there is nothing on them. A damaged file can hold an older version of the report, or lack rows. If macOS cannot draw only some of the pages, or the print is faint or very small, the tool tells the AI so.
 - **It can really book a primary care visit for you**, in two steps: it chooses the slot, and then it presses the last button. On the [older booking site](#the-older-booking-site) it also gives the reason, which must be in your own words. It can also **cancel a visit**. Before each of the two it has to show you exactly that visit, ask you "are you sure?" and wait for your yes, but the tool cannot check that it really did.
   AI programs normally ask you before such a step: read that question, and never choose to always allow `send_booking` or `cancel_visit`. An AI program can only send what an AI program prepared, once, and only if it names exactly that reason, day and hour again. It can also leave that one unsent, if you change your mind. It can never send or drop a booking that you prepared. While a booking or a
   request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. It does not notice other

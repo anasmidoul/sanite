@@ -113,6 +113,10 @@ export const FILES = {
   scan: pdf([picture(0, 0, 595, 842)]), broken: Buffer.from("%PDF-1.4 trencat"), unclear: pdf([TABLE + at(250, 180, "7,35", 10, "F3")]),
   /** Refused, and longer than one answer: every page says which one it is, in letters that fill it. */
   long: pdf(Array.from({ length: 9 }, (_, i) => TABLE + at(250, 180, "7,35", 10, "F3") + at(40, 20, `Pagina ${i + 1}`) + Array.from({ length: 60 }, (_, k) => at(40, 200 + 10 * k, `${"Zimbrina 7,35 mg/dL ".repeat(5)}${i * 60 + k}`, 7)).join(""))),
+  /** The end of the file is missing, and with it the correction of a value: what is left opens as the version before that. */
+  before: Buffer.concat([pdf([TABLE + at(250, 180, "7,35", 10, "F3")]), Buffer.from("\n7 0 obj\n<</Length 9000>>stream\nBT")]),
+  /** Refused for its first page, and its second one is cut short. */
+  cut: ((pages = 0) => pdf([TABLE + at(250, 180, "7,35", 10, "F3"), Array.from({ length: 40 }, (_, k) => at(40, 60 + 15 * k, `Zimbrina ${k} 7,35`)).join("")], { squeeze: (d) => (pages++ ? d.subarray(0, 0.6 * d.length) : d) }))(),
   /** Only its second page has something on it. */
   faint: pdf([`.7 g ${TABLE}${at(250, 180, "7,35", 10, "F3")}`]), late: pdf(["", TABLE + at(250, 180, "7,35", 10, "F3")]), empty: pdf([""]),
 };

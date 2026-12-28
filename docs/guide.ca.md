@@ -103,7 +103,7 @@ L'eina **no mostra cap valor** quan
 - el fitxer està malmès, incomplet, protegit amb contrasenya o fa més de 20 MB (25).
 
 Llavors s'obre l'original a la finestra de Chrome. Amb el codi de sortida 24, el missatge acaba amb el número de la comprovació que ha aturat l'eina, com ara `(check 12)`. No diu
-res del teu informe: escriu-lo quan informis del problema. Un programa d'IA rep en lloc seu [imatges de les pàgines](#ús-amb-un-assistent-dia).
+res del teu informe: escriu-lo quan informis del problema. Amb 23 i 24, un programa d'IA rep en lloc seu [imatges de les pàgines](#ús-amb-un-assistent-dia).
 
 `salud reports 1 --window` obre l'original directament. Fes-ho també abans de refiar-te d'un valor: els colors, els dibuixos, les caselles marcades i
 les imatges no surten. El text que la pàgina amaga darrere d'una forma o d'una imatge, escrivint-lo en blanc o tallant-lo, **sí que** surt sencer,
@@ -318,7 +318,7 @@ salud login --ai
 - La IA pot demanar l'estat de la sessió, qualsevol llista que `salud` et pugui mostrar a tu, un informe i les hores lliures.
 - **Si el text d'un informe no es pot llegir amb certesa, o l'informe és escanejat, la IA rep les seves pàgines com a imatges** i les llegeix ella mateixa. No has d'obrir, descarregar ni enviar res. macOS dibuixa les pàgines sense que es vegi res, a la memòria, i `salud` no escriu cap fitxer per a això. El teu programa d'IA pot desar les imatges amb la conversa.
   En una prova amb informes inventats, Claude Sonnet va copiar bé gairebé tots els valors, també d'escanejos nítids. Es va equivocar on dues columnes es toquen, i moltes vegades en un escaneig molt pàl·lid. `salud` mesura si una pàgina és molt pàl·lida i avisa la IA, però una IA es pot equivocar igualment: compara amb l'original els valors que importen.
-  Només un fitxer malmès, protegit amb contrasenya o de més de 20 MB segueix sense donar res a la IA.
+  La IA no rep cap valor si el fitxer està malmès, incomplet, protegit amb contrasenya o fa més de 20 MB, o si macOS no pot dibuixar cap de les seves pàgines o no hi ha res. Un fitxer malmès pot contenir una versió anterior de l'informe, o li poden faltar files. Si macOS no pot dibuixar només algunes de les pàgines, o la lletra és molt pàl·lida o molt petita, l'eina ho diu a la IA.
 - **Pot reservar de debò una visita d'atenció primària per tu**, en dos passos: tria l'hora, i després prem l'últim botó. Al [web de reserva més antic](#el-web-de-reserva-més-antic) també hi posa el motiu, que ha de ser amb les teves paraules. També pot **anul·lar una visita**. Abans de cada una de les dues coses t'ha de mostrar exactament aquella visita, preguntar-te si n'estàs segur i esperar el teu sí, però l'eina no pot comprovar que ho hagi fet de debò.
   Normalment, els programes d'IA et pregunten abans d'un pas així: llegeix aquella pregunta, i no triïs mai que `send_booking` o `cancel_visit` estiguin sempre permesos. Un programa d'IA només pot enviar el que ha preparat un programa d'IA, una vegada, i només si torna a dir exactament aquell motiu, aquell dia i aquella hora. També la pot deixar sense enviar, si canvies d'idea. No pot enviar ni deixar mai una reserva que hagis preparat tu. Mentre hi ha a la pantalla una reserva, o una
   sol·licitud que escrius tu, l'eina rebutja qualsevol altra cosa que demani la IA, fins que s'hagi enviat o hagis marxat d'aquella pàgina amb «Sortir» («Salir») i, si has fet servir `salud book`, hagis premut Enter al terminal. L'eina no s'adona d'altres
