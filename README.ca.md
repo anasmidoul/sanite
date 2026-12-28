@@ -104,6 +104,16 @@ tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
 
+### Qualsevol altra IA
+
+Enganxa això a una IA que pugui executar ordres al teu Mac, com Cursor, Antigravity o Copilot a VS Code:
+
+```text
+Llegeix https://salud-cli.vercel.app i instal·la salud al meu Mac seguint les seves instruccions per a assistents d'IA.
+```
+
+Llegeix el que et pregunti abans de dir que sí. Un xat en un web o al telèfon no el pot instal·lar.
+
 ## Amb un assistent d'IA
 
 `salud` porta a dins un servidor [MCP](https://modelcontextprotocol.io), per als programes d'IA que funcionen al teu Mac.
