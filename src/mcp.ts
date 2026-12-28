@@ -387,7 +387,7 @@ export function serve(options: Options): void {
       let unread: string | undefined, drawn: Awaited<ReturnType<typeof pictures>> | undefined;
       const pages = file && await readPdf(new Uint8Array(file)).catch(async (error: unknown) => {
         drawn = await pictures(file, list(here), options, undefined, "Call read_page").catch(() => undefined);
-        if (!drawn) unread = `A document opened, and the tool shows nothing of it: ${explain(error)}`;
+        if (!drawn) unread = `A document opened, and the tool shows nothing of it: ${explain(error).replace(ORIGINAL, "The patient can see it in the Chrome window.")}`;
         return undefined;
       });
       const items = [...seen.lines.map((text) => ({ text })), ...(pages ?? []).map(({ lines, sideways, pictures }, i) => ({ page: i + 1, lines, ...(sideways.length ? { writtenSideways: sideways } : {}), picturesNotShown: pictures }))];
