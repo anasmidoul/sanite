@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { read, until } from "./harness.ts";
+import { read, sleep, until } from "./harness.ts";
 import { SECRET } from "./portal.ts";
 import { RegionWorld } from "./region.ts";
 import { Phone, Remote } from "./remote.ts";
@@ -198,6 +198,21 @@ test("another region: the patient says that they are in, and a login that the po
     await phone.sees("document.getElementById('host')?.textContent.startsWith('portal.localhost:') && document.getElementById('screen').width > 300");
     assert.equal(read(await ai.call("show_window", { away: true })).outcome, "hidden");
     await phone.sees("!document.getElementById('end').hidden");
+    await ai.close();
+  } finally { await phone.close(); await r.close(); }
+});
+
+test("an open session that nobody uses ends by itself", { timeout: 120_000 }, async () => {
+  const r = await Remote.create({}, { idleMs: 9_000 }), { w } = r, phone = await Phone.open(w);
+  try {
+    const ai = await r.connect(phone);
+    await r.loggedIn(ai, phone);
+    await sleep(5_000);
+    read(await ai.call("list_prescriptions")); // That counts as use.
+    await sleep(5_000);
+    assert.notDeepEqual(w.chromes(), []);
+    await until(() => !w.chromes().length && !existsSync(`${w.base}/session`), 30_000);
+    assert.match((await ai.call("list_prescriptions")).content[0]!.text, /No session is open/);
     await ai.close();
   } finally { await phone.close(); await r.close(); }
 });

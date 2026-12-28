@@ -12,7 +12,7 @@ import { type ErrorCode, ERRORS, SaludError } from "../src/errors.ts";
 import { elsewhere, explain, salud } from "../src/mcp.ts";
 import { Door, hasKey, newKey } from "../src/oauth.ts";
 import { isFar } from "../src/proxy.ts";
-import { serveCommand, serveHttp } from "../src/serve.ts";
+import { serveCommand, serveHttp, WindowLink } from "../src/serve.ts";
 import { fake } from "./harness.ts";
 
 const CLAUDE = "https://claude.ai/api/mcp/auth_callback", ORIGIN = "https://mine.example";
@@ -171,6 +171,33 @@ test("over http: what is refused before anything reads it", async () => {
     for (let i = 0; i < 7; i++) for (const { status } of await Promise.all(Array.from({ length: 100 }, () => http(port, "/", { headers: { "x-forwarded-for": "3.3.3.3" } })))) seen.add(status);
     assert.deepEqual([...seen], [404, 429]);
   } finally { await stop(); rmSync(base, { recursive: true }); }
+});
+
+test("a link to the window: ten minutes, one browser, one link", async () => {
+  mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  try {
+    const links = new WindowLink(forServer({ ...PRODUCTION, serveBase: "/nowhere" }), ORIGIN), token = (link?: string) => link!.split("/").at(-1)!;
+    const ask = (link: string, method = "GET", cookie = "", what?: string) => links.answer(new Request(link, { method, headers: { cookie } }), token(link), what);
+    const one = links.link(false)!;
+    assert.equal(links.link(false), one, "the same, until somebody opens it");
+    const two = links.link(true)!;
+    assert.deepEqual([(await ask(one)).status, (await ask(two)).status], [410, 200]);
+    const opened = await ask(two, "POST"), cookie = opened.headers.get("set-cookie")!.split(";")[0]!;
+    assert.equal(opened.status, 303);
+    assert.equal(links.link(false), undefined, "somebody looks");
+    assert.deepEqual([(await ask(two)).status, (await ask(two, "POST")).status, (await ask(two, "GET", cookie)).status], [403, 403, 200]);
+    mock.timers.tick(9.9 * 60_000);
+    assert.equal((await ask(two, "GET", cookie)).status, 200);
+    mock.timers.tick(0.2 * 60_000);
+    for (const what of [undefined, "live", "do", "end"]) assert.equal((await ask(two, "GET", cookie, what)).status, 410);
+    assert.notEqual(links.link(false), two);
+  } finally { mock.timers.reset(); }
+});
+
+test("a session on a server never lasts longer than the portals keep one, and has a folder of its own", () => {
+  const { totalMs, idleMs, base, remote } = forServer(PRODUCTION);
+  assert.deepEqual([totalMs, idleMs, remote], [60 * 60_000, 15 * 60_000, { near: [], far: true }]);
+  assert.notEqual(base, PRODUCTION.base);
 });
 
 test("which addresses are out in the world", () => {

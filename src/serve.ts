@@ -36,7 +36,7 @@ function limiter(most: number, ms: number) {
 interface OneLink { token: string; until: number; cookie?: string; socket?: Socket | undefined; tell?: () => void; timer: NodeJS.Timeout }
 
 /** The link to the window of Chrome. There is one at a time. The first browser that opens it gets a cookie, and only that one gets in. */
-class WindowLink {
+export class WindowLink {
   #options: Options;
   #origin: string;
   #link: OneLink | undefined;
@@ -217,7 +217,8 @@ const HELP = `salud serve: use salud from your phone or from the web, on this co
       It listens at 127.0.0.1:8787. For another place, put it at the end, for example: --listen 127.0.0.1:9000
       Press Ctrl-C to log out and stop.
 
-It is for you alone: do not give the address and the key to anybody else. Read docs/server.md first.`;
+It is for you alone: do not give the address and the key to anybody else. Read this first:
+https://github.com/anasmidoul/salud-cli/blob/main/docs/server.md`;
 
 /** What was typed after "salud serve". */
 export async function serveCommand(args: string[], options: Options): Promise<number> {
