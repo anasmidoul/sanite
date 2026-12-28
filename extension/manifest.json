@@ -1,0 +1,23 @@
+{
+  "manifest_version": "0.3",
+  "name": "salud",
+  "display_name": "Salud",
+  "version": "0.0.0",
+  "description": "Your public health portal in Spain: medicines, visits, reports and lab results. Unofficial",
+  "long_description": "Say in which region of Spain you are and what you want to see. A Chrome window opens at the portal of that region, and you log in there by hand. Then Claude reads what you ask for, and in most regions it can book or cancel a visit, after your yes.\n\nEverything runs on this Mac: there is no server, no account and no password to give. What Claude reads goes to Anthropic, like everything else in a chat.\n\n**Unofficial.** No health service made, approved or supports it. It gives no medical advice. Only Catalonia has been tried with a real login, and only in part, and nobody has yet booked or cancelled a visit with it on a real portal. Never choose to always allow `send_booking`, `cancel_visit`, `press_button` or `write_in_page`.\n\nIt needs Google Chrome.",
+  "author": { "name": "anasmidoul", "url": "https://github.com/anasmidoul" },
+  "repository": { "type": "git", "url": "https://github.com/anasmidoul/salud-cli.git" },
+  "homepage": "https://github.com/anasmidoul/salud-cli",
+  "documentation": "https://github.com/anasmidoul/salud-cli/blob/main/docs/guide.md",
+  "support": "https://github.com/anasmidoul/salud-cli/issues",
+  "license": "MIT",
+  "keywords": ["salud", "salut", "health", "spain"],
+  "privacy_policies": ["https://github.com/anasmidoul/salud-cli/blob/main/docs/guide.md#your-privacy"],
+  "server": {
+    "type": "binary",
+    "entry_point": "salud",
+    "mcp_config": { "command": "/bin/sh", "args": ["${__dirname}/salud", "mcp"] }
+  },
+  "tools_generated": true,
+  "compatibility": { "platforms": ["darwin"] }
+}

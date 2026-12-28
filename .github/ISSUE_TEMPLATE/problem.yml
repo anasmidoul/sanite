@@ -23,7 +23,7 @@ body:
     validations: { required: true }
   - type: input
     id: versions
-    attributes: { label: "Versions of macOS, Node.js and Chrome" }
+    attributes: { label: "Versions of macOS and Chrome, and where you use salud: the Claude app, the terminal, Claude Code or Codex" }
     validations: { required: true }
   - type: textarea
     id: what

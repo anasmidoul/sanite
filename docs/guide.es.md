@@ -335,7 +335,7 @@ salud login --ai
 - **Una IA que pueda usar tu terminal no necesita este permiso.** Claude Code o Codex, por ejemplo, podrían ejecutar `salud meds` en cualquier
   sesión abierta, igual que tú. Lo que los frena es su propia pregunta de permiso, así que léela antes de aceptar. También podrían escribir en tu lugar el "yes" de una cita, o que una solicitud de antes está aclarada.
 
-Cómo añadirla a tu programa de IA está en el [README](../README.es.md#con-un-asistente-de-ia).
+Cómo añadirla a tu programa de IA está en el [README](../README.es.md#instalación).
 
 ## Límites conocidos
 
@@ -410,7 +410,7 @@ Cómo añadirla a tu programa de IA está en el [README](../README.es.md#con-un-
 - Para leer un informe, una pequeña parte del código de la herramienta se ejecuta en la propia página mientras llega el informe ([`catchFile`](../src/agent.ts)):
   normalmente unos segundos, como máximo 40. Solo toma el PDF de la memoria, o lo abre en una pestaña nueva, e impide que se guarde. Desde el primer informe, esa ventana de Chrome no guarda ningún
   archivo, ni siquiera uno que pidas tú, hasta que termina la sesión. Un archivo que hayas guardado antes desde esa ventana está en la carpeta temporal y **se borra con ella**: sácalo antes de ahí.
-- La herramienta no escribe ningún dato de salud en el disco y no envía nada a nadie más que a La Meva Salut y, si tu centro la usa, a la web más antigua para pedir cita. No tiene telemetría ni registro.
+- La propia herramienta no escribe ningún dato de salud en el disco, salvo un PDF que un portal de otra comunidad da como archivo: está en la carpeta temporal hasta que se lee, o hasta que termina la sesión si no se puede leer. No envía nada a nadie más que al portal y, si tu centro la usa, a la web más antigua para pedir cita. No tiene telemetría ni registro.
   Las páginas de la propia La Meva Salut también activan un servicio externo de analítica (Piwik PRO), según su código público, como hacen en cualquier navegador. No se sabe qué
   registra, y puede depender de tu respuesta al aviso de cookies. El propio Chrome
   guarda una caché dentro del perfil temporal, en `~/Library/Caches/salud-cli`, que se borra cuando termina la
@@ -458,13 +458,14 @@ Si `login` se detiene en una página de La Meva Salut y te lo ofrece, escribe `i
 | Diagnósticos, y listas de espera para una operación | sí | **todavía no** |
 | Huecos libres | sí | **todavía no** |
 | Pedir una cita, y encontrarla en la agenda | sí, enviada por la herramienta, por un programa de IA y por una persona inventada | **todavía no**. Nunca pidas una cita solo para probarlo |
-| `salud mcp`, con un cliente MCP real | sí | **todavía no**, y no se ha probado dentro de Claude Code, Claude Desktop ni Codex |
+| `salud mcp`, con un cliente MCP real | sí | en parte, en la aplicación Claude. No en Claude Code ni Codex |
 | Cerrar la sesión, con la pregunta de la propia web | sí | sí, el mismo día |
 | La primera página de cada uno de esos portales, antes de iniciar sesión | sí | sí, 27 de diciembre de 2026: cada una se abrió una vez, y se reconoció como una página de antes de iniciar sesión |
 | Los portales de las otras comunidades | sí, con páginas inventadas a partir de sus textos públicos | **todavía no**, en ninguna. Nunca pidas ni anules una cita solo para probarlo |
 | Sesión caducada, sala de espera virtual, castellano | sí | **todavía no** |
 | Cuentas que todavía tienen las páginas más antiguas de La Meva Salut (agenda, notificaciones) | sí | **todavía no** |
-| La web más antigua para pedir cita: huecos libres y pedir una cita | sí, en una copia inventada hecha a partir de su manual público | **todavía no**. Nunca pidas una cita solo para probarlo |
+| La web más antigua para pedir cita: huecos libres | sí, en una copia inventada hecha a partir de su manual público | sí, en parte |
+| La web más antigua para pedir cita: pedir una cita | sí, en la misma copia inventada | **todavía no**. Nunca pidas una cita solo para probarlo |
 | La web más antigua para pedir cita: anular una cita | sí, en la misma copia inventada, con tres suposiciones de cómo pregunta si estás seguro | **todavía no**. Nunca anules una cita solo para probarlo |
 
 Las partes que leen una receta o una cita concreta, los informes, los diagnósticos, las listas de espera, las notificaciones, los huecos libres y la solicitud de cita se escribieron a partir del código público de las páginas de La Meva

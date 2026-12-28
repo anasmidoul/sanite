@@ -7,13 +7,13 @@
 `salud` es un programa gratuito y de código abierto para macOS. Inicias sesión a mano en el portal de tu comunidad, en una ventana normal de Chrome.
 Después puedes pedir tus medicamentos, citas, informes y analíticas y, en la mayoría de comunidades, pedir o anular una cita.
 
-Funciona en tu propio Mac. No tiene servidor ni cuenta, nunca te pide la contraseña y no guarda ningún dato de salud.
+Funciona en tu propio Mac. No tiene servidor ni cuenta, nunca te pide la contraseña y no conserva ningún dato de salud cuando cierras la sesión.
 
 > **No oficial.** Ningún servicio de salud ni gobierno ha hecho, aprobado ni respaldado este proyecto. No da consejos médicos.
 > Si algo de aquí y tu portal no coinciden, el que tiene razón es el portal.
 
-> **Es nuevo.** Solo se ha probado Cataluña con un inicio de sesión real, y solo en parte. Los demás portales se han hecho a partir de sus páginas públicas y se han probado con
-> páginas inventadas. Después de iniciar sesión, puede que no se encuentre alguna parte: entonces la herramienta lo dice. Si usas uno, [cuéntanos](https://github.com/anasmidoul/salud-cli/issues/new/choose) qué parte funciona, sin ningún dato de salud.
+> **Es nuevo.** Solo se ha probado Cataluña con un inicio de sesión real, y solo en parte. Los demás portales se han hecho a partir de páginas públicas, manuales y guías, algunos
+> con años de antigüedad, y se han probado con páginas inventadas. Puede que no se encuentre alguna parte, o que se abra otra página: mira su título. **Nadie ha pedido ni anulado todavía una cita con ella en un portal real.** Si usas uno, [cuéntanos](https://github.com/anasmidoul/salud-cli/issues/new/choose) qué parte funciona, sin ningún dato de salud.
 
 Este texto es una traducción: si hay diferencias con el inglés, vale el inglés. La herramienta y sus mensajes están en inglés.
 
@@ -23,12 +23,12 @@ Este texto es una traducción: si hay diferencias con el inglés, vale el inglé
 |---|---|
 | «Soy de Andalucía. Enséñame mis medicamentos» | `salud login andalucia` y después `salud meds` |
 | «¿Cuándo es mi próxima cita?» | `salud appointments` |
-| «¿Qué dice mi última analítica?» | `salud reports` en Cataluña, `salud open labs` en las demás comunidades |
+| «¿Qué dice mi última analítica?» | `salud reports` y después `salud reports 1` en Cataluña, `salud open labs` donde la tabla de abajo tiene un ✓ |
 | «Búscame un hueco con mi médico de familia» | `salud book` |
 | «Anula mi cita del lunes» | `salud cancel` |
 | «Cierra la sesión» | `salud logout` |
 
-No se pide ni se anula nada antes de que digas que sí a exactamente esa cita.
+Antes de pedir o anular una cita, el terminal te pide que digas que sí: en Cataluña a exactamente esa cita, y en las demás comunidades a ese botón, así que mira antes la cita en la página. A una IA se le indica que también te pregunte antes, y tu programa de IA normalmente pregunta antes de dejarla.
 
 ## Comunidades
 
@@ -51,6 +51,8 @@ No se pide ni se anula nada antes de que digas que sí a exactamente esa cita.
 | País Vasco | `pais-vasco` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Toda España | `nacional` ² | – | – | ✓ | ✓ | – | – |
 
+✓ significa que la herramienta conoce un camino a esa parte.
+
 ¹ En Cataluña, anular solo funciona en los centros que todavía usan la web más antigua para pedir cita.
 
 ² La historia clínica digital nacional: informes, analíticas y un resumen que comparten las comunidades.
@@ -62,55 +64,60 @@ Qué puede y qué no puede hacer cada portal está en la [guía completa](docs/g
 
 ## Instalación
 
-Necesitas macOS, [Node.js](https://nodejs.org) 24 o posterior y Google Chrome en `/Applications`. Escribe esto en la aplicación Terminal:
+Necesitas un Mac con macOS 13.5 o posterior y [Google Chrome](https://www.google.com/chrome). No necesitas Node.js.
+
+### En la aplicación Claude
+
+1. Necesitas la [aplicación Claude para Mac](https://claude.ai/download). Descarga **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (unos 90 MB).
+2. Abre ese archivo. La aplicación Claude te muestra qué es. Pulsa **Install** (Instalar).
+3. Pide: «Soy de Madrid. Enséñame mis próximas citas».
+
+Si no se abre, ve en la aplicación Claude a Settings > Extensions > Advanced settings > Install Extension y elige el archivo.
+Para actualizarla, cierra la sesión y haz lo mismo con el archivo nuevo. Para quitarla, cierra antes la sesión y usa Settings > Extensions.
+
+### En el terminal
+
+Pega esta línea en la aplicación Terminal. No necesita la contraseña de administrador.
 
 ```sh
-npm install -g https://github.com/anasmidoul/salud-cli/releases/latest/download/salud-cli.tgz
+curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/install.sh | sh
 ```
 
-Después, `salud regions` enumera los portales.
+Abre una ventana nueva de Terminal y escribe `salud regions`. Enumera los portales.
+Para actualizarla, cierra la sesión y pega la línea otra vez. Para quitarla, cierra antes la sesión y después: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`, y la línea con `.local/bin` de `~/.zshrc` si nada más la usa.
 
-- **Si termina con `EACCES`**, no uses `sudo`. Añade `--prefix ~/.salud` a esa línea y escribe `~/.salud/bin/salud` donde esta página dice `salud`.
-- **Para actualizarla**, cierra la sesión, repite esa línea y reinicia tu programa de IA. **Para quitarla**: `npm rm -g salud-cli`.
+### En Claude Code o Codex
 
-## Con un asistente de IA
-
-`salud` lleva dentro un servidor [MCP](https://modelcontextprotocol.io), para los programas de IA que funcionan en tu Mac. Añádelo una vez.
-
-**Claude Code**
+Haz primero [la línea del terminal](#en-el-terminal). Para **Claude Code**, pega después esta:
 
 ```sh
-claude mcp add --transport stdio --scope user salud -- salud mcp
+claude mcp add --scope user salud -- ~/.local/bin/salud mcp
 ```
 
-**Aplicación Claude (Claude Desktop)**: ejecuta esta línea. Escribe unas pocas líneas de configuración.
-
-```sh
-node -p 'JSON.stringify({mcpServers:{salud:{command:process.execPath,args:[fs.realpathSync(process.argv[1]),"mcp"]}}},null,2)' "$(which salud)"
-```
-
-En la aplicación Claude abre Settings > Developer > Edit Config, pégalas en ese archivo y guárdalo. Si el archivo ya tiene `mcpServers`, añádele solo la parte `"salud"`. Después sal de la aplicación con Cmd-Q y vuelve a abrirla.
-
-**Codex**: añade esto a `~/.codex/config.toml`.
+Para **Codex**, añade esto a `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.salud]
-command = "salud"
-args = ["mcp"]
+command = "/bin/sh"
+args = ["-c", "exec \"$HOME/.local/bin/salud\" mcp"]
 tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
 
-Después solo tienes que preguntar: «Soy de Madrid. Enséñame mis próximas citas». Se abre una ventana de Chrome, inicias sesión y la IA sigue. En algunas comunidades te pide que le digas cuándo has entrado.
+## Con un asistente de IA
+
+`salud` lleva dentro un servidor [MCP](https://modelcontextprotocol.io), para los programas de IA que funcionan en tu Mac.
+
+Después solo tienes que preguntar: «Soy de Madrid. Enséñame mis próximas citas». Se abre una ventana de Chrome, inicias sesión y la IA sigue. En la mayoría de las comunidades le dices a la IA cuándo has entrado.
 
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa.
 - **Puede pedir y anular citas de verdad.** Se le indica que te muestre la cita y espere tu sí, pero `salud` no puede comprobar que lo haya hecho. Lee lo que te pregunta tu programa de IA
-  antes de cada paso, y no elijas nunca que `send_booking`, `cancel_visit` o `press_button` estén siempre permitidos.
+  antes de cada paso, y no elijas nunca que `send_booking`, `cancel_visit`, `press_button` o `write_in_page` estén siempre permitidos.
 - Un teléfono no puede usarla por sí solo: el programa funciona en tu Mac.
 
 Más sobre esto en la [guía completa](docs/guide.es.md#uso-con-un-asistente-de-ia).
 
-## En el terminal
+## Comandos
 
 ```sh
 salud regions
@@ -130,15 +137,16 @@ y tú escribes el número que hay que pulsar. La [guía completa](docs/guide.es.
 - **Podrían suspenderte el acceso.** Cada portal tiene sus propias condiciones, y algunas limitan la copia o la automatización. Las de Extremadura restringen la copia de lo que muestra el servicio, y las de
   Asturias prohíben extraer su código. Lee las condiciones de tu portal y decide tú. Ese riesgo es tuyo.
 - **Úsala solo con un historial que tengas permiso para ver.**
-- **Compara todo lo importante con el portal.** La herramienta nunca adivina un valor: si no está segura, se niega. Aun así, puede pasar algo por alto.
+- **Compara todo lo importante con el portal.** La herramienta no muestra ningún valor de un PDF que no puede leer con certeza. De una página web escribe lo que hay, y avisa si un encabezado no está claro. Aun así, puede pasar algo por alto o equivocarse.
 - **Si después de pedir una cita la respuesta es "unknown"** (no se sabe), no quiere decir que no esté pedida. Mira tus citas o llama a tu centro.
-- Nunca resuelve una comprobación contra robots, nunca te mantiene conectado y nunca esquiva un bloqueo. Si un portal te necesita, la ventana de Chrome pasa delante.
+- Nunca resuelve una comprobación contra robots, nunca esquiva un bloqueo y no hace nada para alargar el inicio de sesión del portal. La sesión termina cuando la cierras, cuando la termina el portal o al cabo de un día. Si un portal te necesita, la ventana de Chrome pasa delante.
 - No es para urgencias. Llama al 112.
 
 ## Tu privacidad
 
 Chrome empieza con un perfil nuevo y vacío, que se borra cuando cierras la sesión. La herramienta no lee nada en esa ventana hasta que dices que has entrado, o hasta que la página de inicio de sesión ha quedado atrás. No lee cookies ni
-contraseñas, no escribe datos de salud en el disco y no envía nada a nadie más que al portal. No tiene telemetría. Otros programas de tu usuario de macOS podrían usar una sesión abierta, así que ciérrala cuando termines.
+contraseñas. Mientras la sesión está abierta, la carpeta temporal de Chrome puede contener páginas e informes. Al final se borra. La herramienta da lo que lee solo a tu terminal o a tu programa de IA, y no tiene telemetría. Las propias páginas del portal
+pueden conectar con otros servicios, como en cualquier navegador. Otros programas de tu usuario de macOS podrían usar una sesión abierta, así que ciérrala cuando termines.
 [Más](docs/guide.es.md#tu-privacidad)
 
 ## Desarrollo

@@ -333,7 +333,7 @@ salud login --ai
 - **An AI that can use your terminal does not need this switch.** Claude Code or Codex, for example, could run `salud meds` in any
   open session, just like you. Their own permission question is what stops them, so read it before you accept. It could also type yes to a booking for you, or that an earlier one is settled.
 
-How to add it to your AI program is in the [README](../README.md#with-an-ai-assistant).
+How to add it to your AI program is in the [README](../README.md#install).
 
 ## Known limits
 
@@ -408,7 +408,7 @@ How to add it to your AI program is in the [README](../README.md#with-an-ai-assi
 - To read a report, a small piece of the tool's code runs in the page itself while the report arrives ([`catchFile`](../src/agent.ts)):
   usually a few seconds, at most 40. It only takes the PDF from memory, or opens it in a new tab, and stops it from being saved. From the first report on, that Chrome window saves no file at
   all, not even one you ask for yourself, until the session ends. A file that you saved from it before is in the temporary folder and is **deleted with it**: move it out first.
-- The tool writes no health data to disk and sends nothing to anybody but La Meva Salut and, if your centre uses it, the older booking site. It has no telemetry and no log.
+- The tool itself writes no health data to disk, except a PDF that a portal of another region gives as a file: it is in the temporary folder until it is read, or until the session ends if it cannot be. It sends nothing to anybody but the portal and, if your centre uses it, the older booking site. It has no telemetry and no log.
   La Meva Salut's own pages also start an outside analytics service (Piwik PRO), according to their public code, as they do in any browser. What it
   records is not known and may depend on your answer to the cookie notice. Chrome itself
   keeps a cache inside the temporary profile, in `~/Library/Caches/salud-cli`, which is deleted when the session
@@ -456,13 +456,14 @@ for `salud inspect` alone; the commands that read your record refuse to work.
 | Diagnoses, and waiting lists for an operation | yes | **not yet** |
 | Free slots | yes | **not yet** |
 | Booking a visit, and finding it in the agenda | yes, sent by the tool, by an AI program and by an invented person | **not yet**. Never make a booking just to test it |
-| `salud mcp`, with a real MCP client | yes | **not yet**, and not tried inside Claude Code, Claude Desktop or Codex |
+| `salud mcp`, with a real MCP client | yes | in part, in the Claude app. Not in Claude Code or Codex |
 | Logout, including the site's own question | yes | yes, same day |
 | The first page of each of those portals, before the login | yes | yes, 27 December 2026: each one opened once, and was known as a page before the login |
 | The portals of the other regions | yes, on invented pages made from their public texts | **not yet**, in none of them. Never book or cancel a visit just to test it |
 | Session expiry, waiting room, Spanish | yes | **not yet** |
 | Accounts that still have La Meva Salut's older pages (agenda, notifications) | yes | **not yet** |
-| The older booking site: free slots, and booking a visit | yes, on an invented copy made from its public manual | **not yet**. Never make a booking just to test it |
+| The older booking site: free slots | yes, on an invented copy made from its public manual | yes, in part |
+| The older booking site: booking a visit | yes, on the same invented copy | **not yet**. Never make a booking just to test it |
 | The older booking site: cancelling a visit | yes, on the same invented copy, with three guesses of how it asks "are you sure?" | **not yet**. Never cancel a visit just to test it |
 
 The parts that read a single prescription or appointment, the reports, the diagnoses, the waiting lists, the notifications, the free slots and booking were written from La Meva Salut's public page

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Starts salud with the Node.js that lies next to it, so that nobody has to install one.
+here=$(dirname "$(readlink -f "$0")")
+unset NODE_OPTIONS # It can stop Node.js from starting, or open a debugging port.
+exec "$here/node-$(uname -m)" "$here/dist/salud" "$@"
