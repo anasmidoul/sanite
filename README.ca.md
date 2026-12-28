@@ -137,7 +137,7 @@ i tu escrius el número que s'ha de prémer. La [guia completa](docs/guide.ca.md
 - **Et podrien suspendre l'accés.** Cada portal té les seves pròpies condicions, i algunes limiten la còpia o l'automatització. Les d'Extremadura restringeixen la còpia del que mostra el servei, i les
   d'Astúries prohibeixen extreure'n el codi. Llegeix les condicions del teu portal i decideix tu. Aquest risc és teu.
 - **Fes-la servir només per a un historial que tinguis permís per veure.**
-- **Compara qualsevol cosa important amb el portal.** L'eina no mostra cap valor d'un PDF que no pot llegir amb certesa. D'una pàgina web escriu el que hi ha, i avisa si un encapçalament no és clar. Tot i així, se li pot escapar alguna cosa o es pot equivocar.
+- **Compara qualsevol cosa important amb el portal.** L'eina no escriu cap valor d'un PDF que no pot llegir amb certesa: el teu programa d'IA rep llavors imatges de les seves pàgines, i les pot llegir malament. D'una pàgina web escriu el que hi ha, i avisa si un encapçalament no és clar. Tot i així, se li pot escapar alguna cosa o es pot equivocar.
 - **Si després de reservar la resposta és "unknown"** (no se sap), no vol dir que no estigui reservada. Mira les teves visites o truca al teu centre.
 - No resol mai una comprovació contra robots, no esquiva mai un bloqueig i no fa res per allargar l'inici de sessió del portal. La sessió s'acaba quan la tanques, quan l'acaba el portal o al cap d'un dia. Si un portal et necessita, la finestra de Chrome passa al davant.
 - No és per a urgències. Truca al 112.

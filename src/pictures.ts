@@ -23,7 +23,7 @@ const MOST_PIXELS = 40_000_000;
 const DRAW = `ObjC.import("Quartz"); ObjC.import("CoreGraphics");
 function run([page, turn, scale, narrowest, widest, most]) {
   const doc = $.PDFDocument.alloc.initWithData($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile);
-  if (doc.isNil() || doc.isLocked || +page > doc.pageCount) return;
+  if (doc.isNil() || doc.isLocked) return;
   const sheet = doc.pageAtIndex(page - 1), { width: w, height: h } = sheet.boundsForBox($.kPDFDisplayBoxCropBox).size;
   sheet.rotation = (+sheet.rotation + +turn) % 360;
   const [across, down] = sheet.rotation % 180 ? [h, w] : [w, h];
@@ -39,8 +39,8 @@ function run([page, turn, scale, narrowest, widest, most]) {
   out.writeData($.NSData.dataWithBytesLength($.CGBitmapContextGetData(ctx), 4 * wide * high));
 }`;
 
-/** The strips of page "page" from top to bottom, as PNG files in base64, and how many pages there are. No strips: the page is white. */
-export async function drawPage(pdf: Uint8Array, page: number, { osascript, drawMs }: Pick<Options, "osascript" | "drawMs">): Promise<{ pages: number; strips: string[] }> {
+/** The strips of page "page" from top to bottom, as PNG files in base64, and how many pages there are. No strips: the page is white. "faint": a bad scan, for example, where an AI guesses digits. */
+export async function drawPage(pdf: Uint8Array, page: number, { osascript, drawMs }: Pick<Options, "osascript" | "drawMs">): Promise<{ pages: number; strips: string[]; faint: boolean }> {
   const turn = await turnOf(pdf, page);
   const drawn = await new Promise<Buffer>((resolve, reject) => {
     // The error of a failed process holds its command and what it wrote, so only its name goes on.
@@ -51,7 +51,10 @@ export async function drawPage(pdf: Uint8Array, page: number, { osascript, drawM
   const [pages, width, height] = drawn.toString("latin1", 0, start).split(" ").map(Number) as [number, number, number];
   if (!start || drawn.length !== start + 4 * width * height) throw new SaludError("pdf_broken");
   const pixels = drawn.subarray(start);
-  return { pages, strips: cut(pixels, width, height).map(([from, to]) => png(pixels.subarray(4 * width * from, 4 * width * to), width).toString("base64")) };
+  let ink = 0, dark = 0;
+  for (let i = 0; i < pixels.length; i += 4) { const light = pixels[i]! + pixels[i + 1]! + pixels[i + 2]!; if (light < 600) ink++; if (light < 390) dark++; }
+  // Measured: a fifth lies between scans that Claude copies well (from 0.25 on) and washed-out ones where it guesses (up to 0.17).
+  return { pages, faint: dark < 0.2 * ink, strips: cut(pixels, width, height).map(([from, to]) => png(pixels.subarray(4 * width * from, 4 * width * to), width).toString("base64")) };
 }
 
 /** Where each strip begins and ends. White paper above and below the text is left out. */

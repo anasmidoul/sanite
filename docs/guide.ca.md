@@ -103,7 +103,7 @@ L'eina **no mostra cap valor** quan
 - el fitxer està malmès, incomplet, protegit amb contrasenya o fa més de 20 MB (25).
 
 Llavors s'obre l'original a la finestra de Chrome. Amb el codi de sortida 24, el missatge acaba amb el número de la comprovació que ha aturat l'eina, com ara `(check 12)`. No diu
-res del teu informe: escriu-lo quan informis del problema.
+res del teu informe: escriu-lo quan informis del problema. Un programa d'IA rep en lloc seu [imatges de les pàgines](#ús-amb-un-assistent-dia).
 
 `salud reports 1 --window` obre l'original directament. Fes-ho també abans de refiar-te d'un valor: els colors, els dibuixos, les caselles marcades i
 les imatges no surten. El text que la pàgina amaga darrere d'una forma o d'una imatge, escrivint-lo en blanc o tallant-lo, **sí que** surt sencer,
@@ -293,7 +293,7 @@ Un nom que acaba en `-citas` és el web de reserva d'aquella comunitat, si és u
 - No pot saber de qui és la història oberta. Mira el nom a la finestra de Chrome.
 - Un botó que pot canviar alguna cosa, o que no coneix, necessita el teu `yes` cada vegada. N'hi ha que no prem mai, com ara amagar un informe, o canviar de metge o les teves dades. Això ho pots fer tu a la finestra de Chrome.
 - Si una pàgina és un inici de sessió, les condicions del portal o un altre web, no hi llegeix res i t'ho deixa a tu. No resol cap comprovació de si ets una persona.
-- Un PDF es llegeix amb les mateixes regles estrictes que a Catalunya. Si no n'està segura, no mostra valors.
+- Un PDF es llegeix amb les mateixes regles estrictes que a Catalunya. Si no n'està segura, el terminal no mostra valors, i un programa d'IA rep [imatges de les pàgines](#ús-amb-un-assistent-dia).
 - Els colors no es mostren, i pot faltar un signe al costat d'un valor. Alguns webs marquen només així un valor massa alt o massa baix: mira-ho a la finestra de Chrome.
 
 **No hi són:** Navarra, que a les seves condicions prohibeix l'accés per qualsevol «mitjà no autoritzat», i una eina com aquesta ho pot ser. Cantàbria i Múrcia, perquè els seus webs
@@ -315,7 +315,10 @@ salud login --ai
 
 - **El que llegeix la IA surt del teu Mac.** Va a l'empresa que gestiona la IA, amb les condicions d'aquella empresa. El programa d'IA
   també pot conservar la conversa al teu disc. `salud` no en pot recuperar res.
-- La IA pot demanar l'estat de la sessió, qualsevol llista que `salud` et pugui mostrar a tu, el text d'un informe i les hores lliures.
+- La IA pot demanar l'estat de la sessió, qualsevol llista que `salud` et pugui mostrar a tu, un informe i les hores lliures.
+- **Si el text d'un informe no es pot llegir amb certesa, o l'informe és escanejat, la IA rep les seves pàgines com a imatges** i les llegeix ella mateixa. No has d'obrir, descarregar ni enviar res. macOS dibuixa les pàgines sense que es vegi res, a la memòria, i `salud` no escriu cap fitxer per a això. El teu programa d'IA pot desar les imatges amb la conversa.
+  En una prova amb informes inventats, Claude Sonnet va copiar bé gairebé tots els valors, també d'escanejos nítids. Es va equivocar on dues columnes es toquen, i moltes vegades en un escaneig molt pàl·lid. `salud` mesura si una pàgina és molt pàl·lida i avisa la IA, però una IA es pot equivocar igualment: compara amb l'original els valors que importen.
+  Només un fitxer malmès, protegit amb contrasenya o de més de 20 MB segueix sense donar res a la IA.
 - **Pot reservar de debò una visita d'atenció primària per tu**, en dos passos: tria l'hora, i després prem l'últim botó. Al [web de reserva més antic](#el-web-de-reserva-més-antic) també hi posa el motiu, que ha de ser amb les teves paraules. També pot **anul·lar una visita**. Abans de cada una de les dues coses t'ha de mostrar exactament aquella visita, preguntar-te si n'estàs segur i esperar el teu sí, però l'eina no pot comprovar que ho hagi fet de debò.
   Normalment, els programes d'IA et pregunten abans d'un pas així: llegeix aquella pregunta, i no triïs mai que `send_booking` o `cancel_visit` estiguin sempre permesos. Un programa d'IA només pot enviar el que ha preparat un programa d'IA, una vegada, i només si torna a dir exactament aquell motiu, aquell dia i aquella hora. També la pot deixar sense enviar, si canvies d'idea. No pot enviar ni deixar mai una reserva que hagis preparat tu. Mentre hi ha a la pantalla una reserva, o una
   sol·licitud que escrius tu, l'eina rebutja qualsevol altra cosa que demani la IA, fins que s'hagi enviat o hagis marxat d'aquella pàgina amb «Sortir» («Salir») i, si has fet servir `salud book`, hagis premut Enter al terminal. L'eina no s'adona d'altres
@@ -327,7 +330,7 @@ salud login --ai
   Salut et necessita mentre la IA llegeix, la finestra de Chrome passa al davant.
 - Això ho comprova el procés de la sessió, no el programa d'IA: en una sessió que no té oberta, només diu a una IA si hi ha una sessió oberta, des de quan i quant de temps li queda.
 - Les llistes no inclouen el teu nom ni el nom de la persona que representes. **El text d'un informe pot contenir el teu nom i
-  números d'identificació**, i les observacions, els comentaris i les notificacions també.
+  números d'identificació**, i les observacions, els comentaris i les notificacions també. Un informe que es dona com a imatges mostra a la IA tot el que hi ha imprès a les pàgines, també el teu nom i els teus números.
 - Cada resposta porta la data d'avui, els avisos, el període i si hi falta alguna cosa. Tot i així, una IA pot no dir-t'ho
   o equivocar-se en un valor. Compara qualsevol cosa important amb La Meva Salut.
 - Un text del web podria intentar donar ordres a la IA. L'eina el marca com a dades, i reservar i anul·lar una visita són les úniques coses que ofereix que canvien el teu historial. Però
@@ -491,6 +494,7 @@ Les proves executen les ordres reals i el Chrome real contra un portal inventat 
 - [src/pdf.ts](../src/pdf.ts): converteix un PDF en línies de text, o el rebutja. Fa servir [pdf.js](https://github.com/mozilla/pdf.js), de
   Mozilla, en una versió exacta. L'eina el modifica a la memòria mentre el carrega, perquè s'aturi allà on endevinaria o se saltaria
   alguna cosa (`PATCHES`)
+- [src/pictures.ts](../src/pictures.ts): dibuixa les pàgines d'un PDF per a un programa d'IA, amb PDFKit, que forma part de macOS
 - [src/mcp.ts](../src/mcp.ts): el que pot demanar un programa d'IA. Fa servir
   l'[SDK d'MCP](https://github.com/modelcontextprotocol/typescript-sdk) oficial, en una versió exacta. Aquests dos són els únics paquets que l'eina necessita per funcionar
 - [src/labels.ts](../src/labels.ts): tots els textos en català i castellà que l'eina busca

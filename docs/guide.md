@@ -101,7 +101,7 @@ tool shows **no values at all** when
 - the file is damaged, cut short, locked with a password or larger than 20 MB (25).
 
 The original then opens in the Chrome window. With exit code 24, the message ends with the number of the check that stopped the tool, such as `(check 12)`. It says
-nothing about your report: write it when you report the problem.
+nothing about your report: write it when you report the problem. An AI program gets [pictures of the pages](#use-with-an-ai-assistant) instead.
 
 `salud reports 1 --window` opens the original at once. Do that too before you rely on a value: colours, drawings, ticked boxes and
 pictures are not printed. Text that the page hides behind a shape or a picture, in white or by cutting it off **is** printed in full,
@@ -291,7 +291,7 @@ A name that ends in `-citas` is the booking site of that region, if that is anot
 - It cannot tell whose record is open. Look at the name in the Chrome window.
 - A button that can change something, or that it does not know, needs your `yes` each time. Some it never presses, such as hiding a report, or changing your doctor or your data. You can do that yourself in the Chrome window.
 - If a page is a login, the terms of the portal or another site, it reads nothing there and leaves it to you. It solves no check that asks whether you are a person.
-- A PDF is read with the same strict rules as in Catalonia. It shows no values if it is not certain.
+- A PDF is read with the same strict rules as in Catalonia. If it is not certain, the terminal shows no values, and an AI program gets [pictures of the pages](#use-with-an-ai-assistant).
 - Colours are not shown, and a sign beside a value can be missing. Some sites mark a value that is too high or too low only with them: look at it in the Chrome window.
 
 **Not included:** Navarra, whose terms forbid access by any “unauthorised means”, which can include a tool like this one. Cantabria and Murcia, whose sites refuse or
@@ -313,7 +313,10 @@ salud login --ai
 
 - **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms. The AI program
   may also keep the conversation on your disk. `salud` cannot take anything back.
-- The AI can ask for the session status, any list that `salud` can show you, the text of a report, and free slots.
+- The AI can ask for the session status, any list that `salud` can show you, a report, and free slots.
+- **If the text of a report cannot be read for certain, or the report is a scan, the AI gets its pages as pictures** and reads them itself. You need not open, download or send anything. macOS draws the pages out of sight, in memory, and `salud` writes no file for it. Your AI program may keep the pictures with the conversation.
+  In a test with invented reports, Claude Sonnet copied nearly every value correctly, also from clean scans. It made mistakes where two columns touch, and many in a very faint scan. `salud` measures how faint a page is and warns the AI, but an AI can still get a value wrong: compare those that matter with the original.
+  Only a file that is damaged, locked with a password or larger than 20 MB still gives the AI nothing.
 - **It can really book a primary care visit for you**, in two steps: it chooses the slot, and then it presses the last button. On the [older booking site](#the-older-booking-site) it also gives the reason, which must be in your own words. It can also **cancel a visit**. Before each of the two it has to show you exactly that visit, ask you "are you sure?" and wait for your yes, but the tool cannot check that it really did.
   AI programs normally ask you before such a step: read that question, and never choose to always allow `send_booking` or `cancel_visit`. An AI program can only send what an AI program prepared, once, and only if it names exactly that reason, day and hour again. It can also leave that one unsent, if you change your mind. It can never send or drop a booking that you prepared. While a booking or a
   request that you write is on screen, the tool refuses the AI everything else, until it is sent or you left that page with "Sortir" ("Salir") and, if you used `salud book`, pressed Enter in the terminal. It does not notice other
@@ -325,7 +328,7 @@ salud login --ai
   Salut asks for you while the AI reads, the Chrome window comes to the front.
 - The session process checks this, not the AI program: in a session that is not open to it, it tells an AI only whether a session is open, since when, and how many minutes are left.
 - The lists leave out your name and the name of the person you represent. **The text of a report can hold your name and
-  identity numbers**, and notes, comments and notifications can too.
+  identity numbers**, and notes, comments and notifications can too. A report given as pictures shows the AI everything that is printed on its pages, your name and numbers included.
 - Every answer carries today's date, the warnings, the period and whether anything is missing. An AI can still leave them
   out or get a value wrong. Compare anything important with La Meva Salut.
 - Text on the site could try to give the AI orders. The tool marks it as data, and booking and cancelling a visit are the only things it offers that change your record. It
@@ -489,6 +492,7 @@ The tests run the real commands and real Chrome against an invented portal with 
 - [src/pdf.ts](../src/pdf.ts): turns a PDF into lines of text, or refuses. It uses [pdf.js](https://github.com/mozilla/pdf.js) by
   Mozilla, at one exact version. The tool changes it in memory while loading it, so that it stops where it would guess or skip
   something (`PATCHES`)
+- [src/pictures.ts](../src/pictures.ts): draws the pages of a PDF for an AI program, with PDFKit, which is part of macOS
 - [src/mcp.ts](../src/mcp.ts): what an AI program can ask for. It uses the official
   [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), at one exact version. These two are the only packages the tool needs to run
 - [src/labels.ts](../src/labels.ts): every Catalan and Spanish text the tool looks for

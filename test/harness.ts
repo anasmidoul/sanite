@@ -164,7 +164,7 @@ export function failed(r: { code: number | null; out: string; err: string }, cod
   for (const secret of Object.values(SECRET)) assert.ok(!r.err.includes(secret));
 }
 
-export type Answer = { isError?: boolean; content: { type: string; text: string }[] };
+export type Answer = { isError?: boolean; content: { type: string; text: string; /** Of a picture. */ data?: string }[] };
 export type Call = (name: string, input?: Record<string, unknown>, options?: { signal?: AbortSignal }) => Promise<Answer>;
 
 /** A real MCP client that starts "salud mcp" as an AI program does. */

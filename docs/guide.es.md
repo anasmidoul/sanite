@@ -103,7 +103,7 @@ herramienta **no muestra ningún valor** cuando
 - el archivo está dañado, incompleto, protegido con contraseña o pesa más de 20 MB (25).
 
 Entonces se abre el original en la ventana de Chrome. Con el código de salida 24, el mensaje termina con el número de la comprobación que ha detenido la herramienta, por ejemplo `(check 12)`. No dice
-nada de tu informe: escríbelo cuando informes del problema.
+nada de tu informe: escríbelo cuando informes del problema. Un programa de IA recibe en su lugar [imágenes de las páginas](#uso-con-un-asistente-de-ia).
 
 `salud reports 1 --window` abre el original directamente. Hazlo también antes de fiarte de un valor: los colores, los dibujos, las casillas marcadas y
 las imágenes no se muestran. El texto que la página esconde detrás de una forma o de una imagen, con letra blanca o recortándolo, **sí** se muestra entero,
@@ -293,7 +293,7 @@ Un nombre que termina en `-citas` es la web para pedir cita de esa comunidad, si
 - No puede saber de quién es la historia abierta. Mira el nombre en la ventana de Chrome.
 - Un botón que puede cambiar algo, o que no conoce, necesita tu `yes` cada vez. Algunos no los pulsa nunca, como ocultar un informe, o cambiar de médico o tus datos. Eso lo puedes hacer tú en la ventana de Chrome.
 - Si una página es un inicio de sesión, las condiciones del portal u otra web, no lee nada allí y te lo deja a ti. No resuelve ninguna comprobación de si eres una persona.
-- Un PDF se lee con las mismas reglas estrictas que en Cataluña. Si no está segura, no muestra valores.
+- Un PDF se lee con las mismas reglas estrictas que en Cataluña. Si no está segura, el terminal no muestra valores, y un programa de IA recibe [imágenes de las páginas](#uso-con-un-asistente-de-ia).
 - Los colores no se muestran, y puede faltar un signo junto a un valor. Algunas webs marcan solo así un valor demasiado alto o bajo: míralo en la ventana de Chrome.
 
 **No están:** Navarra, cuyas condiciones prohíben el acceso por cualquier «medio no autorizado», y una herramienta como esta puede serlo. Cantabria y Murcia, cuyas webs rechazan o
@@ -315,7 +315,10 @@ salud login --ai
 
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa. El programa de IA
   también puede guardar la conversación en tu disco. `salud` no puede recuperar nada.
-- La IA puede pedir el estado de la sesión, cualquier lista que `salud` te pueda mostrar a ti, el texto de un informe y los huecos libres.
+- La IA puede pedir el estado de la sesión, cualquier lista que `salud` te pueda mostrar a ti, un informe y los huecos libres.
+- **Si el texto de un informe no se puede leer con certeza, o el informe está escaneado, la IA recibe sus páginas como imágenes** y las lee ella misma. No tienes que abrir, descargar ni enviar nada. macOS dibuja las páginas sin que se vea nada, en la memoria, y `salud` no escribe ningún archivo para eso. Tu programa de IA puede guardar las imágenes con la conversación.
+  En una prueba con informes inventados, Claude Sonnet copió bien casi todos los valores, también de escaneos nítidos. Se equivocó donde dos columnas se tocan, y muchas veces en un escaneo muy pálido. `salud` mide si una página es muy pálida y avisa a la IA, pero una IA puede equivocarse igualmente: compara con el original los valores que importan.
+  Solo un archivo dañado, protegido con contraseña o de más de 20 MB sigue sin darle nada a la IA.
 - **Puede pedir de verdad una cita de atención primaria por ti**, en dos pasos: elige el hueco y después pulsa el último botón. En la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita) también pone el motivo, que tiene que ser con tus palabras. También puede **anular una cita**. Antes de cada una de las dos cosas tiene que mostrarte exactamente esa cita, preguntarte si estás seguro y esperar tu sí, pero la herramienta no puede comprobar que lo haya hecho de verdad.
   Normalmente, los programas de IA te preguntan antes de un paso así: lee esa pregunta, y no elijas nunca que `send_booking` o `cancel_visit` estén siempre permitidos. Un programa de IA solo puede enviar lo que ha preparado un programa de IA, una vez, y solo si vuelve a nombrar exactamente ese motivo, ese día y esa hora. También puede dejarla sin enviar, si cambias de idea. Nunca puede enviar ni dejar una solicitud que hayas preparado tú. Mientras haya en pantalla una solicitud de cita o una
   petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book`, hayas pulsado Intro en el terminal. La herramienta no detecta otras
@@ -327,7 +330,7 @@ salud login --ai
   Salut te necesita mientras la IA lee, la ventana de Chrome pasa delante.
 - Esto lo comprueba el proceso de la sesión, no el programa de IA: en una sesión que no tiene abierta, solo le dice a una IA si hay una sesión abierta, desde cuándo y cuánto tiempo le queda.
 - Las listas no incluyen tu nombre ni el de la persona a la que representas. **El texto de un informe puede contener tu nombre y
-  tus números de identificación**, y las observaciones, los comentarios y las notificaciones también.
+  tus números de identificación**, y las observaciones, los comentarios y las notificaciones también. Un informe que se da como imágenes muestra a la IA todo lo que hay impreso en sus páginas, también tu nombre y tus números.
 - Cada respuesta lleva la fecha de hoy, los avisos, el periodo y si falta algo. Aun así, una IA puede
   omitirlos o equivocarse en un valor. Compara todo lo importante con La Meva Salut.
 - Un texto de la web podría intentar dar órdenes a la IA. La herramienta lo marca como datos, y pedir y anular una cita es lo único que ofrece que cambia tu historial. Pero
@@ -491,6 +494,7 @@ Las pruebas ejecutan los comandos reales y el Chrome real con un portal inventad
 - [src/pdf.ts](../src/pdf.ts): convierte un PDF en líneas de texto, o lo rechaza. Usa [pdf.js](https://github.com/mozilla/pdf.js), de
   Mozilla, en una versión exacta. La herramienta lo modifica en memoria al cargarlo, para que se detenga allí donde adivinaría o se saltaría
   algo (`PATCHES`)
+- [src/pictures.ts](../src/pictures.ts): dibuja las páginas de un PDF para un programa de IA, con PDFKit, que forma parte de macOS
 - [src/mcp.ts](../src/mcp.ts): lo que puede pedir un programa de IA. Usa el
   [SDK de MCP](https://github.com/modelcontextprotocol/typescript-sdk) oficial, en una versión exacta. Estos dos son los únicos paquetes que la herramienta necesita para funcionar
 - [src/labels.ts](../src/labels.ts): todos los textos en catalán y castellano que busca la herramienta
