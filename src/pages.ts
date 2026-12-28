@@ -79,7 +79,7 @@ export const setDemo = () => { demo = true; };
 const STYLE = `*{box-sizing:border-box}html{color-scheme:light}body{margin:0;font:18px/1.5 system-ui,sans-serif;color:#1a1a1a;background:#faf9f6}main{max-width:34rem;margin:0 auto;padding:2rem 1.25rem}
 h1{font-size:1.75rem;line-height:1.2;margin:0 0 1rem}li{margin:.5rem 0}ul{padding-left:1.2rem}label{display:block;font-weight:600;margin-top:1.5rem}small{color:#555}
 input{width:100%;font:inherit;padding:.7rem;border:1px solid #777;border-radius:6px;background:#fff;color:inherit}button{font:inherit;padding:.75rem 1.25rem;border-radius:6px;border:1px solid #1a1a1a;background:#fff;color:#1a1a1a;margin:1rem .5rem 0 0;cursor:pointer}
-button.go{background:#1a1a1a;color:#fff}:focus-visible{outline:3px solid #0a58ca;outline-offset:2px}.bad{color:#a30000;font-weight:600}.demo{background:#ffd84d;margin:0;padding:.5rem 1rem;font-weight:700;text-align:center}nav a{color:inherit;margin-right:1rem}`;
+button.go{background:#1a1a1a;color:#fff}button:disabled{color:#767676;border-color:#bbb}:focus-visible{outline:3px solid #0a58ca;outline-offset:2px}.bad{color:#a30000;font-weight:600}.demo{background:#ffd84d;margin:0;padding:.5rem 1rem;font-weight:700;text-align:center}nav a{color:inherit;margin-right:1rem}`;
 
 /** "script": runs in the page, with what follows. Nothing else can run there, and nothing can put the page inside another one. */
 function page(lang: Lang, title: string, body: string, { status = 200, style = "", script = "" } = {}): Response {

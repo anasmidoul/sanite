@@ -61,7 +61,6 @@ export class Door {
   #codes = new Map<string, Code>();
   #access = new Map<string, { program: string; until: number }>();
 
-  /** "wrong": counts a wrong key, and says whether there were too many. */
   constructor(base: string, origin: string) {
     this.#base = base;
     this.#origin = origin;

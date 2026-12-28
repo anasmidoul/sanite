@@ -172,6 +172,8 @@ const sure = { type: "boolean", const: true, description: "True only if you show
 /** What is different if the patient is not in front of the computer. Everything else that the AI is told is the same. */
 const AWAY: Partial<Record<ErrorCode, string>> = {
   ai_off: "Another program uses this session. Call log_out, and then log_in.",
+  busy: "The session still does something else that was asked of it. Nothing was read. Wait a little, and then ask again.",
+  booking_unknown: UNKNOWN,
   chrome_missing: "Google Chrome could not be started on the patient's computer. They look at docs/server.md. You cannot solve this.",
   unsafe_session: "The folder of the session on the patient's computer is open to others, so the tool does not use it. You cannot solve this.",
   not_deleted: "The session has ended, but its temporary data could not all be deleted on the patient's computer. Tell them. The tool tries again at the next login.",
@@ -186,7 +188,7 @@ const AWAY_WORDS: [RegExp, string][] = [
   [/, and press Enter in the terminal if salud book waits there/, ""],
   [/they run salud book in their terminal and type settled, or book on La Meva Salut itself/, "they book on La Meva Salut itself"],
 ];
-const elsewhere = (text: string) => AWAY_WORDS.reduce((all, [from, to]) => all.replace(from, to), text);
+export const elsewhere = (text: string) => AWAY_WORDS.reduce((all, [from, to]) => all.replace(from, to), text);
 
 /** Fixed texts only. The message of an unknown error could hold page text. */
 export const explain = (error: unknown, away = false) => {
