@@ -54,7 +54,7 @@ export class RegionWorld extends World {
     w.region = { ...(JSON.parse(text) as Region), start: `http://clave.localhost:${port}/`, http: true };
     w.options = {
       ...PRODUCTION, regions: { ...REGIONS, [id]: w.region }, base: w.base, serveBase: w.base, daemon: [fileURLToPath(new URL("daemon-entry.ts", import.meta.url)), w.config], loadMs: 8_000, detourMs: 1_500, quietMs: 600, slowMs: 5_000,
-      chromeArgs: [...(process.env.SALUD_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"],
+      chromeArgs: [...(process.env.SANITE_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"],
     };
     writeFileSync(w.config, JSON.stringify(w.options));
     return w;

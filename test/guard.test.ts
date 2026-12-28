@@ -172,14 +172,14 @@ describe("what may never be pressed", () => {
 
   test("the last button of a booking is pressed only by the query that sends, and only under exactly the slot it names", async () => {
     const none = { pressed: false, clicks: 0 };
-    const mark = (text: string) => `document.documentElement.dataset.salud = "${text}";`;
+    const mark = (text: string) => `document.documentElement.dataset.sanite = "${text}";`;
     const watched = mark("not pressed");
     assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), watched), { pressed: true, clicks: 1 });
     assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(SEND.replace("sol·licitud", "solicitud")), watched), { pressed: true, clicks: 1 });
     // Pressed before, whoever did it. LMS may show the slot as if nothing had happened, or something else already.
     for (const [path, change] of [[BOOKING.proposal, "pressed"], [BOOKING.proposal, "gone on"], [BOOKING.confirmed, "pressed"]] as const) assert.deepEqual(await press({ op: "send", shown }, path, slot(), mark(change)), { pressed: true, clicks: 0 }, change);
     // Nobody watched this document.
-    assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), "delete document.documentElement.dataset.salud"), none);
+    assert.deepEqual(await press({ op: "send", shown }, BOOKING.proposal, slot(), "delete document.documentElement.dataset.sanite"), none);
     for (const [query] of PRESSES) assert.equal((await press(query, BOOKING.proposal, slot())).clicks, 0, JSON.stringify(query));
     for (const other of ["", "[]", shown.replace("11:10h", "11:00h"), shown.replace("5 de gener", "6 de gener"), shown.replace("Febre", "Tos")]) assert.deepEqual(await press({ op: "send", shown: other }, BOOKING.proposal, slot(), watched), none, other);
     for (const path of [BOOKING.list, BOOKING.calendar, BOOKING.refused, BOOKING.confirmed, `${BOOKING.list}/cita-presencial`, "/cites-agenda/agenda"]) assert.deepEqual(await press({ op: "send", shown }, path, slot(), watched), none, path);
@@ -188,7 +188,7 @@ describe("what may never be pressed", () => {
     const drop = async (change: string, path = BOOKING.proposal, other = shown) => { const { dropped } = await run({ op: "drop", shown: other }, path, slot(), change); assert.equal(await page("clicks"), 0); return Boolean(dropped); };
     assert.equal(await drop(watched), true);
     for (const change of ["pressed", "gone on", "dropped"]) assert.equal(await drop(mark(change)), false, change);
-    assert.equal(await drop("delete document.documentElement.dataset.salud"), false);
+    assert.equal(await drop("delete document.documentElement.dataset.sanite"), false);
     assert.equal(await drop(watched, BOOKING.calendar), false);
     assert.equal(await drop(watched, BOOKING.proposal, shown.replace("11:10h", "11:00h")), false);
     for (const change of [
@@ -229,7 +229,7 @@ describe("what may never be pressed", () => {
     assert.equal((await run({ op: "drop", shown }, BOOKING.proposal, slot())).dropped, true);
     assert.equal(await reached(), 0);
     assert.deepEqual(await state(slot()), [false, false]);
-    assert.equal(await reached(`document.documentElement.dataset.salud = "not pressed"`), 1);
+    assert.equal(await reached(`document.documentElement.dataset.sanite = "not pressed"`), 1);
   });
 
   test("on the older booking site an hour that the tool cannot read is never taken for none", async () => {
@@ -334,7 +334,7 @@ describe("what may never be pressed", () => {
 
   test("on the older booking site only one query presses the last button, and only under exactly the slot it names", async () => {
     const none = { pressed: false, clicks: 0 };
-    const on = async (query: OlderQuery, html: string, change = "") => { const { pressed, clicks } = await press(query, "/x", html, `delete document.documentElement.dataset.salud;${change}`); return { pressed, clicks }; };
+    const on = async (query: OlderQuery, html: string, change = "") => { const { pressed, clicks } = await press(query, "/x", html, `delete document.documentElement.dataset.sanite;${change}`); return { pressed, clicks }; };
     const all = [...older.toString().matchAll(/case "([a-z.]+)":/g)].map((m) => m[1]!);
     assert.deepEqual(all.filter((op) => !["older", "older.words", "older.write", "older.send", "older.drop", "older.cancel", "older.cancel.yes"].includes(op) && !OLDER_PRESSES.some(([q]) => q.op === op)), []);
     const around = (tag: string, name: string) => `const b = document.createElement("${tag}"); t.replaceWith(b); b.append(t, " ${name}")`;
@@ -360,11 +360,11 @@ describe("what may never be pressed", () => {
       [{ op: "older.reason", person, want: "Vacunació" }, start(), `t.textContent = "Vacunació"`], [{ op: "older.day", person, want: "2033-01-04" }, OLDER_PRESSES[5]![1], `t.parentElement.className = "dateNotAvailable"`], [{ op: "older.month", person, want: "gener 2033" }, OLDER_PRESSES[4]![1], `t.classList.add("ui-state-disabled")`],
     ] as [OlderQuery, string, string][]) assert.deepEqual(await on(query, html, change), none, JSON.stringify(query));
 
-    const watched = `document.documentElement.dataset.salud = "not pressed";`;
+    const watched = `document.documentElement.dataset.sanite = "not pressed";`;
     const send: OlderQuery = { op: "older.send", person, want };
     for (const last of [LAST, "<button T>Solicitar</button>", `<input T type="submit" value="Sol·licitar">`, `<a T role="button">Sol\u2027licitar</a>`]) assert.deepEqual(await on(send, visitPage({ last }), watched), { pressed: true, clicks: 1 }, last);
     assert.deepEqual(await on(send, visitPage({ more: "<textarea>x</textarea>" }), watched), none); // Not without the words that must be there.
-    assert.deepEqual(await on(send, visitPage(), `document.documentElement.dataset.salud = "pressed";`), { pressed: true, clicks: 0 }); // Never twice.
+    assert.deepEqual(await on(send, visitPage(), `document.documentElement.dataset.sanite = "pressed";`), { pressed: true, clicks: 0 }); // Never twice.
     const refused: [string, string][] = [
       ["nobody watched this page", visitPage()], ["no text yet", visitPage({ more: "<textarea></textarea>" })], ["off", visitPage({ last: "<button T disabled>Sol·licitar</button>" })], ["off by its class", visitPage({ last: `<a T class="disabled">Sol·licitar</a>` })], ["off by its style", visitPage({ last: `<a T style="pointer-events:none">Sol·licitar</a>` })],
       ["another hour", visitPage({ hour: "11:00" })], ["other hours to choose from", visitPage({ items: `<a href="#">11:10</a>` })], ["another day", visitPage({ calendar: month().replace("ui-datepicker-current-day", "") })], ["another reason", visitPage().replace(DENTIST, "Cita amb el/la treballador/a social")], ["another centre", visitPage().replace("CAP Nyxos", "CAP Altre")],
@@ -375,27 +375,27 @@ describe("what may never be pressed", () => {
       const mark = why === "nobody watched this page" ? "" : watched;
       assert.deepEqual(await on(send, html, mark), none, why);
       // Then "nobody has pressed it" is not certain either, but where only the slot is another one, or the button is still off.
-      const { dropped } = await run({ op: "older.drop", person }, "/x", html, `delete document.documentElement.dataset.salud;${mark}`);
+      const { dropped } = await run({ op: "older.drop", person }, "/x", html, `delete document.documentElement.dataset.sanite;${mark}`);
       assert.equal(Boolean(dropped), /^(no text yet|off|another (hour|day|reason|centre)|other hours)/.test(why), why);
       // For an AI it must also still be the slot that it prepared: the patient can have chosen another one.
-      const exact = await run({ op: "older.drop", person, want }, "/x", html, `delete document.documentElement.dataset.salud;${mark}`);
+      const exact = await run({ op: "older.drop", person, want }, "/x", html, `delete document.documentElement.dataset.sanite;${mark}`);
       assert.equal(Boolean(exact.dropped), /^(no text yet|off)/.test(why), why);
     }
     // The patient's words go into the one empty box of exactly such a page, whole and once. Nothing is pressed for that.
     const text = (await page("globalThis.heard = []; for (const name of ['input', 'keyup', 'change']) addEventListener(name, (e) => heard.push(e.type), true); '<b>Tos</b>'")) as string;
-    const write = async (html: string, change = watched) => { await run({ op: "older.write", person, want: text }, "/x", html, `heard.length = 0; delete document.documentElement.dataset.salud; ${change}`); const [value, clicks, heard] = await page("[document.querySelector('textarea,main input')?.value, clicks, heard.join(' ')]"); assert.equal(clicks, 0); return [value, heard]; };
+    const write = async (html: string, change = watched) => { await run({ op: "older.write", person, want: text }, "/x", html, `heard.length = 0; delete document.documentElement.dataset.sanite; ${change}`); const [value, clicks, heard] = await page("[document.querySelector('textarea,main input')?.value, clicks, heard.join(' ')]"); assert.equal(clicks, 0); return [value, heard]; };
     for (const box of ["<textarea></textarea>", "<input>", `<input type="text" value=" ">`, "<textarea maxlength=10></textarea>"]) assert.deepEqual(await write(visitPage({ more: box })), [text, "input keyup change"], box);
     const empty = visitPage({ more: "<textarea></textarea>" });
     for (const [html, change] of [
-      [empty, `document.documentElement.dataset.salud = "pressed";`], [visitPage({ more: "<textarea>x</textarea>" })], [visitPage({ more: "<textarea maxlength=9></textarea>" })], [visitPage({ more: "<textarea readonly></textarea>" })], [visitPage({ more: "<textarea disabled></textarea>" })], [visitPage({ more: "<textarea></textarea><textarea></textarea>" })], [visitPage({ more: `<textarea></textarea><input type="radio">` })], [visitPage()],
-      [empty, ""], [empty, `document.documentElement.dataset.salud = "dropped";`], [empty.replace("Zorbina Quillfeather", "Pipkin Quillfeather")], [empty.replace("<p>Nom</p>", "")], [visitPage({ more: `<textarea></textarea><div class="popup">Segur?</div>` })], [visitPage({ more: `<textarea></textarea><div class="loader-container">x</div>` })],
+      [empty, `document.documentElement.dataset.sanite = "pressed";`], [visitPage({ more: "<textarea>x</textarea>" })], [visitPage({ more: "<textarea maxlength=9></textarea>" })], [visitPage({ more: "<textarea readonly></textarea>" })], [visitPage({ more: "<textarea disabled></textarea>" })], [visitPage({ more: "<textarea></textarea><textarea></textarea>" })], [visitPage({ more: `<textarea></textarea><input type="radio">` })], [visitPage()],
+      [empty, ""], [empty, `document.documentElement.dataset.sanite = "dropped";`], [empty.replace("Zorbina Quillfeather", "Pipkin Quillfeather")], [empty.replace("<p>Nom</p>", "")], [visitPage({ more: `<textarea></textarea><div class="popup">Segur?</div>` })], [visitPage({ more: `<textarea></textarea><div class="loader-container">x</div>` })],
     ] as [string, string?][]) { const [value, heard] = await write(html, change); assert.deepEqual([value === text, heard], [false, ""], `${html} ${change}`); }
     // The site can cut what the tool wrote, and shorter words may come in its place. What somebody else wrote stays, also if they only made it shorter.
     const box = `${watched}const box = document.querySelector("textarea");`;
     assert.deepEqual(await write(empty, `${box}box.addEventListener("input", () => { box.value = box.value.slice(0, 5); });`), [text.slice(0, 5), "input keyup change"]);
-    for (const [value, other] of [["Mal de cap", false], ["Mal de", true], ["Mal de cap, i febre", true]] as const) assert.deepEqual(await write(empty, `${box}box.value = "${value}"; box.dataset.salud = "Mal de cap";`), other ? [value, ""] : [text, "input keyup change"], value);
+    for (const [value, other] of [["Mal de cap", false], ["Mal de", true], ["Mal de cap, i febre", true]] as const) assert.deepEqual(await write(empty, `${box}box.value = "${value}"; box.dataset.sanite = "Mal de cap";`), other ? [value, ""] : [text, "input keyup change"], value);
     // An AI may leave the tool's words behind, but not the patient's.
-    for (const [value, dropped] of [["Mal de cap", true], ["", true], ["Mal de", false]] as const) assert.equal((await run({ op: "older.drop", person, want }, "/x", empty, `delete document.documentElement.dataset.salud; ${box}box.value = "${value}"; box.dataset.salud = "Mal de cap";`)).dropped, dropped, value);
+    for (const [value, dropped] of [["Mal de cap", true], ["", true], ["Mal de", false]] as const) assert.equal((await run({ op: "older.drop", person, want }, "/x", empty, `delete document.documentElement.dataset.sanite; ${box}box.value = "${value}"; box.dataset.sanite = "Mal de cap";`)).dropped, dropped, value);
     // It is sent only if the box still holds exactly those words.
     for (const [value, pressed] of [[text, true], [`${text}.`, false], ["", false]] as const) assert.equal((await on({ ...send, words: text }, empty, `${watched}document.querySelector("textarea").value = ${JSON.stringify(value)}`)).pressed, pressed, value);
     // How a name can be written there, and names that are nearly the same.
@@ -415,11 +415,11 @@ describe("what may never be pressed", () => {
     // After a "no" that button does nothing, whoever presses it. "older.hour" is what starts to watch it.
     await page("globalThis.byHand = true");
     const [hour, html] = OLDER_PRESSES[6]!;
-    const reached = () => page(`globalThis.reached = 0; { const last = [...document.querySelectorAll("button")].at(-1); last.addEventListener("click", () => reached++); last.click(); } reached + document.documentElement.dataset.salud`);
+    const reached = () => page(`globalThis.reached = 0; { const last = [...document.querySelectorAll("button")].at(-1); last.addEventListener("click", () => reached++); last.click(); } reached + document.documentElement.dataset.sanite`);
     const whole = html.replace("</main>", "<button>Sol·licitar</button></main>");
-    assert.equal((await run(hour, "/x", whole, "delete document.documentElement.dataset.salud")).pressed, true);
+    assert.equal((await run(hour, "/x", whole, "delete document.documentElement.dataset.sanite")).pressed, true);
     assert.equal(await reached(), "1pressed");
-    await run(hour, "/x", whole, "delete document.documentElement.dataset.salud");
+    await run(hour, "/x", whole, "delete document.documentElement.dataset.sanite");
     await run({ op: "older.drop", person }, "/x", visitPage());
     assert.equal(await reached(), "0dropped");
     await page("globalThis.byHand = false");
@@ -428,7 +428,7 @@ describe("what may never be pressed", () => {
   test("on the older booking site only two queries cancel, and only the visit they name", async () => {
     const none = { pressed: false, clicks: 0 };
     const once = { pressed: true, clicks: 1 };
-    const on = async (query: OlderQuery, html: string, change = "") => { const { pressed, clicks } = await press(query, "/x", html, `delete document.documentElement.dataset.saludCancels;${change}`); return { pressed, clicks }; };
+    const on = async (query: OlderQuery, html: string, change = "") => { const { pressed, clicks } = await press(query, "/x", html, `delete document.documentElement.dataset.saniteCancels;${change}`); return { pressed, clicks }; };
     const card = (hour: string, button: string, more = "") => `<div><div><p>${DENTIST}</p><p>Dimecres, 5 de gener de 2033 a les ${hour} h</p>${more}<p>Centre: CAP Nyxos</p></div><div><a href="#">Descarregar comprovant</a>${button}</div></div>`;
     const cards = (button = "<button T>Anul·lar cita</button>", more = "", hour = "11:10") => `<main><h2>Les teves cites</h2>${card("09:00", "<button>Anul·lar cita</button>")}${card(hour, button, more)}</main>`;
     const lines = JSON.stringify([DENTIST, "Dimecres, 5 de gener de 2033 a les 11:10 h", "Centre: CAP Nyxos"]);
@@ -437,7 +437,7 @@ describe("what may never be pressed", () => {
     for (const [why, html, change] of [
       ["another hour", cards(undefined, "", "11:20")], ["another line", cards(undefined, "<p>Cita telefònica</p>")], ["the button of another one without a day", cards("").replace("</main>", "") + "<div><p>Cita amb infermeria</p><p>Data pendent</p><button T>Anul·lar cita</button></div></main>"], ["twice the same", cards(undefined, "", "11:10").replace("09:00", "11:10")], ["two buttons", cards("<button T>Anul·lar cita</button><button>Anul·lar cita</button>")], ["no button", cards("<button T>Canviar cita</button>")],
       ["a button for the proof", cards("<button T>Anul·la el comprovant</button>")], ["off", cards("<button T disabled>Anul·lar cita</button>")], ["a question", `${cards()}<div class="popup">Segur?</div>`], ["still loading", `${cards()}<div class="loader-container">x</div>`],
-      ["asked before", cards(), `document.documentElement.dataset.saludCancels = "asked";`], ["the page of a reason", visitPage({ last: "<button T>Anul·lar cita</button>" })], ["another person", cards().replace("</main>", "<p>Nom</p><p>Pipkin Quillfeather</p><p>CIP</p><p>x</p></main>")],
+      ["asked before", cards(), `document.documentElement.dataset.saniteCancels = "asked";`], ["the page of a reason", visitPage({ last: "<button T>Anul·lar cita</button>" })], ["another person", cards().replace("</main>", "<p>Nom</p><p>Pipkin Quillfeather</p><p>CIP</p><p>x</p></main>")],
     ] as [string, string, string?][]) assert.deepEqual(await on(cancel, html, change), none, why);
 
     // A visit is only what looks as in the manual. Whatever else is around the day, the button could be that of another one.
@@ -458,12 +458,12 @@ describe("what may never be pressed", () => {
     for (const more of ["Hola Zorbina, tens 1 cita programada", "Sra. Quillfeather", "CIP: x"]) assert.ok((await read(`<table><tr><td>Dimecres, 5 de gener de 2033 a les 11:10 h</td><td>${more}</td></tr></table>`)).every((c) => c.lines.length === 1 && c.lines[0]!.includes("11:10")), more);
 
     const yes: OlderQuery = { op: "older.cancel.yes", person, want: lines };
-    const asked = `document.documentElement.dataset.saludCancels = "asked";`;
+    const asked = `document.documentElement.dataset.saniteCancels = "asked";`;
     const ask = (words = "Segur que vols anul·lar la cita?", buttons = `<button class="buttonConfirmCancel">Cancel·lar</button><button T class="buttonConfirmAccept">Acceptar</button>`) => `${cards("<button>Anul·lar cita</button>")}<div class="popup-confirm-xsm"><p>${words}</p>${buttons}</div>`;
     for (const html of [ask(), ask("¿Seguro que quieres anular la cita de las 11:10 h?", "<button>Volver</button><button T>Sí</button>"), ask(undefined, "<button>Tornar</button><button T>Anul·lar cita</button>"), ask("<b>Anul·lació de cita</b><br>Estàs segur que <i>vols</i> anul·lar la teva cita programada per al dimecres, 5 de gener de 2033 a les 11:10 h? Aquesta acció no es pot desfer.", "<button>No</button><a T href='#'>Aceptar</a>"),
       ask("Vols anul·lar la cita del dimecres 5 de gener de 2033?")]) assert.deepEqual(await on(yes, html, asked), once, html);
     for (const [why, html, change] of [
-      ["not after the tool's own press", ask(), ""], ["a second time", ask(), `document.documentElement.dataset.saludCancels = "yes";`], ["about something else", ask("Vols sortir?")], ["all of a series", ask("Vols anul·lar totes les cites de la sèrie?")], ["a link that says more", ask(undefined, "<a href='#'>S'anul·laran totes</a><button>Tornar</button><button T>Acceptar</button>")], ["a wait", ask("Segur que vols anul·lar la cita? No en podràs demanar cap altra fins d'aquí a 30 dies.")], ["not a question", ask("Anulación de cita")], ["another day", ask("Vols anul·lar la cita del dijous 6 de gener de 2033?")], ["not to cancel it", ask("Segur que no vols anul·lar la cita?")], ["a button for all", ask(undefined, "<button>Tornar</button><button T>Anul·lar totes les cites</button>")], ["another hour", ask("Segur que vols anul·lar la cita de les 09:00 h?")], ["a reason to choose", ask("Anul·lar <select><option>Motiu</option></select>")],
+      ["not after the tool's own press", ask(), ""], ["a second time", ask(), `document.documentElement.dataset.saniteCancels = "yes";`], ["about something else", ask("Vols sortir?")], ["all of a series", ask("Vols anul·lar totes les cites de la sèrie?")], ["a link that says more", ask(undefined, "<a href='#'>S'anul·laran totes</a><button>Tornar</button><button T>Acceptar</button>")], ["a wait", ask("Segur que vols anul·lar la cita? No en podràs demanar cap altra fins d'aquí a 30 dies.")], ["not a question", ask("Anulación de cita")], ["another day", ask("Vols anul·lar la cita del dijous 6 de gener de 2033?")], ["not to cancel it", ask("Segur que no vols anul·lar la cita?")], ["a button for all", ask(undefined, "<button>Tornar</button><button T>Anul·lar totes les cites</button>")], ["another hour", ask("Segur que vols anul·lar la cita de les 09:00 h?")], ["a reason to choose", ask("Anul·lar <select><option>Motiu</option></select>")],
       ["a box to tick", ask(`Anul·lar <input type="checkbox">`)], ["two that say yes", ask(undefined, "<button T>Acceptar</button><button>Confirmar</button>")], ["none that says yes", ask(undefined, "<button T>Cancel·lar</button><button>Cancelar</button>")], ["one that says yes and no", ask(undefined, `<button T class="buttonConfirmCancel">Acceptar</button>`)],
       ["two questions", `${ask()}<div class="modal">x</div>`], ["still loading", `${ask()}<div class="loader-container">x</div>`], ["no question", cards("<button T>Anul·lar cita</button>")],
     ] as [string, string, string?][]) assert.deepEqual(await on(yes, html, change ?? asked), none, why);

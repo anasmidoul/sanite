@@ -1,4 +1,4 @@
-// "salud serve" with the invented portal, to try the link on a phone before any real login. It cannot open a real portal: its Chrome reaches nothing else.
+// "sanite serve" with the invented portal, to try the link on a phone before any real login. It cannot open a real portal: its Chrome reaches nothing else.
 //   node test/demo.ts https://my-computer.example.ts.net [127.0.0.1:8787]
 import { setDemo } from "../src/pages.ts";
 import { newKey } from "../src/oauth.ts";

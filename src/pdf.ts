@@ -1,5 +1,5 @@
 import { registerHooks } from "node:module";
-import { codeOf, SaludError } from "./errors.ts";
+import { codeOf, SaniteError } from "./errors.ts";
 
 /**
  * Turns a PDF into lines of text laid out as on the page, so that a value stays beside its name, unit and range.
@@ -18,7 +18,7 @@ interface Mark { x: number; y: number; toX: number; toY: number; box: boolean }
 export interface PdfPage { lines: string[]; width: number; sideways: string[]; pictures: number }
 
 /** "check" says which one stopped, and holds nothing of the report. A number keeps its meaning: a new check gets a new one. */
-const unclear = (check: number): never => { throw new SaludError("pdf_unclear", check); };
+const unclear = (check: number): never => { throw new SaniteError("pdf_unclear", check); };
 
 /** Instructions of one page. */
 const MOST_STEPS = 300_000;
@@ -68,7 +68,7 @@ const pdfjs = () => (loaded ??= (async () => {
       if (!patches) return result;
       let source = String(result.source instanceof Uint8Array ? Buffer.from(result.source) : result.source);
       for (const [from, to] of patches) {
-        if (source.split(from).length !== 2) throw new SaludError("internal"); // Another version of pdf.js: it must not run unpatched.
+        if (source.split(from).length !== 2) throw new SaniteError("internal"); // Another version of pdf.js: it must not run unpatched.
         source = source.replace(from, () => to);
       }
       return { ...result, source };
@@ -86,9 +86,9 @@ export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
   const { getDocument, OPS, Util } = await pdfjs();
   // The end is missing: what is left could be an older version of the report, before a correction.
   const tail = Buffer.from(data).toString("latin1").split("%%EOF");
-  if (tail.length < 2 || tail.at(-1)!.length > 1024 || /^\s*\d|obj|xref/.test(tail.at(-1)!)) throw new SaludError("pdf_broken");
+  if (tail.length < 2 || tail.at(-1)!.length > 1024 || /^\s*\d|obj|xref/.test(tail.at(-1)!)) throw new SaniteError("pdf_broken");
   const task = getDocument({ data, verbosity: 0, stopAtErrors: true, disableFontFace: true, useSystemFonts: false, useWasm: false });
-  const broken = <T>(promise: Promise<T>): Promise<T> => promise.catch(() => { throw new SaludError("pdf_broken"); });
+  const broken = <T>(promise: Promise<T>): Promise<T> => promise.catch(() => { throw new SaniteError("pdf_broken"); });
   /** Everything that is read of a page, or an error if a part of it is damaged. */
   const parts = async (n: number) => {
     const page = await broken((await task.promise).getPage(n));
@@ -140,7 +140,7 @@ export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
       }
       const angles = new Set(mine.filter((w) => w.s.trim()).map((w) => w.angle));
       // A page of its own kind: nothing but a picture, or letters drawn as shapes.
-      if (seen.area > 0.3 || (!angles.size && seen.marks)) throw new SaludError("pdf_picture");
+      if (seen.area > 0.3 || (!angles.size && seen.marks)) throw new SaniteError("pdf_picture");
       const it: PdfPage = { lines: [], width: 0, sideways: [], pictures: seen.pictures };
       pages.push(it);
       for (const angle of angles) {
@@ -161,7 +161,7 @@ export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
         page.width = Math.max(page.width, width);
       }
     }
-    if (!pages.some((p) => p.lines.length || p.sideways.length)) throw new SaludError("pdf_picture");
+    if (!pages.some((p) => p.lines.length || p.sideways.length)) throw new SaniteError("pdf_picture");
     return pages;
   } catch (error) {
     // A refused page can be drawn instead, but a damaged one after it would lose rows there without a word.
@@ -227,7 +227,7 @@ function drawn(codes: number[], args: any[], OPS: Record<string, number>, start:
       for (let k = 0; k < path.length;) {
         const step = path[k]!; // Move, line, two kinds of curve, close.
         const long = [2, 2, 6, 4, 0][step];
-        if (long === undefined) throw new SaludError("internal");
+        if (long === undefined) throw new SaniteError("internal");
         if (step === 0) parts.push([]);
         const part = parts.at(-1);
         if (long) part?.push(place(state.at, path[k + long - 1]!, path[k + long]!));

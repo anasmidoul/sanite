@@ -4,7 +4,7 @@ import { connect } from "node:net";
 import { addAbortSignal } from "node:stream";
 import type { Options } from "./config.ts";
 import type { AiCommand, BookStep, Command, LoginMessage, PortalLine, Reply } from "./daemon.ts";
-import { SaludError } from "./errors.ts";
+import { SaniteError } from "./errors.ts";
 import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.ts";
 
 /** Sends one command to the background process. */
@@ -12,17 +12,17 @@ export async function ask(name: Command | AiCommand | BookStep | PortalLine, opt
   let answer: string | null = null;
   for (const end = Date.now() + 15_000; ; ) {
     await cleanLeftovers(options.base);
-    if (!existsSync(sessionDir(options.base))) throw new SaludError("not_logged_in");
+    if (!existsSync(sessionDir(options.base))) throw new SaniteError("not_logged_in");
     if (checkSocket(options.base)) answer = await talk(name, options, signal);
-    if (signal?.aborted) throw new SaludError("cancelled");
+    if (signal?.aborted) throw new SaniteError("cancelled");
     if (answer !== null) break;
     // The session is just starting or closing. Say which only when it is settled.
-    if (Date.now() > end) throw new SaludError("busy");
+    if (Date.now() > end) throw new SaniteError("busy");
     await new Promise((r) => { setTimeout(r, 200); });
   }
-  if (!answer) throw new SaludError("session_closed");
+  if (!answer) throw new SaniteError("session_closed");
   const reply = JSON.parse(answer) as Reply;
-  if (!reply.ok) throw new SaludError(reply.error, reply.count, reply.seen);
+  if (!reply.ok) throw new SaniteError(reply.error, reply.count, reply.seen);
   return reply.data;
 }
 
@@ -51,9 +51,9 @@ export function startDaemon(options: Options, region?: string): ChildProcess {
 /** Sends one message to the starting background process, if any, and waits for its answer. */
 export function exchange(daemon: ChildProcess, message?: LoginMessage): Promise<unknown> {
   const answer = new Promise<unknown>((resolve, reject) => {
-    daemon.once("message", (reply: Reply) => (reply.ok ? resolve(reply.data) : reject(new SaludError(reply.error))));
-    daemon.once("error", () => reject(new SaludError("internal")));
-    daemon.once("disconnect", () => reject(new SaludError("session_closed")));
+    daemon.once("message", (reply: Reply) => (reply.ok ? resolve(reply.data) : reject(new SaniteError(reply.error))));
+    daemon.once("error", () => reject(new SaniteError("internal")));
+    daemon.once("disconnect", () => reject(new SaniteError("session_closed")));
   });
   if (message) daemon.send(message);
   return answer;

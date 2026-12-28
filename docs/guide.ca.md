@@ -1,8 +1,8 @@
-# salud: la guia completa
+# Sanite: la guia completa
 
 [English](guide.md) | Català | [Castellano](guide.es.md)
 
-Què és `salud`, la llista de comunitats i com s'instal·la són al [README](../README.ca.md). Aquesta pàgina té tots els detalls: primer Catalunya, després les [altres comunitats](#altres-comunitats-despanya) i després els [programes d'IA](#ús-amb-un-assistent-dia).
+Què és `sanite`, la llista de comunitats i com s'instal·la són al [README](../README.ca.md). Aquesta pàgina té tots els detalls: primer Catalunya, després les [altres comunitats](#altres-comunitats-despanya) i després els [programes d'IA](#ús-amb-un-assistent-dia).
 
 Aquest text és una traducció: si no coincideix amb el text en anglès, val el text en anglès. L'eina i els seus missatges són en anglès.
 
@@ -11,7 +11,7 @@ Aquest text és una traducció: si no coincideix amb el text en anglès, val el 
 - **Et podrien suspendre l'accés.** Les [condicions de La Meva Salut](https://lamevasalut.gencat.cat/v2/avis-legal)
   no diuen res sobre l'automatització. Sí que restringeixen la còpia del contingut del web, i permeten que el servei et suspengui
   l'accés si incompleixes les condicions. Aquest risc és teu, com a pacient. Llegeix-les i decideix-ho tu.
-- **No l'executis dins d'un assistent d'IA si no vols compartir-ne el resultat.** Si executes `salud` des de Claude Code,
+- **No l'executis dins d'un assistent d'IA si no vols compartir-ne el resultat.** Si executes `sanite` des de Claude Code,
   Cursor, Codex o una eina semblant, tot el que escriu s'envia a aquell proveïdor d'IA. Fes servir una aplicació de terminal a part.
   Per deixar que una IA ho llegeixi a propòsit, mira [Ús amb un assistent d'IA](#ús-amb-un-assistent-dia).
 - **Fes-la servir només per a un historial que tinguis permís per veure**: el teu, o un que La Meva Salut et deixi obrir com a representant.
@@ -21,18 +21,18 @@ Aquest text és una traducció: si no coincideix amb el text en anglès, val el 
 ## Ús
 
 ```sh
-salud login
-salud meds
-salud reports
-salud reports 1
-salud slots
-salud book
-salud logout
+sanite login
+sanite meds
+sanite reports
+sanite reports 1
+sanite slots
+sanite book
+sanite logout
 ```
 
-1. `salud login` obre una finestra de Chrome. Inicia-hi la sessió, espera la pàgina d'inici, torna al terminal i prem Enter.
-2. Després escriu les ordres d'una en una. Cadascuna mostra la resposta al terminal. `salud help` les mostra totes.
-3. `salud logout` quan acabis.
+1. `sanite login` obre una finestra de Chrome. Inicia-hi la sessió, espera la pàgina d'inici, torna al terminal i prem Enter.
+2. Després escriu les ordres d'una en una. Cadascuna mostra la resposta al terminal. `sanite help` les mostra totes.
+3. `sanite logout` quan acabis.
 
 La Meva Salut ha d'estar en **català o castellà**. Si et mostra l'avís de galetes, respon-lo abans de prémer Enter: Chrome
 comença buit, i per això l'avís torna a sortir cada vegada que inicies la sessió.
@@ -42,39 +42,39 @@ Si pots obrir l'historial de més d'una persona, primer tria la persona a la fin
 
 | Ordre | Què fa |
 |---|---|
-| `salud login` | Obre una finestra nova de Chrome, on inicies la sessió tu. Totes les altres ordres necessiten això primer |
-| `salud window` | Mostra la finestra de Chrome, que si no està amagada. L'ordre següent la torna a amagar |
-| `salud status` | Diu si tens la sessió oberta i quants minuts en queden. No mostra dades de salut |
-| `salud logout` | Prem el botó «Tancar sessió» de La Meva Salut i n'accepta la pregunta, tanca Chrome i n'esborra les dades |
-| `salud meds` | Els medicaments que tens prescrits ara: nom, principi actiu, dosi, via d'administració, durada, vigència, comentaris, professional que els ha prescrit, última dispensació, disponibilitat |
-| `salud meds --previous` | Les prescripcions que ja s'han acabat: només el nom i la data de finalització. No n'obre cap |
-| `salud appointments` | Les teves properes visites: data, hora, tipus, centre, lloc, servei, professional, observacions |
-| `salud appointments --past` | Les visites que ja has fet, tal com les mostra la llista: data, hora, títol, modalitat de la visita i les línies de sota, com ara el servei i el lloc. No n'obre cap |
-| `salud reports` | La llista dels teus informes i resultats de laboratori dels últims dos anys: data, títol, centre i servei, i si cadascun té un PDF o una imatge. **Cadascun porta un número al davant: 1, 2, 3...** No n'obre cap |
-| `salud reports 1` | Mostra el text de l'informe número 1 d'aquella llista. Per veure'n un altre, escriu el seu número en lloc de l'1. Si l'eina no té la certesa de com s'ha de llegir, no mostra cap valor, diu per què i obre l'original a la finestra de Chrome |
-| `salud reports 1 --window` | Mostra l'original de l'informe número 1 en una pestanya nova de la finestra de Chrome |
-| `salud reports --from 2020-01-31` | La mateixa llista, però des d'aquell dia: qualsevol dia des de 1990-01-01 fins avui. També pots escriure `31/01/2020`. Els números poden canviar: fes servir els de l'última llista que has vist |
-| `salud diagnoses` | Els diagnòstics que La Meva Salut anomena actius: només el nom i des de quan. No n'obre cap |
-| `salud diagnoses --past` | Els que anomena inactius: el nom i una data |
-| `salud waiting-lists` | Les llistes d'espera per a una operació en què ets: estat, centre, dates i temps d'espera habituals |
-| `salud notifications` | Els missatges que t'ha enviat La Meva Salut: data, títol, text sencer, si els mostra com a no llegits, i el text de l'enllaç. No n'obre cap |
-| `salud notifications --window` | Mostra la pàgina d'aquests missatges a la finestra de Chrome. Si el teu compte té la pàgina més antiga de La Meva Salut, no se sap si això els marca com a llegits |
-| `salud slots` | **Busca hores lliures. No reserva mai res.** Mostra per a què pot ser una visita, i tu escrius un número. Mostra la primera hora lliure i les hores lliures d'aquell dia, i pots escriure un altre dia. Sota les hores surt l'ordre que en reserva una. Mira [més avall](#hores-lliures) |
-| `salud slots 4` | Sense preguntes: la primera hora lliure per al motiu número 4 d'aquella llista, i les hores lliures d'aquell dia. Amb un dia al final, com a `salud slots 4 2033-01-05`, mostra les hores lliures d'aquell altre dia, de dilluns a divendres. Abans, executa `salud slots` un cop després de cada inici de sessió, per veure la llista. No reserva res. Mira [més avall](#hores-lliures) |
-| `salud book 4 2033-01-05 09:30` | Sense les primeres preguntes: et mostra exactament aquella hora, i la reserva si escrius «yes» |
-| `salud book` | **Reserva una visita pas a pas.** Tries per a què és la visita, el dia i l'hora. Després mostra exactament aquella visita, i tu escrius «yes» (sí) o «no». Si l'eina no va poder saber si una visita que vas preparar abans va quedar reservada, primer mostra les teves properes visites i t'ho pregunta. Mira [més avall](#reservar-una-cita) |
-| `salud cancel` | **Anul·la una visita.** Mostra les visites que hi ha al web de reserva del teu centre, pregunta quina, i escrius «yes» o «no». Mira [més avall](#anullar-una-visita) |
-| `salud login --ai` | El mateix que `login`, i durant aquesta sessió un programa d'IA pot llegir el teu historial i reservar una visita. Mira [més avall](#ús-amb-un-assistent-dia) |
-| `salud regions` | Els portals de les [altres comunitats d'Espanya](#altres-comunitats-despanya). `salud login` amb un d'aquests noms l'obre, i `salud open` en mostra les parts |
-| `salud inspect meds` | L'estructura d'una pàgina sense les teves dades, per [informar d'un problema](#informar-dun-problema). També per a `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` i `booking` |
-| `salud inspect page` | El mateix per a la pàgina de La Meva Salut que tens oberta, com ara eConsulta. No hi prem res |
+| `sanite login` | Obre una finestra nova de Chrome, on inicies la sessió tu. Totes les altres ordres necessiten això primer |
+| `sanite window` | Mostra la finestra de Chrome, que si no està amagada. L'ordre següent la torna a amagar |
+| `sanite status` | Diu si tens la sessió oberta i quants minuts en queden. No mostra dades de salut |
+| `sanite logout` | Prem el botó «Tancar sessió» de La Meva Salut i n'accepta la pregunta, tanca Chrome i n'esborra les dades |
+| `sanite meds` | Els medicaments que tens prescrits ara: nom, principi actiu, dosi, via d'administració, durada, vigència, comentaris, professional que els ha prescrit, última dispensació, disponibilitat |
+| `sanite meds --previous` | Les prescripcions que ja s'han acabat: només el nom i la data de finalització. No n'obre cap |
+| `sanite appointments` | Les teves properes visites: data, hora, tipus, centre, lloc, servei, professional, observacions |
+| `sanite appointments --past` | Les visites que ja has fet, tal com les mostra la llista: data, hora, títol, modalitat de la visita i les línies de sota, com ara el servei i el lloc. No n'obre cap |
+| `sanite reports` | La llista dels teus informes i resultats de laboratori dels últims dos anys: data, títol, centre i servei, i si cadascun té un PDF o una imatge. **Cadascun porta un número al davant: 1, 2, 3...** No n'obre cap |
+| `sanite reports 1` | Mostra el text de l'informe número 1 d'aquella llista. Per veure'n un altre, escriu el seu número en lloc de l'1. Si l'eina no té la certesa de com s'ha de llegir, no mostra cap valor, diu per què i obre l'original a la finestra de Chrome |
+| `sanite reports 1 --window` | Mostra l'original de l'informe número 1 en una pestanya nova de la finestra de Chrome |
+| `sanite reports --from 2020-01-31` | La mateixa llista, però des d'aquell dia: qualsevol dia des de 1990-01-01 fins avui. També pots escriure `31/01/2020`. Els números poden canviar: fes servir els de l'última llista que has vist |
+| `sanite diagnoses` | Els diagnòstics que La Meva Salut anomena actius: només el nom i des de quan. No n'obre cap |
+| `sanite diagnoses --past` | Els que anomena inactius: el nom i una data |
+| `sanite waiting-lists` | Les llistes d'espera per a una operació en què ets: estat, centre, dates i temps d'espera habituals |
+| `sanite notifications` | Els missatges que t'ha enviat La Meva Salut: data, títol, text sencer, si els mostra com a no llegits, i el text de l'enllaç. No n'obre cap |
+| `sanite notifications --window` | Mostra la pàgina d'aquests missatges a la finestra de Chrome. Si el teu compte té la pàgina més antiga de La Meva Salut, no se sap si això els marca com a llegits |
+| `sanite slots` | **Busca hores lliures. No reserva mai res.** Mostra per a què pot ser una visita, i tu escrius un número. Mostra la primera hora lliure i les hores lliures d'aquell dia, i pots escriure un altre dia. Sota les hores surt l'ordre que en reserva una. Mira [més avall](#hores-lliures) |
+| `sanite slots 4` | Sense preguntes: la primera hora lliure per al motiu número 4 d'aquella llista, i les hores lliures d'aquell dia. Amb un dia al final, com a `sanite slots 4 2033-01-05`, mostra les hores lliures d'aquell altre dia, de dilluns a divendres. Abans, executa `sanite slots` un cop després de cada inici de sessió, per veure la llista. No reserva res. Mira [més avall](#hores-lliures) |
+| `sanite book 4 2033-01-05 09:30` | Sense les primeres preguntes: et mostra exactament aquella hora, i la reserva si escrius «yes» |
+| `sanite book` | **Reserva una visita pas a pas.** Tries per a què és la visita, el dia i l'hora. Després mostra exactament aquella visita, i tu escrius «yes» (sí) o «no». Si l'eina no va poder saber si una visita que vas preparar abans va quedar reservada, primer mostra les teves properes visites i t'ho pregunta. Mira [més avall](#reservar-una-cita) |
+| `sanite cancel` | **Anul·la una visita.** Mostra les visites que hi ha al web de reserva del teu centre, pregunta quina, i escrius «yes» o «no». Mira [més avall](#anullar-una-visita) |
+| `sanite login --ai` | El mateix que `login`, i durant aquesta sessió un programa d'IA pot llegir el teu historial i reservar una visita. Mira [més avall](#ús-amb-un-assistent-dia) |
+| `sanite regions` | Els portals de les [altres comunitats d'Espanya](#altres-comunitats-despanya). `sanite login` amb un d'aquests noms l'obre, i `sanite open` en mostra les parts |
+| `sanite inspect meds` | L'estructura d'una pàgina sense les teves dades, per [informar d'un problema](#informar-dun-problema). També per a `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` i `booking` |
+| `sanite inspect page` | El mateix per a la pàgina de La Meva Salut que tens oberta, com ara eConsulta. No hi prem res |
 
-Posa `--json` al final d'una ordre que mostra una llista, o de `salud slots 4`, per obtenir un format que altres programes poden llegir. `salud slots` només fa les preguntes
+Posa `--json` al final d'una ordre que mostra una llista, o de `sanite slots 4`, per obtenir un format que altres programes poden llegir. `sanite slots` només fa les preguntes
 en un terminal: amb `--json`, o dins d'un script, mostra la llista de motius i acaba.
 
-Després d'entrar, l'eina amaga aquell Chrome, no el teu. Mentre llegeix una pàgina, diu a Chrome que continuï com si la pàgina es veiés: si no, Chrome gairebé l'aturaria. Quan s'obre el web de reserva més antic, la vora de la finestra pot aparèixer un moment en un racó de la pantalla. Chrome torna quan La Meva Salut et necessita, o amb `salud window`. La seva icona es queda al Dock: no surtis d'aquell Chrome.
+Després d'entrar, l'eina amaga aquell Chrome, no el teu. Mentre llegeix una pàgina, diu a Chrome que continuï com si la pàgina es veiés: si no, Chrome gairebé l'aturaria. Quan s'obre el web de reserva més antic, la vora de la finestra pot aparèixer un moment en un racó de la pantalla. Chrome torna quan La Meva Salut et necessita, o amb `sanite window`. La seva icona es queda al Dock: no surtis d'aquell Chrome.
 
-Mentre s'executa una ordre, no toquis la finestra de Chrome. La sessió queda oberta fins a `salud logout`, com a màxim
+Mentre s'executa una ordre, no toquis la finestra de Chrome. La sessió queda oberta fins a `sanite logout`, com a màxim
 24 hores. S'acaba abans si La Meva Salut la tanca o si tanques la finestra. Llavors has de tornar a iniciar la sessió. L'eina no inicia mai la sessió per tu, ni demana res a La Meva Salut només per mantenir-la oberta. Mentrestant, qui pugui fer servir el teu usuari del Mac pot llegir el teu historial: bloqueja el Mac quan el deixis.
 
 El text mèdic surt exactament com el mostra La Meva Salut, en català o castellà. L'eina no el tradueix ni
@@ -83,7 +83,7 @@ tot i així hi tradueixes una pàgina, l'eina s'atura (codi de sortida 7), perqu
 
 ### Llegir un informe
 
-`salud reports 1` prem el botó «Descarregar» de La Meva Salut per a aquell informe. Normalment aquest botó desa un fitxer. En lloc d'això, l'eina agafa
+`sanite reports 1` prem el botó «Descarregar» de La Meva Salut per a aquell informe. Normalment aquest botó desa un fitxer. En lloc d'això, l'eina agafa
 el PDF de la memòria de la pàgina i atura el desament. Així no hi ha cap fitxer per descarregar, buscar o esborrar.
 
 El text surt tal com està escrit. No es converteix, ni es corregeix, ni s'explica res. Cada valor es queda a la línia del seu
@@ -105,13 +105,13 @@ L'eina **no mostra cap valor** quan
 Llavors s'obre l'original a la finestra de Chrome. Amb el codi de sortida 24, el missatge acaba amb el número de la comprovació que ha aturat l'eina, com ara `(check 12)`. No diu
 res del teu informe: escriu-lo quan informis del problema. Amb 23 i 24, un programa d'IA rep en lloc seu [imatges de les pàgines](#ús-amb-un-assistent-dia).
 
-`salud reports 1 --window` obre l'original directament. Fes-ho també abans de refiar-te d'un valor: els colors, els dibuixos, les caselles marcades i
+`sanite reports 1 --window` obre l'original directament. Fes-ho també abans de refiar-te d'un valor: els colors, els dibuixos, les caselles marcades i
 les imatges no surten. El text que la pàgina amaga darrere d'una forma o d'una imatge, escrivint-lo en blanc o tallant-lo, **sí que** surt sencer,
 i també un informe amb un segell que és una imatge o un text inclinat, com ara «anul·lat». L'eina no ho pot detectar.
 
 ### Hores lliures
 
-`salud slots` mostra la llista dels motius que surten a la pàgina de La Meva Salut. No és una llista del que ofereix el teu centre: només se sap si hi ha una hora lliure
+`sanite slots` mostra la llista dels motius que surten a la pàgina de La Meva Salut. No és una llista del que ofereix el teu centre: només se sap si hi ha una hora lliure
 quan s'ha consultat un motiu concret.
 
 - Per a la majoria dels motius, La Meva Salut proposa un dia i una hora. A la llista no porten cap marca.
@@ -134,13 +134,13 @@ Això no és per a urgències. Truca al 112, o al 061 Salut Respon.
 
 ### Reservar una cita
 
-`salud book` t'hi porta pas a pas: per a què és la visita, després el dia i l'hora, i després sí o no. Si ja saps les dues primeres coses, per exemple per `salud slots`, `salud book 4 2033-01-05 09:30` va
+`sanite book` t'hi porta pas a pas: per a què és la visita, després el dia i l'hora, i després sí o no. Si ja saps les dues primeres coses, per exemple per `sanite slots`, `sanite book 4 2033-01-05 09:30` va
 directament a l'últim pas. Fa servir els números de l'última llista de motius.
 El dia es pot escriure `2033-01-05` o `5/1/2033`, i l'hora `09:30` o `9:30`.
 
 En aquest últim pas, l'eina torna a buscar aquella hora, tria exactament aquell dia i aquella hora, comprova que La Meva Salut
 ara proposa el mateix, i mostra la persona, el professional, el servei, el centre, el lloc i la modalitat de la visita. **En aquell moment no hi ha res reservat.** Comprova-ho, i escriu `yes` per reservar-la.
-Llavors l'eina prem l'últim botó de La Meva Salut, «Enviar sol·licitud» («Enviar solicitud»). També el pots prémer tu a la finestra de Chrome (`salud window` la mostra, des d'un altre terminal), per exemple per afegir-hi abans un comentari, i després prémer Enter al terminal.
+Llavors l'eina prem l'últim botó de La Meva Salut, «Enviar sol·licitud» («Enviar solicitud»). També el pots prémer tu a la finestra de Chrome (`sanite window` la mostra, des d'un altre terminal), per exemple per afegir-hi abans un comentari, i després prémer Enter al terminal.
 Si escrius `no`, prems Ctrl-C, o prems Enter sense haver premut aquell botó, l'eina diu **NOT BOOKED** (no reservada; codi de sortida 15) i surt d'aquella pàgina.
 
 - **Això reserva la visita de debò.** Prem aquest botó com a màxim una vegada, i no ho torna a fer mai tota sola. Just abans, comprova que hi ha obert l'historial de la mateixa
@@ -151,14 +151,14 @@ Si escrius `no`, prems Ctrl-C, o prems Enter sense haver premut aquell botó, l'
   pot no sortir de seguida. Torna-ho a mirar més tard, o truca al teu centre. L'eina no ho torna a provar mai tota sola.
 - NOT BOOKED només surt si aquella hora encara és a la pantalla i la pàgina no ha anotat que ningú hagi premut l'últim botó des que l'eina ha triat el motiu. Després de NOT BOOKED, aquell botó ja no fa res en aquella pàgina. Si mentrestant has
   anat a una altra pàgina de La Meva Salut, o la tens oberta en una segona pestanya, el resultat és UNKNOWN. L'eina no se n'adona si ja has tancat aquesta segona pestanya o ja mostra un altre web.
-- Després d'UNKNOWN, o si tanques el terminal abans de la resposta, el següent `salud book`, també sense cap hora, primer mostra les teves properes cites i quan es va preparar la reserva anterior.
+- Després d'UNKNOWN, o si tanques el terminal abans de la resposta, el següent `sanite book`, també sense cap hora, primer mostra les teves properes cites i quan es va preparar la reserva anterior.
   Quan sàpigues com va acabar, escriu `settled` (resolta). Si era per a una altra persona, obre primer l'historial d'aquella persona. Per recordar-ho, l'eina
-  conserva un fitxer petit, `~/Library/Caches/salud-cli/booking`. Només conté quan es va preparar la reserva, fins quan es pot haver enviat i si era al web més antic. Es conserva després de tancar la sessió, fins que això queda resolt.
+  conserva un fitxer petit, `~/Library/Caches/sanite/booking`. Només conté quan es va preparar la reserva, fins quan es pot haver enviat i si era al web més antic. Es conserva després de tancar la sessió, fins que això queda resolt.
 - Si prems tu el botó, fes-ho només quan l'eina hagi dit que l'hora està a punt. Si l'ordre s'atura abans, l'eina obre la teva agenda, tret que ja l'hagis premut. Després del codi de sortida 7, la pàgina també es queda oberta.
 - Quan hagis premut el botó, deixa la pàgina oberta fins que La Meva Salut hagi respost. L'eina també ho espera, i passat un minut i mig s'atura i no toca aquella pàgina. Anota a la pàgina que el botó s'ha premut, tant si ho has fet tu com si ho ha fet ella.
   En una pàgina de cites que hagis obert tu no ho pot anotar, i no se sap quin aspecte té la pàgina real mentre envia: si no mostrés cap canvi durant més de sis segons, l'eina podria marxar-ne massa aviat.
-- Una ordre posterior de `salud` que obri una pàgina treu de la pantalla una hora que no hagis enviat, o una sol·licitud que estiguis escrivint en aquella finestra.
-- Mentre l'eina espera el teu «yes» o «no», les altres ordres es rebutgen, menys `salud status`, `salud window` i `salud logout`. Si mentrestant s'acaba la sessió, el
+- Una ordre posterior de `sanite` que obri una pàgina treu de la pantalla una hora que no hagis enviat, o una sol·licitud que estiguis escrivint en aquella finestra.
+- Mentre l'eina espera el teu «yes» o «no», les altres ordres es rebutgen, menys `sanite status`, `sanite window` i `sanite logout`. Si mentrestant s'acaba la sessió, el
   resultat és UNKNOWN.
 - Si ja hi ha una visita aquell dia a aquella hora, o si l'hora ja no hi és, no comença res (33, 31).
 
@@ -166,7 +166,7 @@ Per anul·lar una visita, mira [més avall](#anullar-una-visita). Cap web no dei
 
 ### Anul·lar una visita
 
-`salud cancel` mostra les properes visites que hi ha al web de reserva del teu centre, pregunta quina vols, te la torna a mostrar i només l'anul·la després que escriguis `yes`. Un programa d'IA pot fer el mateix si l'hi demanes i li dius que sí.
+`sanite cancel` mostra les properes visites que hi ha al web de reserva del teu centre, pregunta quina vols, te la torna a mostrar i només l'anul·la després que escriguis `yes`. Un programa d'IA pot fer el mateix si l'hi demanes i li dius que sí.
 
 - **No es pot desfer.** L'hora passa a una altra persona.
 - De moment només funciona al [web de reserva més antic](#el-web-de-reserva-més-antic). A les pàgines noves de La Meva Salut, obre la visita a la teva agenda i fes servir «Anul·lar la cita». Les visites d'altres centres, com ara un hospital, tampoc no són en aquesta llista.
@@ -193,7 +193,7 @@ descobreix tota sola quin dels dos fa servir el teu centre. El que hi canvia:
 - L'últim botó d'allà és «Sol·licitar» («Solicitar»). L'eina el prem com a màxim una vegada, després del teu «yes», i només si la pàgina encara mostra exactament aquella visita i el nom de la mateixa persona.
   Si escrius `no`, diu NOT BOOKED sempre que aquella pàgina encara sigui oberta i ningú no hi hagi premut aquell botó, també si hi has triat una altra hora o mentrestant has fet servir la pestanya de La Meva Salut. Si tens La Meva Salut oberta en una tercera pestanya, el resultat és UNKNOWN.
 - Després, l'eina mira la llista de visites d'aquell web, i no la teva agenda, on aquesta visita pot faltar. Diu BOOKED només si ara la visita és en aquella llista. Si no, el resultat és UNKNOWN, i la llista es queda oberta perquè la miris.
-  El següent `salud book` també mostra aquella llista, fins i tot després de tornar a iniciar la sessió. Si llavors l'eina no la pot llegir, ho diu.
+  El següent `sanite book` també mostra aquella llista, fins i tot després de tornar a iniciar la sessió. Si llavors l'eina no la pot llegir, ho diu.
 - Aquell web només accepta una visita de cada mena amb el mateix professional. Si ja en tens una, no mostra cap hora, i l'eina mostra la frase del web que ho diu (`has_visit`).
 - Un programa d'IA també el pot fer servir, si ho has permès en iniciar la sessió.
 - Si La Meva Salut obre un web que l'eina no coneix, l'eina s'atura i et deixa aquella pestanya a tu (codi de sortida 39).
@@ -233,7 +233,7 @@ Cada error té el seu propi missatge a la sortida d'errors i el seu propi codi d
 | 34 | UNKNOWN: no se sap si la visita està reservada. No vol dir que no ho estigui |
 | 35 | Només per a programes d'IA: hi ha una reserva a la pantalla que t'espera |
 | 37 | Pot ser que La Meva Salut encara estigui enviant una reserva o una sol·licitud. Espera, o surt tu d'aquella pàgina a la finestra de Chrome, o tanca-la si és en una segona pestanya |
-| 38 | No s'han pogut esborrar totes les dades temporals. Allibera espai al disc i després executa `salud status` |
+| 38 | No s'han pogut esborrar totes les dades temporals. Allibera espai al disc i després executa `sanite status` |
 | 39 | La Meva Salut ha obert en una pestanya nova un web de reserva que l'eina no coneix. Hi pots continuar tu |
 | 40 | L'eina no ha trobat la llista de les teves visites al web de reserva més antic, i per això no hi reserva res |
 | 41 | UNKNOWN: no se sap si la visita s'ha anul·lat, o el web encara la mostra o pregunta alguna cosa |
@@ -259,29 +259,29 @@ reconeix. `WARNING: ... PARTIAL` (avís: parcial) vol dir que la llista té més
 `date`, `title`, `body`, `unread` (true o false), `linkText` (`null` si La Meva Salut no mostra cap enllaç) i `notFound`. Un camp que no s'ha trobat és `null`, i el seu nom surt al
 `notFound` d'aquell element.
 
-`salud slots` té el `kind` `bookingReasons` i `items` amb `number`, `section`, `title` i `kind` (`null` si l'eina no el coneix). Amb un número, el `kind` és
+`sanite slots` té el `kind` `bookingReasons` i `items` amb `number`, `section`, `title` i `kind` (`null` si l'eina no el coneix). Amb un número, el `kind` és
 `freeSlots`, amb `reason`, `proposal` i `day`. En lloc de `status`, tots dos tenen `outcome` i `meaning`, un text breu que ho explica. `outcome` és `reasons`, `slots`, `none_online`, `professional_unavailable`,
 `callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` o `unknown_reason`, i al web de reserva més antic també `has_visit`. Tots acaben amb el codi de sortida 0. Dins de `day`, `shown` és `hours`, `none`,
 `closed` (el dia no es pot triar, i per això es diu que és ple) o `outside` (l'eina no ho ha mirat). Al web de reserva més antic també hi ha `freeDays`, els dies lliures de l'últim mes que ha mirat. Si l'ordre falla, no surt res a la sortida estàndard. Per això, comprova el codi de sortida.
 
 ## Altres comunitats d'Espanya
 
-`salud` es va fer per a Catalunya. També obre els portals públics de salut d'altres comunitats, d'una manera més senzilla: llegeix la pàgina
+`sanite` es va fer per a Catalunya. També obre els portals públics de salut d'altres comunitats, d'una manera més senzilla: llegeix la pàgina
 d'aquell portal tal com és, n'escriu el text i posa un número a cada botó. Tu dius quin botó s'ha de prémer.
 
 > **Ningú no ha provat encara aquesta part amb un pacient de debò, en cap comunitat.** S'ha fet a partir de les pàgines, els manuals i els textos
 > públics de cada portal, i s'ha provat amb pàgines inventades. Després d'iniciar la sessió, les pàgines reals poden ser diferents. Aleshores l'eina no troba una part i ho diu.
 
 ```sh
-salud regions
-salud login andalucia
-salud open meds
-salud logout
+sanite regions
+sanite login andalucia
+sanite open meds
+sanite logout
 ```
 
-1. `salud regions` enumera els portals que coneix. `salud login` amb un d'aquests noms l'obre. Inicia la sessió a mà, tria la persona si pots obrir diverses històries i prem Retorn.
-2. `salud open` enumera les parts d'aquell portal. `salud open meds` n'obre una, escriu la pàgina i pregunta què s'ha de prémer. Escriu un número, un número i les paraules per omplir un camp, una altra part, o només Retorn per acabar.
-3. `salud meds`, `salud appointments`, `salud book` i similars també hi funcionen: obren aquella part.
+1. `sanite regions` enumera els portals que coneix. `sanite login` amb un d'aquests noms l'obre. Inicia la sessió a mà, tria la persona si pots obrir diverses històries i prem Retorn.
+2. `sanite open` enumera les parts d'aquell portal. `sanite open meds` n'obre una, escriu la pàgina i pregunta què s'ha de prémer. Escriu un número, un número i les paraules per omplir un camp, una altra part, o només Retorn per acabar.
+3. `sanite meds`, `sanite appointments`, `sanite book` i similars també hi funcionen: obren aquella part.
 
 Què pot fer cada portal és a la [taula del README](../README.ca.md#comunitats).
 
@@ -297,34 +297,34 @@ Un nom que acaba en `-citas` és el web de reserva d'aquella comunitat, si és u
 - Els colors no es mostren, i pot faltar un signe al costat d'un valor. Alguns webs marquen només així un valor massa alt o massa baix: mira-ho a la finestra de Chrome.
 
 **No hi són:** Navarra, que a les seves condicions prohibeix l'accés per qualsevol «mitjà no autoritzat», i una eina com aquesta ho pot ser. Cantàbria i Múrcia, perquè els seus webs
-rebutgen o poden rebutjar una eina com aquesta, i ella no ho esquiva. Per als seus pacients, `salud login nacional` encara pot mostrar els documents
+rebutgen o poden rebutjar una eina com aquesta, i ella no ho esquiva. Per als seus pacients, `sanite login nacional` encara pot mostrar els documents
 que aquestes comunitats comparteixen.
 
 Llegeix les condicions del portal de la teva comunitat i decideix tu. Les d'Extremadura restringeixen la còpia del que mostra el servei, i les d'Astúries prohibeixen extreure'n el codi.
 
 ## Ús amb un assistent d'IA
 
-`salud mcp` permet que un programa d'IA del teu Mac llegeixi el teu historial mitjançant el [Model Context Protocol](https://modelcontextprotocol.io).
+`sanite mcp` permet que un programa d'IA del teu Mac llegeixi el teu historial mitjançant el [Model Context Protocol](https://modelcontextprotocol.io).
 No et cal el terminal. Demana alguna cosa al teu programa d'IA: obre una finestra de Chrome, **hi inicies la sessió tu, a mà**, la finestra s'amaga sola i la IA continua. Quan hagis acabat, digues-li que tanqui la sessió.
 
-Amb aquest inici de sessió permets que qualsevol programa d'IA que hagis connectat a `salud mcp` llegeixi l'historial que hi ha obert llavors, i que et reservi visites, fins que s'acabi la sessió. Una sessió que has obert tu amb `salud login` els queda **tancada**. Per obrir-ne una des del terminal per a tots dos, i confirmar tu la persona:
+Amb aquest inici de sessió permets que qualsevol programa d'IA que hagis connectat a `sanite mcp` llegeixi l'historial que hi ha obert llavors, i que et reservi visites, fins que s'acabi la sessió. Una sessió que has obert tu amb `sanite login` els queda **tancada**. Per obrir-ne una des del terminal per a tots dos, i confirmar tu la persona:
 
 ```sh
-salud login --ai
+sanite login --ai
 ```
 
 - **El que llegeix la IA surt del teu Mac.** Va a l'empresa que gestiona la IA, amb les condicions d'aquella empresa. El programa d'IA
-  també pot conservar la conversa al teu disc. `salud` no en pot recuperar res.
-- La IA pot demanar l'estat de la sessió, qualsevol llista que `salud` et pugui mostrar a tu, un informe i les hores lliures.
-- **Si el text d'un informe no es pot llegir amb certesa, o l'informe és escanejat, la IA rep les seves pàgines com a imatges** i les llegeix ella mateixa. No has d'obrir, descarregar ni enviar res. macOS dibuixa les pàgines sense que es vegi res, a la memòria, i `salud` no escriu cap fitxer per a això. El teu programa d'IA pot desar les imatges amb la conversa.
-  En una prova amb informes inventats, Claude Sonnet va copiar bé gairebé tots els valors, també d'escanejos nítids. Es va equivocar on dues columnes es toquen, i moltes vegades en un escaneig molt pàl·lid. `salud` mesura si una pàgina és molt pàl·lida i avisa la IA, però una IA es pot equivocar igualment: compara amb l'original els valors que importen.
+  també pot conservar la conversa al teu disc. `sanite` no en pot recuperar res.
+- La IA pot demanar l'estat de la sessió, qualsevol llista que `sanite` et pugui mostrar a tu, un informe i les hores lliures.
+- **Si el text d'un informe no es pot llegir amb certesa, o l'informe és escanejat, la IA rep les seves pàgines com a imatges** i les llegeix ella mateixa. No has d'obrir, descarregar ni enviar res. macOS dibuixa les pàgines sense que es vegi res, a la memòria, i `sanite` no escriu cap fitxer per a això. El teu programa d'IA pot desar les imatges amb la conversa.
+  En una prova amb informes inventats, Claude Sonnet va copiar bé gairebé tots els valors, també d'escanejos nítids. Es va equivocar on dues columnes es toquen, i moltes vegades en un escaneig molt pàl·lid. `sanite` mesura si una pàgina és molt pàl·lida i avisa la IA, però una IA es pot equivocar igualment: compara amb l'original els valors que importen.
   La IA no rep cap valor si el fitxer està malmès, incomplet, protegit amb contrasenya o fa més de 20 MB, o si macOS no pot dibuixar cap de les seves pàgines o no hi ha res. Un fitxer malmès pot contenir una versió anterior de l'informe, o li poden faltar files. Si macOS no pot dibuixar només algunes de les pàgines, o la lletra és molt pàl·lida o molt petita, l'eina ho diu a la IA.
 - **Pot reservar de debò una visita d'atenció primària per tu**, en dos passos: tria l'hora, i després prem l'últim botó. Al [web de reserva més antic](#el-web-de-reserva-més-antic) també hi posa el motiu, que ha de ser amb les teves paraules. També pot **anul·lar una visita**. Abans de cada una de les dues coses t'ha de mostrar exactament aquella visita, preguntar-te si n'estàs segur i esperar el teu sí, però l'eina no pot comprovar que ho hagi fet de debò.
   Normalment, els programes d'IA et pregunten abans d'un pas així: llegeix aquella pregunta, i no triïs mai que `send_booking` o `cancel_visit` estiguin sempre permesos. Un programa d'IA només pot enviar el que ha preparat un programa d'IA, una vegada, i només si torna a dir exactament aquell motiu, aquell dia i aquella hora. També la pot deixar sense enviar, si canvies d'idea. No pot enviar ni deixar mai una reserva que hagis preparat tu. Mentre hi ha a la pantalla una reserva, o una
-  sol·licitud que escrius tu, l'eina rebutja qualsevol altra cosa que demani la IA, fins que s'hagi enviat o hagis marxat d'aquella pàgina amb «Sortir» («Salir») i, si has fet servir `salud book`, hagis premut Enter al terminal. L'eina no s'adona d'altres
+  sol·licitud que escrius tu, l'eina rebutja qualsevol altra cosa que demani la IA, fins que s'hagi enviat o hagis marxat d'aquella pàgina amb «Sortir» («Salir») i, si has fet servir `sanite book`, hagis premut Enter al terminal. L'eina no s'adona d'altres
   pàgines on continues tu a mà, com ara les preguntes de La Meva Salut sobre un motiu: no demanis res a la IA fins que hi hagis acabat. Després d'UNKNOWN, la IA t'ensenya què diuen les llistes i et pregunta si aquella visita es va reservar. Només llavors pot començar una reserva nova.
 - Un programa d'IA té com a màxim uns tres minuts per a cada resposta. Amb unes 20 properes visites o més (amb menys, si La Meva Salut va lenta), la llista no s'acaba i
-  la IA rep un error. `salud appointments` al terminal no té aquest límit.
+  la IA rep un error. `sanite appointments` al terminal no té aquest límit.
 - Buscar una hora lliure envia a La Meva Salut el motiu de la visita. A la IA se li diu que ho faci només per a un motiu que hagis triat tu, però l'eina no ho pot comprovar.
 - No pot iniciar la sessió per tu, veure la teva contrasenya ni el teu codi, triar la persona, entrar en una sessió que has obert per a tu, mostrar un informe a la finestra, ni escriure un missatge. Si La Meva
   Salut et necessita mentre la IA llegeix, la finestra de Chrome passa al davant.
@@ -335,7 +335,7 @@ salud login --ai
   o equivocar-se en un valor. Compara qualsevol cosa important amb La Meva Salut.
 - Un text del web podria intentar donar ordres a la IA. L'eina el marca com a dades, i reservar i anul·lar una visita són les úniques coses que ofereix que canvien el teu historial. Però
   no pot controlar què fa la IA amb les seves altres eines. Una IA que pugui fer servir el teu ratolí podria prémer qualsevol cosa d'aquella finestra.
-- **Una IA que pugui fer servir el teu terminal no necessita aquest permís.** Claude Code o Codex, per exemple, podrien executar `salud meds` en qualsevol
+- **Una IA que pugui fer servir el teu terminal no necessita aquest permís.** Claude Code o Codex, per exemple, podrien executar `sanite meds` en qualsevol
   sessió oberta, igual que tu. El que els atura és la seva pròpia pregunta de permís: llegeix-la abans d'acceptar. També podrien escriure per tu el «yes» d'una reserva, o que una d'anterior ja està resolta.
 
 Com s'afegeix al teu programa d'IA és al [README](../README.ca.md#instal·lació).
@@ -375,7 +375,7 @@ Com s'afegeix al teu programa d'IA és al [README](../README.ca.md#instal·laci�
   el recompte amb el total que diu La Meva Salut.
 - Un número vol dir l'informe que és en aquell lloc de l'última llista que has vist, amb `--from` o sense. L'eina torna a posar el mateix primer dia abans d'obrir-ne un. Si la llista ha canviat, l'eina no obre res. Dos
   informes amb la mateixa data, títol i centre només es poden distingir pel lloc que ocupen.
-- `salud reports 1` no té `--json`. Un nom que ocupa més d'una línia, amb el valor a mitja alçada entre dues d'aquestes línies,
+- `sanite reports 1` no té `--json`. Un nom que ocupa més d'una línia, amb el valor a mitja alçada entre dues d'aquestes línies,
   només es mostra si l'espai o les línies de la taula que té al voltant deixen clar que és una sola fila. Llavors el valor surt en una línia pròpia
   entre les línies del seu nom, amb una línia en blanc abans i després de la fila. Si no, l'informe es rebutja, encara que una persona
   sí que l'entendria.
@@ -400,7 +400,7 @@ Com s'afegeix al teu programa d'IA és al [README](../README.ca.md#instal·laci�
   mostra el text que hi posa La Meva Salut, no pas on porta.
   No se sap fins a quina data enrere arriba. L'eina primer obre la teva agenda i des d'allà continua amb la campaneta. Per això La Meva Salut també pot
   registrar que has entrat a la teva agenda. Alguns comptes tenen una pàgina més antiga de notificacions, i una línia al menú del perfil en lloc de la campaneta. L'eina no pot llegir aquella pàgina (codi de sortida 9) i
-  no l'obre tota sola, perquè no se sap què marca com a llegit. `salud notifications --window` te l'obre.
+  no l'obre tota sola, perquè no se sap què marca com a llegit. `sanite notifications --window` te l'obre.
 - La Meva Salut registra el que llegeixes com un accés teu, com qualsevol altre.
 
 ## La teva privacitat
@@ -416,34 +416,34 @@ Com s'afegeix al teu programa d'IA és al [README](../README.ca.md#instal·laci�
 - La mateixa eina no escriu cap dada de salut al disc, tret d'un PDF que un portal d'una altra comunitat dona com a fitxer: és a la carpeta temporal fins que es llegeix, o fins que s'acaba la sessió si no es pot llegir. No envia res a ningú més que al portal i, si el teu centre el fa servir, al web de reserva més antic. No té telemetria ni cap registre.
   Segons el seu codi públic, les pàgines de La Meva Salut també posen en marxa un servei d'analítica extern (Piwik PRO), com fan a qualsevol navegador. No se sap què
   registra, i pot dependre de la teva resposta a l'avís de galetes. El mateix Chrome
-  té una memòria cau dins del perfil temporal, a `~/Library/Caches/salud-cli`, que s'esborra quan la sessió
-  s'acaba. Després d'una fallada o d'un tall de corrent, l'esborra la següent ordre `salud`. Si no es pot esborrar, l'eina ho diu (codi de sortida 38).
+  té una memòria cau dins del perfil temporal, a `~/Library/Caches/sanite`, que s'esborra quan la sessió
+  s'acaba. Després d'una fallada o d'un tall de corrent, l'esborra la següent ordre `sanite`. Si no es pot esborrar, l'eina ho diu (codi de sortida 38).
 - El teu terminal pot conservar el que s'hi ha escrit, i es pot tornar a veure desplaçant-se amunt.
   També desa les ordres que escrius, a `~/.zsh_history` i `~/.zsh_sessions`. Si els escrius a l'ordre, com a
-  `salud book 4 2033-01-05 09:30`, això inclou el número del motiu, el dia i l'hora. `salud logout` no ho esborra.
+  `sanite book 4 2033-01-05 09:30`, això inclou el número del motiu, el dia i l'hora. `sanite logout` no ho esborra.
 - Si la sessió s'acaba perquè s'esgota el temps o perquè tanques Chrome, l'eina no prem «Tancar sessió». Les dades d'inici de sessió s'esborren
-  amb el perfil, però no se sap quan La Meva Salut dona la sessió per acabada al seu costat. Fes servir `salud logout` sempre que puguis.
+  amb el perfil, però no se sap quan La Meva Salut dona la sessió per acabada al seu costat. Fes servir `sanite logout` sempre que puguis.
 - **Altres programes que s'executen amb el teu usuari de macOS poden fer servir una sessió oberta.** Podrien demanar a l'eina les mateixes
   llistes que tu, o llegir el perfil temporal. macOS no separa els programes d'un mateix usuari. Tanca la sessió quan
   acabis, i no facis servir l'eina en un ordinador que no sigui de confiança.
 
 ## Informar d'un problema
 
-`salud inspect meds` només mostra noms d'etiquetes HTML, rols, recomptes i rètols d'una llista fixa que és al codi de l'eina. Qualsevol
+`sanite inspect meds` només mostra noms d'etiquetes HTML, rols, recomptes i rètols d'una llista fixa que és al codi de l'eina. Qualsevol
 altre text es converteix en `(text hidden)` (text amagat). Els recomptes encara poden revelar quantes prescripcions, cites o informes tens,
 si el primer element té observacions o una última dispensació, i quins informes tenen una imatge. Llegeix el resultat abans de compartir-lo, i no comparteixis mai el que mostren
 `meds`, `appointments`, `reports`, `notifications`, `slots` o `book`. L'única excepció són les línies del final de `slots` i `book` de les quals la mateixa eina et demana que informis. Comencen per `check` i un número.
 
 Per a `previous-meds`, `past-appointments`, `notifications` i `booking`, l'eina prem l'enllaç de La Meva Salut cap a aquella
-pàgina, i no hi obre res: prémer una notificació, per exemple, la marcaria com a llegida. `salud inspect page` no prem
+pàgina, i no hi obre res: prémer una notificació, per exemple, la marcaria com a llegida. `sanite inspect page` no prem
 absolutament res: abans, obre tu la pàgina. Una pàgina que pertany a un altre web només surt com un marc que no es pot llegir.
 Quan has triat un motiu de visita, es rebutgen totes les pàgines de reserva excepte el calendari, perquè la seva estructura tota sola podria
-revelar el motiu. Si el web de reserva més antic és obert en una segona pestanya, `salud inspect page` mostra aquella, sense el primer pas del formulari.
+revelar el motiu. Si el web de reserva més antic és obert en una segona pestanya, `sanite inspect page` mostra aquella, sense el primer pas del formulari.
 
-Si la finestra de Chrome es queda en blanc durant més de mig minut, tanca-la i torna a executar `salud login`.
+Si la finestra de Chrome es queda en blanc durant més de mig minut, tanca-la i torna a executar `sanite login`.
 
 Si `login` s'atura en una pàgina de La Meva Salut i t'ho ofereix, escriu `inspect` en lloc de prémer només Enter. Llavors la finestra es queda oberta
-només per a `salud inspect`; les ordres que llegeixen el teu historial no funcionen.
+només per a `sanite inspect`; les ordres que llegeixen el teu historial no funcionen.
 
 ## Què s'ha provat
 
@@ -461,7 +461,7 @@ només per a `salud inspect`; les ordres que llegeixen el teu historial no funci
 | Diagnòstics, i llistes d'espera per a una operació | sí | **encara no** |
 | Hores lliures | sí | **encara no** |
 | Reservar una visita, i trobar-la a l'agenda | sí, enviada per l'eina, per un programa d'IA i per una persona inventada | **encara no**. No facis mai una reserva només per provar-ho |
-| `salud mcp`, amb un client MCP real | sí | en part, a l'aplicació Claude. No a Claude Code ni Codex |
+| `sanite mcp`, amb un client MCP real | sí | en part, a l'aplicació Claude. No a Claude Code ni Codex |
 | Tancar la sessió, inclosa la pregunta del mateix web | sí | sí, el mateix dia |
 | La primera pàgina de cadascun d'aquests portals, abans d'iniciar la sessió | sí | sí, 27 de desembre de 2026: cadascuna es va obrir una vegada, i es va reconèixer com una pàgina d'abans d'iniciar la sessió |
 | Els portals de les altres comunitats | sí, amb pàgines inventades a partir dels seus textos públics | **encara no**, en cap. No reservis ni anul·lis mai una visita només per provar-ho |

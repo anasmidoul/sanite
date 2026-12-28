@@ -355,11 +355,11 @@ export type ItemScreen = "meds" | "appointments";
 
 export type LinkedPage = keyof Labels["links"];
 
-/** What "salud inspect" can show. "page" is whatever the user has open. */
+/** What "sanite inspect" can show. "page" is whatever the user has open. */
 export const INSPECTIONS = ["meds", "previous-meds", "appointments", "past-appointments", "reports", "notifications", "booking", "page"] as const;
 export type Inspection = (typeof INSPECTIONS)[number];
 
-// What "salud inspect" may print. Structure words only: values that describe a person's care
+// What "sanite inspect" may print. Structure words only: values that describe a person's care
 // (visit type, phone or in person and the place label that gives it away, ready to collect, "no appointments")
 // are left out on purpose.
 export const PLAIN_LABELS: string[] = [

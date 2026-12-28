@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFile
 import { rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Options } from "./config.ts";
-import { SaludError } from "./errors.ts";
+import { SaniteError } from "./errors.ts";
 
 // Layout: <base>/session/{owner.json, socket, profile/, downloads/}, and sometimes <base>/booking. "session" is created by an atomic rename,
 // so it always holds owner.json and there can only be one.
@@ -12,7 +12,7 @@ const OWNER = "owner.json";
 export const sessionDir = (base: string) => `${base}/session`;
 export const socketPath = (base: string) => `${sessionDir(base)}/socket`;
 
-interface Owner { tool: "salud-cli"; pid: number; started: string }
+interface Owner { tool: "sanite"; pid: number; started: string }
 
 const mine = (s: Stats) => s.uid === process.getuid!() && (s.mode & 0o077) === 0;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
@@ -21,7 +21,7 @@ const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 function checkDir(path: string): boolean {
   const s = stat(path);
   if (!s) return false;
-  if (!s.isDirectory() || !mine(s)) throw new SaludError("unsafe_session");
+  if (!s.isDirectory() || !mine(s)) throw new SaniteError("unsafe_session");
   return true;
 }
 
@@ -30,14 +30,14 @@ export function checkSocket(base: string): boolean {
   if (!checkDir(base) || !checkDir(sessionDir(base))) return false;
   const s = stat(socketPath(base));
   if (!s) return false;
-  if (!s.isSocket() || !mine(s)) throw new SaludError("unsafe_session");
+  if (!s.isSocket() || !mine(s)) throw new SaniteError("unsafe_session");
   return true;
 }
 
 /**
  * An open question: the person may have sent a booking, and the agenda has not shown it yet. It lies beside the session, because it must
  * outlive it, and holds nothing but the time when it was prepared, whether it was on the older booking site, and until when it can have been sent.
- * "salud" and "salud serve" on one Mac share it, or each could book the same visit. A new one goes to the first of these places. Another one can still lie in the second.
+ * "sanite" and "sanite serve" on one Mac share it, or each could book the same visit. A new one goes to the first of these places. Another one can still lie in the second.
  */
 type Places = Pick<Options, "base" | "localBase" | "serveBase">;
 const questions = ({ base, localBase, serveBase }: Places) => [...new Set([localBase ?? base, serveBase])].map((folder) => `${folder}/booking`);
@@ -48,7 +48,7 @@ export function openQuestion(places: Places, older = false): string {
   const path = questions(places)[0]!, time = new Date().toISOString();
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   try { writeFileSync(path, `${time}${older ? " older" : ""}`, { mode: 0o600, flag: "wx" }); } catch (error) {
-    throw (error as NodeJS.ErrnoException).code === "EEXIST" ? new SaludError("booking_open") : error; // The other one was faster.
+    throw (error as NodeJS.ErrnoException).code === "EEXIST" ? new SaniteError("booking_open") : error; // The other one was faster.
   }
   return time;
 }
@@ -74,7 +74,7 @@ export function readOwner(dir: string): Owner | null {
     const s = lstatSync(`${dir}/${OWNER}`);
     if (!s.isFile() || !mine(s)) return null;
     const owner = JSON.parse(readFileSync(`${dir}/${OWNER}`, "utf8")) as Owner;
-    return owner.tool === "salud-cli" && Number.isInteger(owner.pid) && owner.pid > 0 && typeof owner.started === "string" ? owner : null;
+    return owner.tool === "sanite" && Number.isInteger(owner.pid) && owner.pid > 0 && typeof owner.started === "string" ? owner : null;
   } catch {
     return null;
   }
@@ -86,13 +86,13 @@ export function claim(base: string): string {
   checkDir(base);
   const draft = `${base}/new-${randomUUID()}`;
   mkdirSync(draft, { mode: 0o700 });
-  const owner: Owner = { tool: "salud-cli", pid: process.pid, started: startOf(process.pid) ?? "" };
+  const owner: Owner = { tool: "sanite", pid: process.pid, started: startOf(process.pid) ?? "" };
   writeFileSync(`${draft}/${OWNER}`, JSON.stringify(owner), { mode: 0o600 });
   try {
     renameSync(draft, sessionDir(base));
   } catch {
     rmSync(draft, { recursive: true, force: true });
-    throw new SaludError(readOwner(sessionDir(base)) ? "already_open" : "unsafe_session");
+    throw new SaniteError(readOwner(sessionDir(base)) ? "already_open" : "unsafe_session");
   }
   return sessionDir(base);
 }
@@ -114,7 +114,7 @@ export async function destroy(dir: string, owner = readOwner(dir)): Promise<void
     const pids = browsersOf(dir);
     if (replaced()) return;
     if (!pids.length) break;
-    if (i === 50) throw new SaludError("not_deleted");
+    if (i === 50) throw new SaniteError("not_deleted");
     for (const pid of pids) {
       try { process.kill(pid, i < 15 ? "SIGTERM" : "SIGKILL"); } catch { /* already gone */ }
     }
@@ -138,7 +138,7 @@ export async function destroy(dir: string, owner = readOwner(dir)): Promise<void
     for (const name of readdirSync(doomed)) if (name !== OWNER) await rm(`${doomed}/${name}`, options);
     await rm(doomed, options);
   } catch {
-    if (existsSync(doomed) || JSON.stringify(readOwner(dir)) === JSON.stringify(owner ?? "none")) throw new SaludError("not_deleted");
+    if (existsSync(doomed) || JSON.stringify(readOwner(dir)) === JSON.stringify(owner ?? "none")) throw new SaniteError("not_deleted");
   }
 }
 

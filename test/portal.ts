@@ -284,7 +284,7 @@ function app(this: void) {
     document.body.append(dialog);
   }
 
-  /** The frame around every page, as "salud inspect" showed it on the real site. */
+  /** The frame around every page, as "sanite inspect" showed it on the real site. */
   function shell() {
     const link = (label: string, to = path()) => el("div", { role: "link", "aria-label": label, onclick: () => go(to) }, el("span", {}), el("p", {}, label));
     document.body.replaceChildren(el("main", {}, el("div", {}, el("section", {},

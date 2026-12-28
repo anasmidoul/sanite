@@ -26,9 +26,9 @@ const isAllowed = (address: unknown): address is string => typeof address === "s
 const noPort = (address: string) => (LOCAL.test(address) ? address.replace(/:\d+(?=\/|$)/, "") : address); // Such a program takes any free port each time.
 
 /** The id of a program is the list of its own addresses, so nothing has to be remembered about who registered. Whoever makes one up gets no further than with /register. */
-const nameOf = (addresses: string[]) => `salud.${Buffer.from(JSON.stringify(addresses)).toString("base64url")}`;
+const nameOf = (addresses: string[]) => `sanite.${Buffer.from(JSON.stringify(addresses)).toString("base64url")}`;
 const addressesOf = (id: string | null): string[] => {
-  try { const list: unknown = JSON.parse(Buffer.from(/^salud\.([\w-]{1,4000})$/.exec(id ?? "")![1]!, "base64url").toString()); return Array.isArray(list) && list.every(isAllowed) ? list : []; } catch { return []; }
+  try { const list: unknown = JSON.parse(Buffer.from(/^sanite\.([\w-]{1,4000})$/.exec(id ?? "")![1]!, "base64url").toString()); return Array.isArray(list) && list.every(isAllowed) ? list : []; } catch { return []; }
 };
 
 /** One connected AI program. Its refresh tokens by their hash, also the used ones, to notice a copy. */
@@ -73,7 +73,7 @@ export class Door {
     this.look();
   }
 
-  /** Looks at the file each time, because "salud serve key" can have changed it. Then everybody is out. */
+  /** Looks at the file each time, because "sanite serve key" can have changed it. Then everybody is out. */
   look(): string | undefined {
     const key = keyOf(this.#base);
     if (key !== this.#key) {
@@ -101,7 +101,7 @@ export class Door {
     return {
       issuer: this.#origin, authorization_endpoint: at("authorize"), token_endpoint: at("token"), registration_endpoint: at("register"),
       response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"],
-      token_endpoint_auth_methods_supported: ["none"], authorization_response_iss_parameter_supported: true, scopes_supported: ["salud"],
+      token_endpoint_auth_methods_supported: ["none"], authorization_response_iss_parameter_supported: true, scopes_supported: ["sanite"],
     };
   }
 
@@ -109,7 +109,7 @@ export class Door {
     this.look();
     const found = this.#access.get(hash(token));
     if (!found || found.until < Date.now()) throw new OAuthError(OAuthErrorCode.InvalidToken, "This token is not valid, or not any more.");
-    return { token, clientId: found.program, scopes: ["salud"], expiresAt: Math.floor(found.until / 1000), resource: new URL(this.#resource) };
+    return { token, clientId: found.program, scopes: ["sanite"], expiresAt: Math.floor(found.until / 1000), resource: new URL(this.#resource) };
   }
 
   /** RFC 7591. */
@@ -180,7 +180,7 @@ export class Door {
     this.#access.set(hash(access), { program, until: Date.now() + ACCESS_MS });
     this.#programs[program]!.refresh[hash(refresh)] = { until: Date.now() + REFRESH_MS };
     this.#save();
-    return json({ access_token: access, token_type: "Bearer", expires_in: ACCESS_MS / 1000, refresh_token: refresh, scope: "salud" });
+    return json({ access_token: access, token_type: "Bearer", expires_in: ACCESS_MS / 1000, refresh_token: refresh, scope: "sanite" });
   }
 
   /** Somebody has a copy of what only one program should have, so that program must ask for the key again. */

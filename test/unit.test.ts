@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { after, test } from "node:test";
 import { agent } from "../src/agent.ts";
 import { forServer, PRODUCTION } from "../src/config.ts";
-import { ERRORS, messageOf, SaludError } from "../src/errors.ts";
+import { ERRORS, messageOf, SaniteError } from "../src/errors.ts";
 import { checkSocket, claim, cleanLeftovers, closeQuestion, hasQuestion, noteSent, openQuestion, readQuestion, sessionDir, socketPath } from "../src/files.ts";
 import type { Chrome } from "../src/chrome.ts";
 import { LABELS, OLDER_WORDS } from "../src/labels.ts";
@@ -15,11 +15,11 @@ import { fit } from "../src/mcp.ts";
 import { clean, human, json, opened, outline } from "../src/render.ts";
 import { processes, until } from "./harness.ts";
 
-const root = realpathSync(mkdtempSync(`${tmpdir()}/salud-unit-`));
+const root = realpathSync(mkdtempSync(`${tmpdir()}/sanite-unit-`));
 after(() => rmSync(root, { recursive: true, force: true }));
 let n = 0;
 const fresh = () => `${root}/b${n++}`;
-const fails = (code: string) => (e: unknown) => e instanceof SaludError && e.code === code;
+const fails = (code: string) => (e: unknown) => e instanceof SaniteError && e.code === code;
 
 test("only logged-in LMS pages count as LMS", () => {
   const at = (url: string) => placeOf(url, PRODUCTION);
@@ -119,9 +119,9 @@ test("each place that finds a page changed has a number of its own, and the mess
   for (const line of source.split("\n")) if (line.includes('"page_changed"') && !/failure:|includes\(/.test(line)) assert.match(line, /"page_changed"( : "\w+")?, (\d+|check)\)/);
   const numbers = [...source.matchAll(/(?:"(?:page_changed|blocked|temporary|old_screen|no_list)"|#olderPage\(expected), (\d+)/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
   assert.deepEqual(numbers, numbers.map((_, i) => i + 1));
-  assert.match(messageOf(new SaludError("page_changed", 14)), /^The page does not look as expected, so nothing is shown \(check 14\)\. /);
-  assert.match(messageOf(new SaludError("temporary", 14)), /Try again in a few minutes\. \(check 14\)$/);
-  assert.match(messageOf(new SaludError("temporary")), /Try again in a few minutes\.$/);
+  assert.match(messageOf(new SaniteError("page_changed", 14)), /^The page does not look as expected, so nothing is shown \(check 14\)\. /);
+  assert.match(messageOf(new SaniteError("temporary", 14)), /Try again in a few minutes\. \(check 14\)$/);
+  assert.match(messageOf(new SaniteError("temporary")), /Try again in a few minutes\.$/);
 });
 
 test("what the tool tells of a page of the older booking site has only its own words, and not whether there is a visit", () => {
@@ -183,7 +183,7 @@ test("cleanup removes only folders this tool marked, whose process is gone", asy
     mkdirSync(`${base}/${name}/profile`, { recursive: true, mode: 0o700 });
     if (owner) writeFileSync(`${base}/${name}/owner.json`, JSON.stringify(owner), { mode: 0o600 });
   };
-  const dead = { tool: "salud-cli", pid: 999_999, started: "Mon Jan  1 00:00:00 2001" };
+  const dead = { tool: "sanite", pid: 999_999, started: "Mon Jan  1 00:00:00 2001" };
   make("new-00000000-0000-0000-0000-000000000001", dead);
   make("new-00000000-0000-0000-0000-000000000002", { ...dead, tool: "other" });
   make("new-00000000-0000-0000-0000-000000000003");
@@ -273,7 +273,7 @@ test("the code that runs in the page refuses every other site and every login pa
   assert.throws(() => at(PRODUCTION.origin, "/v2/home")); // It goes on to read the page, and there is none here.
 });
 
-test("salud and salud serve on one Mac know of each other's open booking, also of one from before", { skip: process.platform !== "darwin" }, () => {
+test("sanite and sanite serve on one Mac know of each other's open booking, also of one from before", { skip: process.platform !== "darwin" }, () => {
   const here = { ...PRODUCTION, base: fresh(), serveBase: fresh() }, there = forServer(here);
   const time = openQuestion(there, true);
   assert.deepEqual(readQuestion(here), { time, older: true, sent: undefined });
@@ -282,7 +282,7 @@ test("salud and salud serve on one Mac know of each other's open booking, also o
   assert.ok(readQuestion(there).sent);
   closeQuestion(here, "2020-01-01"); // Another one than this.
   assert.ok(hasQuestion(there));
-  // One that an earlier version of "salud serve" left in its own folder. After the first is settled, it is asked too.
+  // One that an earlier version of "sanite serve" left in its own folder. After the first is settled, it is asked too.
   mkdirSync(there.base, { mode: 0o700 });
   writeFileSync(`${there.base}/booking`, "2026-12-24T10:00:00.000Z");
   closeQuestion(there, time);

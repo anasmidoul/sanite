@@ -1,8 +1,8 @@
-# From your phone or from the web: `salud serve`
+# From your phone or from the web: `sanite serve`
 
-> **Not in the version that you download yet**, and never tried with a real login. It is only in the source code.
+> **Never tried with a real login yet**, nor with the real Claude and ChatGPT apps.
 
-`salud serve` puts the same tools at an https address, so that Claude on the web or on your phone, or ChatGPT, can use them **through a computer of your own**. You log in by hand as always: the AI gives you a link, and there you see and use the Chrome window of that computer.
+`sanite serve` puts the same tools at an https address, so that Claude on the web or on your phone, or ChatGPT, can use them **through a computer of your own**. You log in by hand as always: the AI gives you a link, and there you see and use the Chrome window of that computer.
 
 ## Only for you, on a machine of yours
 
@@ -13,17 +13,17 @@
 
 ## On your Mac
 
-You need [salud](../README.en.md) and a tunnel of your own that leads an https address to this Mac. [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) is a good one, because Tailscale does not decrypt what passes. Tunnels that end the https on their own servers, such as those of Cloudflare or ngrok, can read everything, also what you type: do not use them for this.
+You need [sanite](../README.en.md) and a tunnel of your own that leads an https address to this Mac. [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) is a good one, because Tailscale does not decrypt what passes. Tunnels that end the https on their own servers, such as those of Cloudflare or ngrok, can read everything, also what you type: do not use them for this.
 
 1. `tailscale funnel --bg 8787` It prints your address, such as `https://my-mac.example.ts.net`.
-2. `caffeinate -is salud serve https://my-mac.example.ts.net` The first time it shows your access key, only once: keep it in your password manager. `caffeinate` keeps the Mac awake. It must be plugged in and open.
+2. `caffeinate -is sanite serve https://my-mac.example.ts.net` The first time it shows your access key, only once: keep it in your password manager. `caffeinate` keeps the Mac awake. It must be plugged in and open.
 3. In the AI program, add a connector with the address `https://my-mac.example.ts.net/mcp`. It opens a page of your Mac that asks for the key.
    - Claude: Settings, Connectors, Add custom connector. After that it is there on your phone too.
    - ChatGPT: Settings, Apps, with the developer mode on. Not every plan has it.
-   - Claude Code: `claude mcp add --transport http salud https://my-mac.example.ts.net/mcp`, then `/mcp`.
+   - Claude Code: `claude mcp add --transport http sanite https://my-mac.example.ts.net/mcp`, then `/mcp`.
 4. Ask: "Show me my next visits". The AI gives you a link. Open it, press the button, and log in. Look at the address at the top before you type.
 
-On the Mac you can also use the Chrome window itself. While the link is open, that window shows a page as narrow as your phone. This session is another one than that of `salud login`, and both can be open.
+On the Mac you can also use the Chrome window itself. While the link is open, that window shows a page as narrow as your phone. This session is another one than that of `sanite login`, and both can be open.
 
 Ctrl-C logs out, deletes the session and stops. Turn the address off with `tailscale funnel reset`.
 
@@ -32,8 +32,8 @@ Ctrl-C logs out, deletes the session and stops. Turn the address off with `tails
 Ubuntu 24.04 on an x86-64 processor, with 2 GB of memory or more. Chrome is the big part.
 
 ```sh
-git clone https://github.com/anasmidoul/salud-cli.git
-cd salud-cli
+git clone https://github.com/anasmidoul/sanite.git
+cd sanite
 sudo sh linux/setup.sh https://my-server.example.ts.net
 ```
 
@@ -42,7 +42,7 @@ The script installs Chrome, Xvfb (a screen that exists only in memory), poppler 
 What must be true of the machine:
 
 - Only you can log in to it, and it gets its security updates. The script turns them on, also for Chrome.
-- Its disk is encrypted, and **no backup or snapshot includes `/var/lib/salud`**: while a session is open, Chrome's folder there holds your login and pages that you saw.
+- Its disk is encrypted, and **no backup or snapshot includes `/var/lib/sanite`**: while a session is open, Chrome's folder there holds your login and pages that you saw.
 - Its address is in Spain, or at least in the EU. Some portals refuse the addresses of data centres. The tool does nothing against that.
 
 ### With Docker
@@ -52,12 +52,12 @@ Both images were built and the whole way from a phone was tried with the invente
 ```sh
 curl -fsSL https://raw.githubusercontent.com/moby/profiles/main/seccomp/default.json |
   jq '.syscalls += [{"names": ["clone", "unshare", "setns", "chroot"], "action": "SCMP_ACT_ALLOW"}]' > seccomp.json
-docker build --platform linux/amd64 -f linux/Dockerfile -t salud .
-docker volume create salud
-docker run --rm -it -v salud:/home/salud/.cache/salud-serve salud key
-docker run -d --name salud --init --restart unless-stopped --stop-timeout 45 \
+docker build --platform linux/amd64 -f linux/Dockerfile -t sanite .
+docker volume create sanite
+docker run --rm -it -v sanite:/home/sanite/.cache/sanite-serve sanite key
+docker run -d --name sanite --init --restart unless-stopped --stop-timeout 45 \
   --security-opt seccomp=seccomp.json --cap-drop ALL --shm-size 1g --memory 1500m --memory-swap 1500m --pids-limit 600 \
-  -v salud:/home/salud/.cache/salud-serve -p 127.0.0.1:8787:8787 salud https://my-server.example.ts.net --listen 0.0.0.0:8787
+  -v sanite:/home/sanite/.cache/sanite-serve -p 127.0.0.1:8787:8787 sanite https://my-server.example.ts.net --listen 0.0.0.0:8787
 ```
 
 Nothing updates Chrome in a container: build it again at least once a month.
@@ -75,9 +75,9 @@ It prints an access key. Connect the AI program, ask for your medicines, open th
 
 ## Good to know
 
-- **The access key** opens everything. Lost it, or somebody saw it? `salud serve key` makes another one, throws every connected program out, closes the link and logs the session out. On the server: `sudo -u salud env HOME=/var/lib/salud /opt/salud/node/bin/node /opt/salud/app/dist/main.js serve key`
+- **The access key** opens everything. Lost it, or somebody saw it? `sanite serve key` makes another one, throws every connected program out, closes the link and logs the session out. On the server: `sudo -u sanite env HOME=/var/lib/sanite /opt/sanite/node/bin/node /opt/sanite/app/dist/main.js serve key`
 - **The session** ends after 15 minutes without use, after an hour at the latest, when the portal ends it, or when you ask the AI to log out. Then Chrome's folder is deleted. If the machine stopped in the middle, that happens at the next start.
 - **The link** works for ten minutes, in the first browser that opens it. It ends when you are logged in. Nothing that you type there is kept or logged, and the tool reads no page that asks for a password. But if you fill in another form of the portal there, the AI can read what stands in it once it reads that page. What looks like a field for a code is left out. The picture in it is what Chrome shows, so a screen reader cannot read it, and a check that needs dragging does not work there.
-- **It keeps no log** of requests. In its folder are the hash of the key and the hashes of the tokens of each connected program, with their dates, and Chrome's folder while a session is open. If you prepared a booking and it is not known yet whether it was sent, a small file `booking` stays until that is settled. It holds only when that was, until when it can have been sent, and whether it was on the older booking site. On a Mac that file is in `~/Library/Caches/salud-cli`, because `salud` itself uses the same one: neither prepares a new booking while one of the other is not settled.
+- **It keeps no log** of requests. In its folder are the hash of the key and the hashes of the tokens of each connected program, with their dates, and Chrome's folder while a session is open. If you prepared a booking and it is not known yet whether it was sent, a small file `booking` stays until that is settled. It holds only when that was, until when it can have been sent, and whether it was on the older booking site. On a Mac that file is in `~/Library/Caches/sanite`, because `sanite` itself uses the same one: neither prepares a new booking while one of the other is not settled.
 - **Chrome reaches the internet only through the tool**, which looks up every name itself and connects to no address of this machine, of the network around it, or of the service where a cloud keeps its keys. On Linux, systemd forbids most of these addresses a second time.
-- **What the AI reads goes to the company that runs it**, as with the rest of `salud`.
+- **What the AI reads goes to the company that runs it**, as with the rest of `sanite`.

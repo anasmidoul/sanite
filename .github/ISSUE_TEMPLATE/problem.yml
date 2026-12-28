@@ -4,10 +4,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        **This page is public. Never paste health data.** No output of `salud meds`, `appointments`, `reports` or similar, no names, dates, centres, medicines or results, and no screenshots.
+        **This page is public. Never paste health data.** No output of `sanite meds`, `appointments`, `reports` or similar, no names, dates, centres, medicines or results, and no screenshots.
   - type: input
     id: command
-    attributes: { label: Command, description: "Without the numbers, days and hours you typed, for example: salud book. The number of a reason can tell why you need a visit.", placeholder: salud reports }
+    attributes: { label: Command, description: "Without the numbers, days and hours you typed, for example: sanite book. The number of a reason can tell why you need a visit.", placeholder: sanite reports }
     validations: { required: true }
   - type: input
     id: code
@@ -15,7 +15,7 @@ body:
     validations: { required: true }
   - type: input
     id: region
-    attributes: { label: "Region, as in salud login", placeholder: andalucia }
+    attributes: { label: "Region, as in sanite login", placeholder: andalucia }
     validations: { required: true }
   - type: dropdown
     id: language
@@ -23,7 +23,7 @@ body:
     validations: { required: true }
   - type: input
     id: versions
-    attributes: { label: "Versions of macOS and Chrome, and where you use salud: the Claude app, the terminal, Claude Code or Codex" }
+    attributes: { label: "Versions of macOS and Chrome, and where you use sanite: the Claude app, the terminal, Claude Code or Codex" }
     validations: { required: true }
   - type: textarea
     id: what
@@ -31,7 +31,7 @@ body:
     validations: { required: true }
   - type: textarea
     id: structure
-    attributes: { label: "Output of salud inspect (optional)", description: "It hides your data, but the number of blocks can show how many items you have. Read it first.", render: text }
+    attributes: { label: "Output of sanite inspect (optional)", description: "It hides your data, but the number of blocks can show how many items you have. Read it first.", render: text }
   - type: checkboxes
     id: sure
     attributes:

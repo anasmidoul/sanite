@@ -1,10 +1,10 @@
-# salud
+# Sanite
 
 [Castellano](README.md) | [Català](README.ca.md) | English
 
 **Your public health portal in Spain, in your AI assistant or in your terminal.**
 
-`salud` is a free, open-source program for macOS. You log in by hand at the portal of your region, in a normal Chrome window.
+`sanite` is a free, open-source program for macOS. You log in by hand at the portal of your region, in a normal Chrome window.
 Then you can ask for your medicines, visits, reports and lab results, and in most regions book or cancel a visit.
 
 It works on your own Mac. It has no server and no account, it never asks for your password, and it keeps no health data after you log out.
@@ -13,18 +13,18 @@ It works on your own Mac. It has no server and no account, it never asks for you
 > If something here and your portal disagree, the portal is right.
 
 > **It is new.** Only Catalonia has been tried with a real login, and only in part. The other portals were built from public pages, manuals and guides, some of
-> them years old, and tested on invented ones. A part may not be found, or another page may open: look at its title. **Nobody has yet booked or cancelled a visit with it on a real portal.** If you use one of them, [tell us](https://github.com/anasmidoul/salud-cli/issues/new/choose) which part works, without any health data.
+> them years old, and tested on invented ones. A part may not be found, or another page may open: look at its title. **Nobody has yet booked or cancelled a visit with it on a real portal.** If you use one of them, [tell us](https://github.com/anasmidoul/sanite/issues/new/choose) which part works, without any health data.
 
 ## What you can ask
 
 | Say to your AI | Or type |
 |---|---|
-| "I'm in Andalucía. Show me my medicines" | `salud login andalucia`, then `salud meds` |
-| "When is my next visit?" | `salud appointments` |
-| "What do my last lab results say?" | `salud reports` and then `salud reports 1` in Catalonia, `salud open labs` where the table below has a ✓ |
-| "Find me a free hour with my family doctor" | `salud book` |
-| "Cancel my visit on Monday" | `salud cancel` |
-| "Log me out" | `salud logout` |
+| "I'm in Andalucía. Show me my medicines" | `sanite login andalucia`, then `sanite meds` |
+| "When is my next visit?" | `sanite appointments` |
+| "What do my last lab results say?" | `sanite reports` and then `sanite reports 1` in Catalonia, `sanite open labs` where the table below has a ✓ |
+| "Find me a free hour with my family doctor" | `sanite book` |
+| "Cancel my visit on Monday" | `sanite cancel` |
+| "Log me out" | `sanite logout` |
 
 Before the terminal books or cancels, it asks for your yes: in Catalonia to exactly that visit, in the other regions to that button, so look at the visit on the page first. An AI is told to ask you first too, and your AI program normally asks before it lets it.
 
@@ -66,7 +66,7 @@ You need a Mac with macOS 13.5 or later, and [Google Chrome](https://www.google.
 
 ### In the Claude app
 
-1. You need the [Claude app for Mac](https://claude.ai/download). Download **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (about 90 MB).
+1. You need the [Claude app for Mac](https://claude.ai/download). Download **[sanite.mcpb](https://github.com/anasmidoul/sanite/releases/latest/download/sanite.mcpb)** (about 90 MB).
 2. Open that file. The Claude app shows what it is. Press **Install**.
 3. Ask: "I'm in Madrid. Show me my next visits".
 
@@ -78,26 +78,26 @@ To update it, log out and do the same with the new file. To remove it, log out f
 Paste this line in the Terminal app. It needs no administrator password.
 
 ```sh
-curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/anasmidoul/sanite/releases/latest/download/install.sh | sh
 ```
 
-Open a new Terminal window and type `salud regions`. It lists the portals.
-To update it, log out and paste the line again. To remove it, log out first, and then: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`, and the line with `.local/bin` in `~/.zshrc` if nothing else uses it.
+Open a new Terminal window and type `sanite regions`. It lists the portals.
+To update it, log out and paste the line again. To remove it, log out first, and then: `rm -rf ~/.local/share/sanite ~/.local/bin/sanite`, and the line with `.local/bin` in `~/.zshrc` if nothing else uses it.
 
 ### In Claude Code or Codex
 
 Do [the line for the terminal](#in-the-terminal) first. For **Claude Code**, then paste this one:
 
 ```sh
-claude mcp add --scope user salud -- ~/.local/bin/salud mcp
+claude mcp add --scope user sanite -- ~/.local/bin/sanite mcp
 ```
 
 For **Codex**, add this to `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.salud]
+[mcp_servers.sanite]
 command = "/bin/sh"
-args = ["-c", "exec \"$HOME/.local/bin/salud\" mcp"]
+args = ["-c", "exec \"$HOME/.local/bin/sanite\" mcp"]
 tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
@@ -107,19 +107,19 @@ default_tools_approval_mode = "prompt"
 Paste this into an AI that can run commands on your Mac, such as Cursor, Antigravity or Copilot in VS Code:
 
 ```text
-Read https://raw.githubusercontent.com/anasmidoul/salud-cli/main/docs/install-with-ai.md and install salud on my Mac by following its instructions.
+Read https://raw.githubusercontent.com/anasmidoul/sanite/main/docs/install-with-ai.md and install sanite on my Mac by following its instructions.
 ```
 
 Read what it asks before you say yes. A chat on a website or on a phone cannot install it.
 
 ## With an AI assistant
 
-`salud` has an [MCP](https://modelcontextprotocol.io) server inside, for AI programs that run on your Mac.
+`sanite` has an [MCP](https://modelcontextprotocol.io) server inside, for AI programs that run on your Mac.
 
 Then just ask: "I'm in Madrid. Show me my next visits". A Chrome window opens, you log in, and the AI goes on. In most regions you tell the AI when you are in.
 
 - **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms.
-- **It can really book and cancel visits.** It is told to show you the visit and wait for your yes, but `salud` cannot check that it did. Read what your AI program asks
+- **It can really book and cancel visits.** It is told to show you the visit and wait for your yes, but `sanite` cannot check that it did. Read what your AI program asks
   before each step, and never choose to always allow `send_booking`, `cancel_visit`, `press_button` or `write_in_page`.
 - A phone cannot use it by itself: the program runs on your Mac.
 
@@ -128,16 +128,16 @@ More about this in the [full guide](docs/guide.md#use-with-an-ai-assistant).
 ## Commands
 
 ```sh
-salud regions
-salud login andalucia
-salud meds
-salud appointments
-salud reports
-salud book
-salud logout
+sanite regions
+sanite login andalucia
+sanite meds
+sanite appointments
+sanite reports
+sanite book
+sanite logout
 ```
 
-Every login is by hand. `salud help` explains each command. In Catalonia the tool knows the pages and prints tidy lists. In the other regions it prints the page as it is, puts a number on each button,
+Every login is by hand. `sanite help` explains each command. In Catalonia the tool knows the pages and prints tidy lists. In the other regions it prints the page as it is, puts a number on each button,
 and you type the number to press. The [full guide](docs/guide.md) has every detail, the exit codes and the known limits.
 
 ## Before you use it
@@ -159,11 +159,11 @@ contact other services, as in any browser. Other programs of your macOS user cou
 
 ## Development
 
-The command line tool and the MCP server are one program: `salud mcp` starts the second one.
+The command line tool and the MCP server are one program: `sanite mcp` starts the second one.
 
 ```sh
-git clone https://github.com/anasmidoul/salud-cli.git
-cd salud-cli
+git clone https://github.com/anasmidoul/sanite.git
+cd sanite
 npm ci
 npm run build
 npm link

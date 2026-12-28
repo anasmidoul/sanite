@@ -1,4 +1,4 @@
-// What a page asks with a window of the browser, and what somebody types while the tool looks: straight at the window of "salud serve".
+// What a page asks with a window of the browser, and what somebody types while the tool looks: straight at the window of "sanite serve".
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo, Socket } from "node:net";

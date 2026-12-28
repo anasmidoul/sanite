@@ -20,7 +20,7 @@ export interface Result { code: number | null; out: string; err: string }
 
 /** One invented portal, one private folder, and the real command line driving real Chrome. */
 export class World {
-  root = realpathSync(mkdtempSync(`${tmpdir()}/salud-test-`));
+  root = realpathSync(mkdtempSync(`${tmpdir()}/sanite-test-`));
   base = `${this.root}/base`;
   config = `${this.root}/options.json`;
   portal!: Portal;
@@ -36,14 +36,14 @@ export class World {
     world.options = {
       ...PRODUCTION, origin, startUrl: `http://localhost:${port}/login`, loginHosts: [`localhost:${port}`], queueHosts: [`queue.localhost:${port}`], bookingSite: `http://citasalut.localhost:${port}/PPM/`,
       base: world.base, serveBase: world.base, daemon: [here("daemon-entry.ts"), world.config], loadMs: 6_000, agendaMs: scenario.older ? 12_000 : 6_000, detourMs: 1_500, settleMs: 1_500, emptyMs: { meds: 2_500, "previous-meds": 800, appointments: 800, "past-appointments": 800, reports: 800, notifications: 800, diagnoses: 800, "past-diagnoses": 800, "waiting-lists": 800 },
-      chromeArgs: [...(process.env.SALUD_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"], ...options,
+      chromeArgs: [...(process.env.SANITE_TEST_VISIBLE ? [] : ["--headless=new"]), "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"], ...options,
     };
     writeFileSync(world.config, JSON.stringify(world.options));
     return world;
   }
 
   protected near() { return ["127.0.0.1", "localhost", "queue.localhost", "citasalut.localhost"].map((h) => `${h}:${this.portal.port}`); }
-  /** What "salud serve" works with here: a Chrome that reaches nothing but the invented portal. */
+  /** What "sanite serve" works with here: a Chrome that reaches nothing but the invented portal. */
   serving(): Options {
     this.options.remote = { near: this.near(), far: false };
     writeFileSync(this.config, JSON.stringify(this.options));
@@ -74,7 +74,7 @@ export class World {
     return new Promise((resolve) => { child.on("close", (code) => { clearTimeout(limit); resolve({ ...result, code }); }); });
   }
 
-  /** Starts "salud login" and leaves it at its first question. */
+  /** Starts "sanite login" and leaves it at its first question. */
   async openLogin(...more: string[]): Promise<Login> {
     this.portal.ready = 0; // A new window: the tabs of an earlier login do not count.
     const login = new Login(this, this.spawn("login", ...more));
@@ -106,7 +106,7 @@ export class World {
   chromes(): number[] { return processes(`--user-data-dir=${this.base}/`); }
 
   async close(): Promise<void> {
-    if (process.env.SALUD_TEST_KEEP) return;
+    if (process.env.SANITE_TEST_KEEP) return;
     for (const pid of [...processes(this.config), ...this.chromes()]) try { process.kill(pid, "SIGKILL"); } catch { /* gone */ }
     await until(() => !this.chromes().length);
     await this.portal.close();
@@ -167,7 +167,7 @@ export async function session(steps: (go: (change: Partial<Scenario>, ...args: s
 export function failed(r: { code: number | null; out: string; err: string }, code: number) {
   assert.equal(r.code, code, r.err + r.out);
   assert.equal(r.out, "");
-  assert.match(r.err, /^salud: /m);
+  assert.match(r.err, /^sanite: /m);
   assert.doesNotMatch(r.err, /shows no /);
   for (const secret of Object.values(SECRET)) assert.ok(!r.err.includes(secret));
 }
@@ -175,7 +175,7 @@ export function failed(r: { code: number | null; out: string; err: string }, cod
 export type Answer = { isError?: boolean; content: { type: string; text: string; /** Of a picture. */ data?: string }[] };
 export type Call = (name: string, input?: Record<string, unknown>, options?: { signal?: AbortSignal }) => Promise<Answer>;
 
-/** A real MCP client that starts "salud mcp" as an AI program does. */
+/** A real MCP client that starts "sanite mcp" as an AI program does. */
 export async function client(w: World, steps: (call: Call, client: Client) => Promise<void>, mode: "auto" | undefined = undefined) {
   const ai = new Client({ name: "test", version: "1.0.0" }, mode && { versionNegotiation: { mode } });
   await ai.connect(new StdioClientTransport({ command: process.execPath, args: [here("cli-entry.ts"), w.config, "mcp"] }));

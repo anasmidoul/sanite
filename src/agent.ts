@@ -74,7 +74,7 @@ export type Shape = [number, number, number, number, number, Shape[]];
 /**
  * Runs inside the page, in an isolated world, as one self-contained function.
  * It reads only what is displayed. It never touches cookies, storage, history entries, the referrer or full addresses.
- * Its only clicks are the ones in "press" below. It writes nothing in the page but marks of its own ("data-salud"), to know whether the last button of a booking was pressed.
+ * Its only clicks are the ones in "press" below. It writes nothing in the page but marks of its own ("data-sanite"), to know whether the last button of a booking was pressed.
  */
 export function agent(q: Query, L: Labels, origin: string, loginPaths: string): unknown {
   // Must stay first: this code can only ever look at a page on the exact LMS origin that is not a login page.
@@ -344,21 +344,21 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
   /** What labels.ts calls one of LMS's messages in its booking pages. */
   const nameOf = (message: string) => Object.entries(L.booking.messages).find(([, starts]) => starts.some((s) => norm(message).startsWith(norm(s))))?.[0];
   /** Where LMS says that it could not do what was asked, but for what "watchLastButton" has put aside. */
-  const failures = (root: ParentNode | null) => (all(root, '[role="alert"],[role="status"]') as HTMLElement[]).filter((el) => nameOf(text(el)) === "error" && !el.dataset.salud);
+  const failures = (root: ParentNode | null) => (all(root, '[role="alert"],[role="status"]') as HTMLElement[]).filter((el) => nameOf(text(el)) === "error" && !el.dataset.sanite);
 
   /** Notes in the page, for the commands that follow, that its last button was pressed: also by the person, and also when LMS shows no sign of sending. */
   function watchLastButton() {
     const mark = document.documentElement.dataset;
-    mark.salud = "not pressed";
+    mark.sanite = "not pressed";
     addEventListener("click", (event) => {
       const { target } = event;
       if (!(target instanceof Element) || !L.never.ids.some((id) => target.closest(`#${id}`))) return;
-      if (mark.salud === "dropped") return event.preventDefault(), event.stopImmediatePropagation();
-      mark.salud = "pressed";
-      for (const el of failures(document)) el.dataset.salud = "old"; // It says nothing about this press.
+      if (mark.sanite === "dropped") return event.preventDefault(), event.stopImmediatePropagation();
+      mark.sanite = "pressed";
+      for (const el of failures(document)) el.dataset.sanite = "old"; // It says nothing about this press.
     }, true);
     // Once it has sent, LMS goes on to another page. A slot that comes after that is another one.
-    navigation.addEventListener("currententrychange", () => { if (mark.salud === "pressed" && !bookingAt("proposal")) mark.salud = "gone on"; });
+    navigation.addEventListener("currententrychange", () => { if (mark.sanite === "pressed" && !bookingAt("proposal")) mark.sanite = "gone on"; });
   }
 
   function booking(): BookingState {
@@ -396,7 +396,7 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
     const chosen = week.filter((c) => seen(c) && isChosen(c));
     // LMS can leave the hours of a day of another week on screen. Hours belong to the one day chosen in this week, or to none.
     const hours = chosen.length === 1 ? hourButtons().map((r) => ({ time: text(r), chosen: r.getAttribute("aria-checked") === "true" })) : [];
-    const mark = document.documentElement.dataset.salud;
+    const mark = document.documentElement.dataset.sanite;
     return {
       where, header: header(), captcha: captcha(), expired: expired(), dialog: otherDialog(), pressed: mark === "pressed" || mark === "gone on",
       busy: busy() || (mark === "pressed" && !failures(main).length) || all(main, "[aria-label]").some((el) => is(el.getAttribute("aria-label"), B.hoursLoading)),
@@ -587,10 +587,10 @@ export function agent(q: Query, L: Labels, origin: string, loginPaths: string): 
       if (s.pressed) return { pressed: true }; // By the person, a moment ago. LMS can have gone on already. Never twice.
       const mark = document.documentElement.dataset;
       const buttons = (all(main, "button") as HTMLButtonElement[]).filter((b) => L.never.ids.includes(b.id) && labelled(b, L.booking.send) && !b.disabled);
-      const button = mark.salud === "not pressed" && buttons.length === 1 && s.kind === "slot" && !s.busy && !s.dialog && !s.strange && !s.odd && !s.captcha && !s.expired && !s.said.includes("error") && JSON.stringify([s.title, s.rows]) === q.shown ? buttons[0] : undefined;
+      const button = mark.sanite === "not pressed" && buttons.length === 1 && s.kind === "slot" && !s.busy && !s.dialog && !s.strange && !s.odd && !s.captcha && !s.expired && !s.said.includes("error") && JSON.stringify([s.title, s.rows]) === q.shown ? buttons[0] : undefined;
       if (q.op === "send") return press(button, true);
       // Nobody has pressed it, and from this moment on it does nothing.
-      if (button) mark.salud = "dropped";
+      if (button) mark.sanite = "dropped";
       return { pressed: false, dropped: button !== undefined };
     }
     case "since": {

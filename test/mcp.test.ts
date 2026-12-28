@@ -24,7 +24,7 @@ const NAMES = Object.keys(LISTS);
 /** A program in the place of the one of macOS that draws. */
 const program = (w: World, text: string) => { w.options.osascript = `${w.root}/draws`; writeFileSync(w.options.osascript, `#!/bin/sh\n${text}\n`); chmodSync(w.options.osascript, 0o700); writeFileSync(w.config, JSON.stringify(w.options)); };
 const pictures = (answer: Answer) => answer.content.filter((c) => c.type === "image").map((c) => c.data!);
-const ASKS_FOR_WORK = /screenshot|\bupload|salud reports|--window|own browser/i;
+const ASKS_FOR_WORK = /screenshot|\bupload|sanite reports|--window|own browser/i;
 /** An id of the right form, but of no list. */
 const NO_ID = `1-${"0".repeat(16)}`;
 const READS: [string, object][] = [...NAMES.map((name): [string, object] => [name, {}]), ["read_report", { id: NO_ID }]];
@@ -60,7 +60,7 @@ describe("AI access", { concurrency: 3 }, () => {
       for (const [name, input] of [...READS, ["list_visit_reasons", {}], ["find_free_slots", { id: NO_ID }], ["prepare_booking", { id: NO_ID, ...SLOT }], ["send_booking", { ...YES, id: NO_ID, ...SLOT }], ["cancel_visit", { ...YES, id: NO_ID }], ["settle_booking", { booked: true }], ["check_booking", {}]] as typeof READS) {
         const refused = await call(name, { ...input });
         assert.ok(refused.isError);
-        assert.match(refused.content[0]!.text, /for themselves only[^]*salud logout[^]*call log_in/);
+        assert.match(refused.content[0]!.text, /for themselves only[^]*sanite logout[^]*call log_in/);
       }
     });
     for (const command of ["ai meds", `ai reports ${NO_ID}`, "ai reports --from 2020-01-31", "ai notifications"]) assert.deepEqual(JSON.parse(await raw(w, command)), { ok: false, error: "ai_off" });
@@ -178,12 +178,12 @@ describe("AI access", { concurrency: 3 }, () => {
     // Nor when the data of an old session cannot be deleted.
     const old = `${w.base}/new-00000000-0000-4000-8000-000000000000`;
     mkdirSync(`${old}/profile/locked/in`, { recursive: true, mode: 0o700 });
-    writeFileSync(`${old}/owner.json`, JSON.stringify({ tool: "salud-cli", pid: 999_999, started: "x" }), { mode: 0o600 });
+    writeFileSync(`${old}/owner.json`, JSON.stringify({ tool: "sanite", pid: 999_999, started: "x" }), { mode: 0o600 });
     chmodSync(`${old}/profile/locked`, 0o500);
     const { meaning } = read(await call("check_booking"));
     for (const name of readdirSync(w.base)) if (name !== "booking") chmodSync(`${w.base}/${name}/profile/locked`, 0o700);
     assert.match(meaning, /^The agenda was not read\.[^]*could not all be deleted/);
-    assert.doesNotMatch(meaning, /salud book/);
+    assert.doesNotMatch(meaning, /sanite book/);
   })));
 
   test("gives what the terminal gives, without the name", () => world({ ward: true, file: "logo" }, async (w) => {
@@ -568,7 +568,7 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.equal(read(await call("drop_booking")).outcome, "unknown");
       await refused({ id, ...SLOT }, /No prepared booking is open/);
       assert.equal(read(await call("prepare_booking", { id, ...SLOT })).needsWords, false);
-      // The other "salud" on this Mac settled that one and prepared its own. So this one must not be sent, and dropping it does not settle theirs.
+      // The other "sanite" on this Mac settled that one and prepared its own. So this one must not be sent, and dropping it does not settle theirs.
       closeQuestion(w.options);
       const theirs = openQuestion(w.options);
       await refused({ id, ...SLOT }, /No prepared booking is open/);

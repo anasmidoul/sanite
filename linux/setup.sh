@@ -1,9 +1,9 @@
 #!/bin/sh
-# Sets up "salud serve" as a service on an Ubuntu 24.04 machine of your own. Read docs/server.md first.
+# Sets up "sanite serve" as a service on an Ubuntu 24.04 machine of your own. Read docs/server.md first.
 #   sudo sh linux/setup.sh https://my-server.example.ts.net          the real one, for yourself alone
 #   sudo sh linux/setup.sh https://my-server.example.ts.net --demo   the invented portal, to try the link
 # It listens at 127.0.0.1:8787 only. The https in front of it is yours to set up: a tunnel or a web server on this machine.
-# To remove it: systemctl disable --now salud; rm -rf /opt/salud /var/lib/salud /etc/systemd/system/salud.service /etc/apt/apt.conf.d/52salud; userdel salud
+# To remove it: systemctl disable --now sanite; rm -rf /opt/sanite /var/lib/sanite /etc/systemd/system/sanite.service /etc/apt/apt.conf.d/52sanite; userdel sanite
 set -eu
 
 main() {
@@ -29,44 +29,44 @@ main() {
     *) stop "Google publishes Chrome for Linux on x86-64 processors only." ;;
   esac
 
-  cat > /etc/apt/apt.conf.d/52salud <<APT
+  cat > /etc/apt/apt.conf.d/52sanite <<APT
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 Unattended-Upgrade::Origins-Pattern:: "origin=Google LLC,archive=stable";
 APT
 
-  systemctl stop salud 2> /dev/null || true
-  id salud > /dev/null 2>&1 || useradd --system --home-dir /var/lib/salud --shell /usr/sbin/nologin salud
-  install -d -m 755 /opt/salud
-  if [ "$(/opt/salud/node/bin/node --version 2> /dev/null || true)" != "$version" ]; then
-    curl -fsSL "https://nodejs.org/dist/$version/node-$version-linux-$node.tar.xz" -o /opt/salud/node.tar.xz
-    echo "$sum  /opt/salud/node.tar.xz" | sha256sum -c -
-    rm -rf /opt/salud/node
-    mkdir /opt/salud/node
-    tar -xJf /opt/salud/node.tar.xz -C /opt/salud/node --strip-components=1
-    rm /opt/salud/node.tar.xz
+  systemctl stop sanite 2> /dev/null || true
+  id sanite > /dev/null 2>&1 || useradd --system --home-dir /var/lib/sanite --shell /usr/sbin/nologin sanite
+  install -d -m 755 /opt/sanite
+  if [ "$(/opt/sanite/node/bin/node --version 2> /dev/null || true)" != "$version" ]; then
+    curl -fsSL "https://nodejs.org/dist/$version/node-$version-linux-$node.tar.xz" -o /opt/sanite/node.tar.xz
+    echo "$sum  /opt/sanite/node.tar.xz" | sha256sum -c -
+    rm -rf /opt/sanite/node
+    mkdir /opt/sanite/node
+    tar -xJf /opt/sanite/node.tar.xz -C /opt/sanite/node --strip-components=1
+    rm /opt/sanite/node.tar.xz
   fi
-  PATH=/opt/salud/node/bin:$PATH
-  rm -rf /opt/salud/app
-  mkdir /opt/salud/app
-  cp -R package.json package-lock.json tsconfig.json tsconfig.build.json src test /opt/salud/app
-  (cd /opt/salud/app && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+  PATH=/opt/sanite/node/bin:$PATH
+  rm -rf /opt/sanite/app
+  mkdir /opt/sanite/app
+  cp -R package.json package-lock.json tsconfig.json tsconfig.build.json src test /opt/sanite/app
+  (cd /opt/sanite/app && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
 
   run="dist/main.js serve $url"
   [ -z "$demo" ] || run="test/demo.ts $url"
-  cat > /etc/systemd/system/salud.service <<UNIT
+  cat > /etc/systemd/system/sanite.service <<UNIT
 [Unit]
-Description=salud serve, for its owner alone
+Description=sanite serve, for its owner alone
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=salud
-StateDirectory=salud
+User=sanite
+StateDirectory=sanite
 StateDirectoryMode=0700
-WorkingDirectory=/opt/salud/app
-Environment=HOME=/var/lib/salud
-ExecStart=/opt/salud/node/bin/node $run
+WorkingDirectory=/opt/sanite/app
+Environment=HOME=/var/lib/sanite
+ExecStart=/opt/sanite/node/bin/node $run
 Restart=on-failure
 RestartSec=5
 # First it logs out of the portal and deletes the session. That can take half a minute.
@@ -94,16 +94,16 @@ WantedBy=multi-user.target
 UNIT
   systemctl daemon-reload
 
-  if [ -z "$demo" ] && [ ! -e /var/lib/salud/.cache/salud-serve/key ]; then
-    install -d -o salud -g salud -m 700 /var/lib/salud
-    (cd /opt/salud/app && runuser -u salud -- env HOME=/var/lib/salud /opt/salud/node/bin/node dist/main.js serve key)
+  if [ -z "$demo" ] && [ ! -e /var/lib/sanite/.cache/sanite-serve/key ]; then
+    install -d -o sanite -g sanite -m 700 /var/lib/sanite
+    (cd /opt/sanite/app && runuser -u sanite -- env HOME=/var/lib/sanite /opt/sanite/node/bin/node dist/main.js serve key)
   fi
-  systemctl enable --now salud
+  systemctl enable --now sanite
   for _ in 1 2 3 4 5 6 7 8 9 10; do curl -fsS http://127.0.0.1:8787/health > /dev/null 2>&1 && break; sleep 1; done
-  curl -fsS http://127.0.0.1:8787/health > /dev/null || stop "It does not answer. See: journalctl -u salud"
+  curl -fsS http://127.0.0.1:8787/health > /dev/null || stop "It does not answer. See: journalctl -u sanite"
   echo
-  echo "salud runs at 127.0.0.1:8787. The connector for your AI program is $url/mcp"
-  [ -z "$demo" ] || { sleep 1; journalctl -u salud -n 5 -o cat | grep "Access key"; }
+  echo "sanite runs at 127.0.0.1:8787. The connector for your AI program is $url/mcp"
+  [ -z "$demo" ] || { sleep 1; journalctl -u sanite -n 5 -o cat | grep "Access key"; }
 }
 version=v24.24.0
 stop() { echo "$1" >&2; exit 1; }

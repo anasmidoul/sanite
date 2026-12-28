@@ -1,8 +1,8 @@
-# salud: la guía completa
+# Sanite: la guía completa
 
 [English](guide.md) | [Català](guide.ca.md) | Castellano
 
-Qué es `salud`, la lista de comunidades y cómo se instala están en el [README](../README.md). Esta página tiene todos los detalles: primero Cataluña, después las [otras comunidades](#otras-comunidades-de-españa) y después los [programas de IA](#uso-con-un-asistente-de-ia).
+Qué es `sanite`, la lista de comunidades y cómo se instala están en el [README](../README.md). Esta página tiene todos los detalles: primero Cataluña, después las [otras comunidades](#otras-comunidades-de-españa) y después los [programas de IA](#uso-con-un-asistente-de-ia).
 
 Este texto es una traducción: si hay diferencias con el texto en inglés, vale el inglés. La herramienta y sus mensajes están en inglés.
 
@@ -11,7 +11,7 @@ Este texto es una traducción: si hay diferencias con el texto en inglés, vale 
 - **Podrían suspenderte el acceso.** Las [condiciones de La Meva Salut](https://lamevasalut.gencat.cat/v2/avis-legal)
   no dicen nada sobre la automatización. Sí limitan la copia de los contenidos de la web, y permiten que el servicio suspenda
   tu acceso si no cumples las condiciones. Ese riesgo lo asumes tú, el paciente. Léelas y decide por tu cuenta.
-- **No la uses dentro de un asistente de IA si no quieres compartir el resultado.** Si ejecutas `salud` desde Claude Code,
+- **No la uses dentro de un asistente de IA si no quieres compartir el resultado.** Si ejecutas `sanite` desde Claude Code,
   Cursor, Codex o una herramienta parecida, todo lo que escribe se envía a ese proveedor de IA. Usa una aplicación de terminal aparte.
   Si quieres que una IA lea tus datos, consulta [Uso con un asistente de IA](#uso-con-un-asistente-de-ia).
 - **Úsala solo con un historial que tengas permiso para ver**: el tuyo, o uno que La Meva Salut te deje abrir como representante.
@@ -21,18 +21,18 @@ Este texto es una traducción: si hay diferencias con el texto en inglés, vale 
 ## Uso
 
 ```sh
-salud login
-salud meds
-salud reports
-salud reports 1
-salud slots
-salud book
-salud logout
+sanite login
+sanite meds
+sanite reports
+sanite reports 1
+sanite slots
+sanite book
+sanite logout
 ```
 
-1. `salud login` abre una ventana de Chrome. Inicia sesión allí, espera a ver la página de inicio, vuelve al terminal y pulsa Intro.
-2. Después escribe los comandos de uno en uno. Cada uno muestra su respuesta en el terminal. `salud help` los muestra todos.
-3. `salud logout` cuando termines.
+1. `sanite login` abre una ventana de Chrome. Inicia sesión allí, espera a ver la página de inicio, vuelve al terminal y pulsa Intro.
+2. Después escribe los comandos de uno en uno. Cada uno muestra su respuesta en el terminal. `sanite help` los muestra todos.
+3. `sanite logout` cuando termines.
 
 La Meva Salut tiene que estar en **catalán o castellano**. Si muestra el aviso de cookies, respóndelo antes de pulsar Intro: Chrome
 empieza vacío, así que el aviso vuelve a salir cada vez que inicias sesión.
@@ -42,39 +42,39 @@ Si puedes abrir el historial de varias personas, elige antes a la persona en la 
 
 | Comando | Qué hace |
 |---|---|
-| `salud login` | Abre una ventana nueva de Chrome, donde inicias sesión tú. Todos los demás comandos necesitan esto primero |
-| `salud window` | Muestra la ventana de Chrome, que si no está oculta. El comando siguiente la vuelve a ocultar |
-| `salud status` | Dice si tienes la sesión abierta y cuántos minutos quedan. No muestra datos de salud |
-| `salud logout` | Pulsa "Cerrar sesión" ("Tancar sessió") en la propia La Meva Salut y acepta su pregunta, cierra Chrome y borra sus datos |
-| `salud meds` | Los medicamentos que tienes recetados ahora: nombre, principio activo, dosis, vía de administración, duración, vigencia, comentarios, quién los ha recetado, última dispensación, disponibilidad |
-| `salud meds --previous` | Las recetas que ya han terminado: solo el nombre y la fecha de fin. No abre ninguna |
-| `salud appointments` | Tus próximas citas: fecha, hora, tipo, centro, lugar, servicio, profesional, observaciones |
-| `salud appointments --past` | Las visitas que ya has tenido, tal como las muestra la lista: fecha, hora, título, tipo de visita y las líneas de debajo, como el servicio y el lugar. No abre ninguna |
-| `salud reports` | La lista de tus informes y resultados de análisis de los últimos dos años: fecha, título, centro y servicio, y si cada uno tiene un PDF o una imagen. **Cada uno lleva un número delante: 1, 2, 3...** No abre ninguno |
-| `salud reports 1` | Muestra el texto del informe número 1 de esa lista. Para ver otro, escribe su número en lugar del 1. Si la herramienta no tiene la certeza de cómo se lee, no muestra ningún valor, dice por qué y abre el original en la ventana de Chrome |
-| `salud reports 1 --window` | Muestra el original del informe número 1 en una pestaña nueva de la ventana de Chrome |
-| `salud reports --from 2020-01-31` | La misma lista, pero desde ese día: cualquier día desde 1990-01-01 hasta hoy. También puedes escribir `31/01/2020`. Los números pueden cambiar: usa los de la última lista que has visto |
-| `salud diagnoses` | Los diagnósticos que La Meva Salut llama activos: solo el nombre y desde cuándo. No abre ninguno |
-| `salud diagnoses --past` | Los que llama inactivos: el nombre y una fecha |
-| `salud waiting-lists` | Las listas de espera para una operación en las que estás: estado, centro, fechas y tiempos de espera habituales |
-| `salud notifications` | Los mensajes que te ha enviado La Meva Salut: fecha, título, texto entero, si los muestra como no leídos, y el texto de su enlace. No abre ninguno |
-| `salud notifications --window` | Muestra la página de esos mensajes en la ventana de Chrome. Si tu cuenta tiene la página más antigua de La Meva Salut, no se sabe si eso los marca como leídos |
-| `salud slots` | **Busca horas libres. Nunca pide una cita.** Muestra para qué puede ser una visita, y tú escribes un número. Muestra el primer hueco y las horas libres de ese día, y puedes escribir otro día. Debajo de las horas sale el comando que pide una de ellas. Más información [abajo](#huecos-libres) |
-| `salud slots 4` | Sin preguntas: el primer hueco para el motivo número 4 de esa lista, y las horas libres de ese día. Con un día al final, como en `salud slots 4 2033-01-05`, muestra las horas libres de ese otro día, de lunes a viernes. Antes, ejecuta `salud slots` una vez después de cada inicio de sesión, para ver la lista. No reserva nada. Más información [abajo](#huecos-libres) |
-| `salud book 4 2033-01-05 09:30` | Sin las primeras preguntas: te muestra exactamente ese hueco, y pide la cita si escribes "yes" |
-| `salud book` | **Pide una cita paso a paso.** Eliges para qué es la visita, el día y la hora. Después muestra exactamente esa cita, y tú escribes "yes" (sí) o "no". Si la herramienta no pudo saber si se llegó a pedir una cita que preparaste antes, primero muestra tus próximas citas y te lo pregunta. Más información [abajo](#pedir-cita) |
-| `salud cancel` | **Anula una cita.** Muestra las citas que hay en la web para pedir cita de tu centro, pregunta cuál, y escribes "yes" o "no". Mira [más abajo](#anular-una-cita) |
-| `salud login --ai` | Lo mismo que `login`, y además un programa de IA puede leer tu historial y pedir una cita durante esta sesión. Más información [abajo](#uso-con-un-asistente-de-ia) |
-| `salud regions` | Los portales de las [otras comunidades de España](#otras-comunidades-de-españa). `salud login` con uno de esos nombres lo abre, y `salud open` muestra sus partes |
-| `salud inspect meds` | La estructura de una página sin tus datos, para [informar de un problema](#informar-de-un-problema). También para `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` y `booking` |
-| `salud inspect page` | Lo mismo para la página de La Meva Salut que tengas abierta, por ejemplo eConsulta. No pulsa nada |
+| `sanite login` | Abre una ventana nueva de Chrome, donde inicias sesión tú. Todos los demás comandos necesitan esto primero |
+| `sanite window` | Muestra la ventana de Chrome, que si no está oculta. El comando siguiente la vuelve a ocultar |
+| `sanite status` | Dice si tienes la sesión abierta y cuántos minutos quedan. No muestra datos de salud |
+| `sanite logout` | Pulsa "Cerrar sesión" ("Tancar sessió") en la propia La Meva Salut y acepta su pregunta, cierra Chrome y borra sus datos |
+| `sanite meds` | Los medicamentos que tienes recetados ahora: nombre, principio activo, dosis, vía de administración, duración, vigencia, comentarios, quién los ha recetado, última dispensación, disponibilidad |
+| `sanite meds --previous` | Las recetas que ya han terminado: solo el nombre y la fecha de fin. No abre ninguna |
+| `sanite appointments` | Tus próximas citas: fecha, hora, tipo, centro, lugar, servicio, profesional, observaciones |
+| `sanite appointments --past` | Las visitas que ya has tenido, tal como las muestra la lista: fecha, hora, título, tipo de visita y las líneas de debajo, como el servicio y el lugar. No abre ninguna |
+| `sanite reports` | La lista de tus informes y resultados de análisis de los últimos dos años: fecha, título, centro y servicio, y si cada uno tiene un PDF o una imagen. **Cada uno lleva un número delante: 1, 2, 3...** No abre ninguno |
+| `sanite reports 1` | Muestra el texto del informe número 1 de esa lista. Para ver otro, escribe su número en lugar del 1. Si la herramienta no tiene la certeza de cómo se lee, no muestra ningún valor, dice por qué y abre el original en la ventana de Chrome |
+| `sanite reports 1 --window` | Muestra el original del informe número 1 en una pestaña nueva de la ventana de Chrome |
+| `sanite reports --from 2020-01-31` | La misma lista, pero desde ese día: cualquier día desde 1990-01-01 hasta hoy. También puedes escribir `31/01/2020`. Los números pueden cambiar: usa los de la última lista que has visto |
+| `sanite diagnoses` | Los diagnósticos que La Meva Salut llama activos: solo el nombre y desde cuándo. No abre ninguno |
+| `sanite diagnoses --past` | Los que llama inactivos: el nombre y una fecha |
+| `sanite waiting-lists` | Las listas de espera para una operación en las que estás: estado, centro, fechas y tiempos de espera habituales |
+| `sanite notifications` | Los mensajes que te ha enviado La Meva Salut: fecha, título, texto entero, si los muestra como no leídos, y el texto de su enlace. No abre ninguno |
+| `sanite notifications --window` | Muestra la página de esos mensajes en la ventana de Chrome. Si tu cuenta tiene la página más antigua de La Meva Salut, no se sabe si eso los marca como leídos |
+| `sanite slots` | **Busca horas libres. Nunca pide una cita.** Muestra para qué puede ser una visita, y tú escribes un número. Muestra el primer hueco y las horas libres de ese día, y puedes escribir otro día. Debajo de las horas sale el comando que pide una de ellas. Más información [abajo](#huecos-libres) |
+| `sanite slots 4` | Sin preguntas: el primer hueco para el motivo número 4 de esa lista, y las horas libres de ese día. Con un día al final, como en `sanite slots 4 2033-01-05`, muestra las horas libres de ese otro día, de lunes a viernes. Antes, ejecuta `sanite slots` una vez después de cada inicio de sesión, para ver la lista. No reserva nada. Más información [abajo](#huecos-libres) |
+| `sanite book 4 2033-01-05 09:30` | Sin las primeras preguntas: te muestra exactamente ese hueco, y pide la cita si escribes "yes" |
+| `sanite book` | **Pide una cita paso a paso.** Eliges para qué es la visita, el día y la hora. Después muestra exactamente esa cita, y tú escribes "yes" (sí) o "no". Si la herramienta no pudo saber si se llegó a pedir una cita que preparaste antes, primero muestra tus próximas citas y te lo pregunta. Más información [abajo](#pedir-cita) |
+| `sanite cancel` | **Anula una cita.** Muestra las citas que hay en la web para pedir cita de tu centro, pregunta cuál, y escribes "yes" o "no". Mira [más abajo](#anular-una-cita) |
+| `sanite login --ai` | Lo mismo que `login`, y además un programa de IA puede leer tu historial y pedir una cita durante esta sesión. Más información [abajo](#uso-con-un-asistente-de-ia) |
+| `sanite regions` | Los portales de las [otras comunidades de España](#otras-comunidades-de-españa). `sanite login` con uno de esos nombres lo abre, y `sanite open` muestra sus partes |
+| `sanite inspect meds` | La estructura de una página sin tus datos, para [informar de un problema](#informar-de-un-problema). También para `previous-meds`, `appointments`, `past-appointments`, `reports`, `notifications` y `booking` |
+| `sanite inspect page` | Lo mismo para la página de La Meva Salut que tengas abierta, por ejemplo eConsulta. No pulsa nada |
 
-Pon `--json` al final de un comando que muestra una lista, o de `salud slots 4`, para obtener un formato que otros programas pueden leer. `salud slots` solo hace sus preguntas
+Pon `--json` al final de un comando que muestra una lista, o de `sanite slots 4`, para obtener un formato que otros programas pueden leer. `sanite slots` solo hace sus preguntas
 en un terminal: con `--json`, o dentro de un script, muestra la lista de motivos y termina.
 
-Después de entrar, la herramienta oculta ese Chrome, no el tuyo. Mientras lee una página, le dice a Chrome que siga como si la página se viera: si no, Chrome casi la pararía. Cuando se abre la web más antigua para pedir cita, el borde de la ventana puede aparecer un momento en una esquina de la pantalla. Chrome vuelve cuando La Meva Salut te necesita, o con `salud window`. Su icono se queda en el Dock: no salgas de ese Chrome.
+Después de entrar, la herramienta oculta ese Chrome, no el tuyo. Mientras lee una página, le dice a Chrome que siga como si la página se viera: si no, Chrome casi la pararía. Cuando se abre la web más antigua para pedir cita, el borde de la ventana puede aparecer un momento en una esquina de la pantalla. Chrome vuelve cuando La Meva Salut te necesita, o con `sanite window`. Su icono se queda en el Dock: no salgas de ese Chrome.
 
-Mientras se ejecuta un comando, no toques la ventana de Chrome. La sesión queda abierta hasta `salud logout`, como máximo
+Mientras se ejecuta un comando, no toques la ventana de Chrome. La sesión queda abierta hasta `sanite logout`, como máximo
 24 horas. Termina antes si La Meva Salut la cierra o si cierras la ventana. Entonces tienes que volver a iniciar sesión. La herramienta nunca inicia sesión por ti, ni le pide nada a La Meva Salut solo para mantenerla abierta. Mientras tanto, quien pueda usar tu usuario del Mac puede leer tu historial: bloquea el Mac cuando lo dejes.
 
 Los textos médicos se escriben exactamente como los muestra La Meva Salut, en catalán o castellano. La herramienta no los traduce ni los
@@ -83,7 +83,7 @@ traduces allí una página, la herramienta se detiene (código de salida 7), por
 
 ### Leer un informe
 
-`salud reports 1` pulsa el botón "Descargar" ("Descarregar") de la propia La Meva Salut para ese informe. Normalmente, ese botón guarda un archivo. La herramienta toma
+`sanite reports 1` pulsa el botón "Descargar" ("Descarregar") de la propia La Meva Salut para ese informe. Normalmente, ese botón guarda un archivo. La herramienta toma
 el PDF de la memoria de la página e impide que se guarde, así que no hay ningún archivo que descargar, buscar o borrar.
 
 El texto se muestra tal como está. No se convierte, corrige ni explica nada. Cada valor se queda en la línea de su
@@ -105,13 +105,13 @@ herramienta **no muestra ningún valor** cuando
 Entonces se abre el original en la ventana de Chrome. Con el código de salida 24, el mensaje termina con el número de la comprobación que ha detenido la herramienta, por ejemplo `(check 12)`. No dice
 nada de tu informe: escríbelo cuando informes del problema. Con 23 y 24, un programa de IA recibe en su lugar [imágenes de las páginas](#uso-con-un-asistente-de-ia).
 
-`salud reports 1 --window` abre el original directamente. Hazlo también antes de fiarte de un valor: los colores, los dibujos, las casillas marcadas y
+`sanite reports 1 --window` abre el original directamente. Hazlo también antes de fiarte de un valor: los colores, los dibujos, las casillas marcadas y
 las imágenes no se muestran. El texto que la página esconde detrás de una forma o de una imagen, con letra blanca o recortándolo, **sí** se muestra entero,
 y también un informe con un sello que es una imagen o un texto inclinado, por ejemplo "anulado". La herramienta no puede darse cuenta.
 
 ### Huecos libres
 
-`salud slots` muestra los motivos que aparecen en la página de La Meva Salut. No son una lista de lo que ofrece tu centro: solo se sabe si hay un hueco libre
+`sanite slots` muestra los motivos que aparecen en la página de La Meva Salut. No son una lista de lo que ofrece tu centro: solo se sabe si hay un hueco libre
 después de consultar un motivo concreto.
 
 - Para la mayoría de los motivos, La Meva Salut propone un día y una hora. En la lista no llevan ninguna marca.
@@ -134,13 +134,13 @@ Esto no es para urgencias. Llama al 112, o al 061 Salut Respon.
 
 ### Pedir cita
 
-`salud book` te lleva paso a paso: para qué es la visita, después el día y la hora, y después sí o no. Si ya sabes las dos primeras cosas, por ejemplo por `salud slots`, `salud book 4 2033-01-05 09:30` va
+`sanite book` te lleva paso a paso: para qué es la visita, después el día y la hora, y después sí o no. Si ya sabes las dos primeras cosas, por ejemplo por `sanite slots`, `sanite book 4 2033-01-05 09:30` va
 directamente al último paso. Usa los números de la última lista de motivos.
 El día se puede escribir `2033-01-05` o `5/1/2033`, y la hora `09:30` o `9:30`.
 
 En ese último paso, la herramienta vuelve a buscar ese hueco, elige exactamente ese día y esa hora, comprueba que La Meva Salut
 propone ahora lo mismo, y muestra la persona, el profesional, el servicio, el centro, el lugar y el tipo de visita. **En ese momento todavía no se ha pedido ninguna cita.** Compruébalo y escribe `yes` para pedirla.
-Entonces la herramienta pulsa el último botón de La Meva Salut, "Enviar solicitud" ("Enviar sol·licitud"). También puedes pulsarlo tú en la ventana de Chrome (`salud window` la muestra, desde otro terminal), por ejemplo para añadir antes un comentario, y después pulsar Intro en el terminal.
+Entonces la herramienta pulsa el último botón de La Meva Salut, "Enviar solicitud" ("Enviar sol·licitud"). También puedes pulsarlo tú en la ventana de Chrome (`sanite window` la muestra, desde otro terminal), por ejemplo para añadir antes un comentario, y después pulsar Intro en el terminal.
 Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la herramienta dice **NOT BOOKED** (cita no pedida; código de salida 15) y sale de esa página.
 
 - **Esto pide la cita de verdad.** Pulsa ese botón una vez como máximo, y nunca vuelve a hacerlo por sí sola. Justo antes, comprueba que está abierto el historial de la misma
@@ -151,14 +151,14 @@ Si escribes `no`, pulsas Ctrl-C, o pulsas Intro sin haber pulsado ese botón, la
   no aparecer enseguida. Vuelve a mirar más tarde o llama a tu centro. La herramienta nunca lo intenta de nuevo por sí sola.
 - Solo dice NOT BOOKED si ese hueco sigue en pantalla y la página no ha anotado que nadie haya pulsado el último botón desde que la herramienta eligió el motivo. Después de NOT BOOKED, ese botón ya no hace nada en esa página. Si mientras tanto has
   ido a otra página de La Meva Salut, o la tienes abierta en una segunda pestaña, el resultado es UNKNOWN. La herramienta no se da cuenta si ya has cerrado esa segunda pestaña o si ya muestra otra web.
-- Después de UNKNOWN, o si cierras el terminal antes de la respuesta, el siguiente `salud book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes.
+- Después de UNKNOWN, o si cierras el terminal antes de la respuesta, el siguiente `sanite book`, también sin un hueco, muestra primero tus próximas citas y cuándo se preparó la solicitud de antes.
   Cuando sepas qué pasó con ella, escribe `settled` (aclarada). Si era para otra persona, abre primero el historial de esa persona. Para recordarlo, la herramienta
-  guarda un archivo pequeño, `~/Library/Caches/salud-cli/booking`. Solo contiene cuándo se preparó la solicitud, hasta cuándo puede haberse enviado y si era en la web más antigua. Se conserva después de cerrar la sesión, hasta que la cuestión quede aclarada.
+  guarda un archivo pequeño, `~/Library/Caches/sanite/booking`. Solo contiene cuándo se preparó la solicitud, hasta cuándo puede haberse enviado y si era en la web más antigua. Se conserva después de cerrar la sesión, hasta que la cuestión quede aclarada.
 - Si pulsas tú el botón, hazlo solo cuando la herramienta haya dicho que el hueco está listo. Si el comando se detiene antes, la herramienta abre tu agenda, salvo que ya lo hayas pulsado. Después del código de salida 7, la página también se queda abierta.
 - Después de pulsar el botón, deja la página abierta hasta que La Meva Salut haya respondido. La herramienta también lo espera, y pasado un minuto y medio se detiene y no toca esa página. Anota en la página que el botón se ha pulsado, tanto si lo has hecho tú como si lo ha hecho ella.
   En una página de citas que hayas abierto tú no puede anotarlo, y no se sabe qué aspecto tiene la página real mientras envía: si no mostrara ningún cambio durante más de seis segundos, la herramienta podría salir demasiado pronto.
-- Un comando posterior de `salud` que abra una página quita de la pantalla un hueco que no hayas enviado, o una petición que estés escribiendo en esa ventana.
-- Mientras espera tu "yes" o "no", los demás comandos se rechazan, salvo `salud status`, `salud window` y `salud logout`. Si la sesión termina mientras tanto, el
+- Un comando posterior de `sanite` que abra una página quita de la pantalla un hueco que no hayas enviado, o una petición que estés escribiendo en esa ventana.
+- Mientras espera tu "yes" o "no", los demás comandos se rechazan, salvo `sanite status`, `sanite window` y `sanite logout`. Si la sesión termina mientras tanto, el
   resultado es UNKNOWN.
 - Si ya tienes una cita ese día a esa hora, o el hueco ya no está, no empieza nada (33, 31).
 
@@ -166,7 +166,7 @@ Para anular una cita, mira [más abajo](#anular-una-cita). Ninguna web deja camb
 
 ### Anular una cita
 
-`salud cancel` muestra las próximas citas que hay en la web para pedir cita de tu centro, pregunta cuál quieres, te la vuelve a mostrar y solo la anula después de que escribas `yes`. Un programa de IA puede hacer lo mismo si se lo pides y le dices que sí.
+`sanite cancel` muestra las próximas citas que hay en la web para pedir cita de tu centro, pregunta cuál quieres, te la vuelve a mostrar y solo la anula después de que escribas `yes`. Un programa de IA puede hacer lo mismo si se lo pides y le dices que sí.
 
 - **No se puede deshacer.** La hora pasa a otra persona.
 - De momento solo funciona en la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita). En las páginas nuevas de La Meva Salut, abre la cita en tu agenda y usa "Anular la cita". Las citas de otros centros, como un hospital, tampoco están en esta lista.
@@ -193,7 +193,7 @@ descubre por sí sola cuál de las dos usa tu centro. Lo que cambia allí:
 - El último botón de allí es "Solicitar" ("Sol·licitar"). La herramienta lo pulsa una vez como máximo, después de tu "yes", y solo si la página sigue mostrando exactamente esa cita y el nombre de la misma persona.
   Si escribes `no`, dice NOT BOOKED siempre que esa página siga abierta y nadie haya pulsado ese botón en ella, también si has elegido otra hora allí o si mientras tanto has usado la pestaña de La Meva Salut. Con La Meva Salut abierta en una tercera pestaña, el resultado es UNKNOWN.
 - Después, la herramienta mira la lista de citas de esa web, y no tu agenda, donde esa cita puede faltar. Dice BOOKED solo si la cita está ahora en esa lista. Si no, el resultado es UNKNOWN, y la lista se queda abierta para que la mires.
-  El siguiente `salud book` también muestra esa lista, incluso después de volver a iniciar sesión. Si entonces la herramienta no la puede leer, lo dice.
+  El siguiente `sanite book` también muestra esa lista, incluso después de volver a iniciar sesión. Si entonces la herramienta no la puede leer, lo dice.
 - Esa web solo admite una cita de cada tipo con el mismo profesional. Si ya tienes una, no muestra ninguna hora, y la herramienta muestra la frase de la web que lo dice (`has_visit`).
 - Un programa de IA también puede usarla, si lo permitiste al iniciar la sesión.
 - Si La Meva Salut abre una web que la herramienta no conoce, la herramienta se detiene y te deja esa pestaña a ti (código de salida 39).
@@ -233,7 +233,7 @@ Cada fallo tiene su propio mensaje en la salida de errores y su propio código d
 | 34 | UNKNOWN: no se sabe si la cita está concertada. No significa que no lo esté |
 | 35 | Solo para programas de IA: hay una solicitud de cita en pantalla y te espera a ti |
 | 37 | Puede que La Meva Salut todavía esté enviando una solicitud de cita u otra petición. Espera, o sal tú de esa página en la ventana de Chrome, o ciérrala si está en una segunda pestaña |
-| 38 | No se han podido borrar todos los datos temporales. Libera espacio en el disco y después ejecuta `salud status` |
+| 38 | No se han podido borrar todos los datos temporales. Libera espacio en el disco y después ejecuta `sanite status` |
 | 39 | La Meva Salut ha abierto en una pestaña nueva una web para pedir cita que la herramienta no conoce. Puedes seguir tú allí |
 | 40 | La herramienta no ha encontrado la lista de tus citas en la web más antigua para pedir cita, y por eso no pide ninguna allí |
 | 41 | UNKNOWN: no se sabe si la cita se ha anulado, o la web todavía la muestra o pregunta algo |
@@ -259,29 +259,29 @@ reconoce. `WARNING: ... PARTIAL` (atención: lista incompleta) significa que la 
 `date`, `title`, `body`, `unread` (true o false), `linkText` (`null` si La Meva Salut no muestra ningún enlace) y `notFound`. Un campo que no se ha encontrado es `null`, y su nombre aparece en
 el `notFound` de ese elemento.
 
-`salud slots` tiene como `kind` `bookingReasons`, y sus `items` tienen `number`, `section`, `title` y `kind` (`null` si la herramienta no lo conoce). Con un número, `kind` es
+`sanite slots` tiene como `kind` `bookingReasons`, y sus `items` tienen `number`, `section`, `title` y `kind` (`null` si la herramienta no lo conoce). Con un número, `kind` es
 `freeSlots`, con `reason`, `proposal` y `day`. En lugar de `status`, los dos tienen `outcome` y `meaning`, un texto breve que lo explica. `outcome` es `reasons`, `slots`, `none_online`, `professional_unavailable`,
 `callback_or_request_only`, `document_request`, `too_many_pending`, `asks_questions_first`, `other_list` o `unknown_reason`, y en la web más antigua para pedir cita también `has_visit`. Todos terminan con el código de salida 0. En `day`, `shown` es `hours`, `none`,
 `closed` (el día no se puede elegir, y por eso se dice que está lleno) u `outside` (la herramienta no ha mirado). En la web más antigua para pedir cita también hay `freeDays`, los días libres del último mes que ha mirado. Si el comando falla, no se escribe nada en la salida estándar, así que comprueba el código de salida.
 
 ## Otras comunidades de España
 
-`salud` se hizo para Cataluña. También abre los portales públicos de salud de otras comunidades, de una forma más sencilla: lee la página
+`sanite` se hizo para Cataluña. También abre los portales públicos de salud de otras comunidades, de una forma más sencilla: lee la página
 de ese portal tal como es, escribe su texto y pone un número a cada botón. Tú dices qué botón hay que pulsar.
 
 > **Nadie ha probado todavía esta parte con un paciente de verdad, en ninguna comunidad.** Se ha hecho a partir de las páginas, manuales y textos
 > públicos de cada portal, y se ha probado con páginas inventadas. Después de iniciar sesión, las páginas reales pueden ser distintas. Entonces la herramienta no encuentra una parte y lo dice.
 
 ```sh
-salud regions
-salud login andalucia
-salud open meds
-salud logout
+sanite regions
+sanite login andalucia
+sanite open meds
+sanite logout
 ```
 
-1. `salud regions` enumera los portales que conoce. `salud login` con uno de esos nombres lo abre. Inicia sesión a mano, elige la persona si puedes abrir varias historias y pulsa Intro.
-2. `salud open` enumera las partes de ese portal. `salud open meds` abre una, escribe la página y pregunta qué hay que pulsar. Escribe un número, un número y las palabras para rellenar un campo, otra parte, o solo Intro para terminar.
-3. `salud meds`, `salud appointments`, `salud book` y similares también funcionan allí: abren esa parte.
+1. `sanite regions` enumera los portales que conoce. `sanite login` con uno de esos nombres lo abre. Inicia sesión a mano, elige la persona si puedes abrir varias historias y pulsa Intro.
+2. `sanite open` enumera las partes de ese portal. `sanite open meds` abre una, escribe la página y pregunta qué hay que pulsar. Escribe un número, un número y las palabras para rellenar un campo, otra parte, o solo Intro para terminar.
+3. `sanite meds`, `sanite appointments`, `sanite book` y similares también funcionan allí: abren esa parte.
 
 Qué puede hacer cada portal está en la [tabla del README](../README.md#comunidades).
 
@@ -297,34 +297,34 @@ Un nombre que termina en `-citas` es la web para pedir cita de esa comunidad, si
 - Los colores no se muestran, y puede faltar un signo junto a un valor. Algunas webs marcan solo así un valor demasiado alto o bajo: míralo en la ventana de Chrome.
 
 **No están:** Navarra, cuyas condiciones prohíben el acceso por cualquier «medio no autorizado», y una herramienta como esta puede serlo. Cantabria y Murcia, cuyas webs rechazan o
-pueden rechazar una herramienta como esta, y ella no lo esquiva. Para sus pacientes, `salud login nacional` aún puede mostrar los documentos
+pueden rechazar una herramienta como esta, y ella no lo esquiva. Para sus pacientes, `sanite login nacional` aún puede mostrar los documentos
 que esas comunidades comparten.
 
 Lee las condiciones del portal de tu comunidad y decide tú. Las de Extremadura restringen la copia de lo que muestra el servicio, y las de Asturias prohíben extraer su código.
 
 ## Uso con un asistente de IA
 
-`salud mcp` permite que un programa de IA de tu Mac lea tu historial mediante el [Model Context Protocol](https://modelcontextprotocol.io).
+`sanite mcp` permite que un programa de IA de tu Mac lea tu historial mediante el [Model Context Protocol](https://modelcontextprotocol.io).
 No necesitas el terminal. Pídele algo a tu programa de IA: abre una ventana de Chrome, **inicias sesión tú, a mano**, la ventana se oculta sola y la IA sigue. Cuando hayas terminado, dile que cierre la sesión.
 
-Con ese inicio de sesión permites que cualquier programa de IA que hayas conectado a `salud mcp` lea el historial que esté abierto en ese momento, y que pida citas por ti, hasta que termine la sesión. Una sesión que has abierto tú con `salud login` queda **cerrada** para ellos. Para abrir una desde el terminal para los dos, y confirmar tú la persona:
+Con ese inicio de sesión permites que cualquier programa de IA que hayas conectado a `sanite mcp` lea el historial que esté abierto en ese momento, y que pida citas por ti, hasta que termine la sesión. Una sesión que has abierto tú con `sanite login` queda **cerrada** para ellos. Para abrir una desde el terminal para los dos, y confirmar tú la persona:
 
 ```sh
-salud login --ai
+sanite login --ai
 ```
 
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa. El programa de IA
-  también puede guardar la conversación en tu disco. `salud` no puede recuperar nada.
-- La IA puede pedir el estado de la sesión, cualquier lista que `salud` te pueda mostrar a ti, un informe y los huecos libres.
-- **Si el texto de un informe no se puede leer con certeza, o el informe está escaneado, la IA recibe sus páginas como imágenes** y las lee ella misma. No tienes que abrir, descargar ni enviar nada. macOS dibuja las páginas sin que se vea nada, en la memoria, y `salud` no escribe ningún archivo para eso. Tu programa de IA puede guardar las imágenes con la conversación.
-  En una prueba con informes inventados, Claude Sonnet copió bien casi todos los valores, también de escaneos nítidos. Se equivocó donde dos columnas se tocan, y muchas veces en un escaneo muy pálido. `salud` mide si una página es muy pálida y avisa a la IA, pero una IA puede equivocarse igualmente: compara con el original los valores que importan.
+  también puede guardar la conversación en tu disco. `sanite` no puede recuperar nada.
+- La IA puede pedir el estado de la sesión, cualquier lista que `sanite` te pueda mostrar a ti, un informe y los huecos libres.
+- **Si el texto de un informe no se puede leer con certeza, o el informe está escaneado, la IA recibe sus páginas como imágenes** y las lee ella misma. No tienes que abrir, descargar ni enviar nada. macOS dibuja las páginas sin que se vea nada, en la memoria, y `sanite` no escribe ningún archivo para eso. Tu programa de IA puede guardar las imágenes con la conversación.
+  En una prueba con informes inventados, Claude Sonnet copió bien casi todos los valores, también de escaneos nítidos. Se equivocó donde dos columnas se tocan, y muchas veces en un escaneo muy pálido. `sanite` mide si una página es muy pálida y avisa a la IA, pero una IA puede equivocarse igualmente: compara con el original los valores que importan.
   La IA no recibe ningún valor si el archivo está dañado, incompleto, protegido con contraseña o pesa más de 20 MB, o si macOS no puede dibujar ninguna de sus páginas o no hay nada en ellas. Un archivo dañado puede contener una versión anterior del informe, o le pueden faltar filas. Si macOS no puede dibujar solo algunas de las páginas, o la letra es muy pálida o muy pequeña, la herramienta se lo dice a la IA.
 - **Puede pedir de verdad una cita de atención primaria por ti**, en dos pasos: elige el hueco y después pulsa el último botón. En la [web más antigua para pedir cita](#la-web-más-antigua-para-pedir-cita) también pone el motivo, que tiene que ser con tus palabras. También puede **anular una cita**. Antes de cada una de las dos cosas tiene que mostrarte exactamente esa cita, preguntarte si estás seguro y esperar tu sí, pero la herramienta no puede comprobar que lo haya hecho de verdad.
   Normalmente, los programas de IA te preguntan antes de un paso así: lee esa pregunta, y no elijas nunca que `send_booking` o `cancel_visit` estén siempre permitidos. Un programa de IA solo puede enviar lo que ha preparado un programa de IA, una vez, y solo si vuelve a nombrar exactamente ese motivo, ese día y esa hora. También puede dejarla sin enviar, si cambias de idea. Nunca puede enviar ni dejar una solicitud que hayas preparado tú. Mientras haya en pantalla una solicitud de cita o una
-  petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `salud book`, hayas pulsado Intro en el terminal. La herramienta no detecta otras
+  petición que estés escribiendo, la herramienta le niega a la IA todo lo demás, hasta que se haya enviado o hayas salido de esa página con "Salir" ("Sortir") y, si usaste `sanite book`, hayas pulsado Intro en el terminal. La herramienta no detecta otras
   páginas en las que sigues a mano, como las preguntas de La Meva Salut sobre un motivo: no le pidas nada a la IA hasta que hayas terminado allí. Después de UNKNOWN, la IA te enseña lo que dicen las listas y te pregunta si esa cita quedó pedida. Solo entonces puede empezar otra.
 - Un programa de IA tiene como máximo unos tres minutos para cada respuesta. Con unas 20 próximas citas o más, o con menos si La Meva Salut va lenta, la lista no llega a terminar y
-  la IA recibe un error. `salud appointments` en el terminal no tiene ese límite.
+  la IA recibe un error. `sanite appointments` en el terminal no tiene ese límite.
 - Buscar un hueco libre envía a La Meva Salut el motivo de la visita. A la IA se le indica que solo lo haga con un motivo que hayas elegido tú, pero la herramienta no puede comprobarlo.
 - No puede iniciar sesión por ti, ver tu contraseña ni tu código, elegir a la persona, entrar en una sesión que has abierto para ti ni mostrar un informe en la ventana, y tampoco escribir un mensaje. Si La Meva
   Salut te necesita mientras la IA lee, la ventana de Chrome pasa delante.
@@ -335,7 +335,7 @@ salud login --ai
   omitirlos o equivocarse en un valor. Compara todo lo importante con La Meva Salut.
 - Un texto de la web podría intentar dar órdenes a la IA. La herramienta lo marca como datos, y pedir y anular una cita es lo único que ofrece que cambia tu historial. Pero
   no puede controlar lo que hace la IA con sus otras herramientas. Una IA que pueda usar tu ratón podría pulsar cualquier cosa de esa ventana.
-- **Una IA que pueda usar tu terminal no necesita este permiso.** Claude Code o Codex, por ejemplo, podrían ejecutar `salud meds` en cualquier
+- **Una IA que pueda usar tu terminal no necesita este permiso.** Claude Code o Codex, por ejemplo, podrían ejecutar `sanite meds` en cualquier
   sesión abierta, igual que tú. Lo que los frena es su propia pregunta de permiso, así que léela antes de aceptar. También podrían escribir en tu lugar el "yes" de una cita, o que una solicitud de antes está aclarada.
 
 Cómo añadirla a tu programa de IA está en el [README](../README.md#instalación).
@@ -375,7 +375,7 @@ Cómo añadirla a tu programa de IA está en el [README](../README.md#instalaci�
   con el total que da la propia La Meva Salut.
 - Un número se refiere al informe que está en ese puesto de la última lista que viste, con o sin `--from`. La herramienta vuelve a poner el mismo primer día antes de abrir uno. Si la lista ha cambiado, la herramienta no abre nada. Dos
   informes con la misma fecha, el mismo título y el mismo centro solo se distinguen por su puesto.
-- `salud reports 1` no tiene `--json`. Un nombre que ocupa varias líneas, con su valor a media altura entre dos de ellas,
+- `sanite reports 1` no tiene `--json`. Un nombre que ocupa varias líneas, con su valor a media altura entre dos de ellas,
   solo se muestra si el espacio o las líneas de tabla que lo rodean dejan claro que es una sola fila. Entonces el valor va en una línea propia,
   entre las líneas de su nombre, con una línea en blanco antes y otra después de la fila. Si no, el informe se rechaza, aunque una persona
   lo entendería.
@@ -400,7 +400,7 @@ Cómo añadirla a tu programa de IA está en el [README](../README.md#instalaci�
   muestra el texto que La Meva Salut le pone, no adónde lleva.
   No se sabe desde cuándo hay notificaciones. La herramienta abre primero tu agenda y desde allí sigue con la campana, así que La Meva Salut también puede
   registrar una visita a tu agenda. Algunas cuentas tienen una página más antigua de notificaciones, y una línea en el menú del perfil en lugar de la campana. La herramienta no puede leer esa página (código de salida 9) y
-  no la abre por sí sola, porque no se sabe qué marca como leído. `salud notifications --window` te la abre.
+  no la abre por sí sola, porque no se sabe qué marca como leído. `sanite notifications --window` te la abre.
 - La Meva Salut registra lo que lees como una visita tuya, igual que cualquier otra.
 
 ## Tu privacidad
@@ -416,34 +416,34 @@ Cómo añadirla a tu programa de IA está en el [README](../README.md#instalaci�
 - La propia herramienta no escribe ningún dato de salud en el disco, salvo un PDF que un portal de otra comunidad da como archivo: está en la carpeta temporal hasta que se lee, o hasta que termina la sesión si no se puede leer. No envía nada a nadie más que al portal y, si tu centro la usa, a la web más antigua para pedir cita. No tiene telemetría ni registro.
   Las páginas de la propia La Meva Salut también activan un servicio externo de analítica (Piwik PRO), según su código público, como hacen en cualquier navegador. No se sabe qué
   registra, y puede depender de tu respuesta al aviso de cookies. El propio Chrome
-  guarda una caché dentro del perfil temporal, en `~/Library/Caches/salud-cli`, que se borra cuando termina la
-  sesión. Después de un cierre inesperado o un corte de luz, la borra el siguiente comando de `salud`. Si no se puede borrar, la herramienta lo dice (código de salida 38).
+  guarda una caché dentro del perfil temporal, en `~/Library/Caches/sanite`, que se borra cuando termina la
+  sesión. Después de un cierre inesperado o un corte de luz, la borra el siguiente comando de `sanite`. Si no se puede borrar, la herramienta lo dice (código de salida 38).
 - Tu terminal puede conservar lo que se ha escrito, y se puede ver desplazándose hacia arriba.
   También guarda los comandos que escribes, en `~/.zsh_history` y `~/.zsh_sessions`. Si los escribes en el comando, como en
-  `salud book 4 2033-01-05 09:30`, eso incluye el número del motivo, el día y la hora. `salud logout` no borra eso.
+  `sanite book 4 2033-01-05 09:30`, eso incluye el número del motivo, el día y la hora. `sanite logout` no borra eso.
 - Si la sesión termina porque se acaba el tiempo o porque se cierra Chrome, la herramienta no pulsa "Cerrar sesión" ("Tancar sessió"). Los datos del inicio de sesión se borran
-  con el perfil, pero no se sabe cuándo da La Meva Salut por terminada la sesión por su lado. Usa `salud logout` siempre que puedas.
+  con el perfil, pero no se sabe cuándo da La Meva Salut por terminada la sesión por su lado. Usa `sanite logout` siempre que puedas.
 - **Otros programas que se ejecutan con tu usuario de macOS pueden usar una sesión abierta.** Podrían pedir a la herramienta las mismas
   listas que tú, o leer el perfil temporal. macOS no separa los programas de un mismo usuario. Cierra la sesión cuando
   termines, y no uses la herramienta en un ordenador del que no te fíes.
 
 ## Informar de un problema
 
-`salud inspect meds` solo muestra nombres de etiquetas HTML, funciones, recuentos y rótulos de una lista fija que está en el código de la herramienta. Todo
+`sanite inspect meds` solo muestra nombres de etiquetas HTML, funciones, recuentos y rótulos de una lista fija que está en el código de la herramienta. Todo
 el resto del texto se convierte en `(text hidden)` (texto oculto). Aun así, los recuentos pueden mostrar cuántas recetas, citas o informes tienes,
 si la primera cita o receta tiene observaciones o una última dispensación, y qué informes tienen una imagen. Lee el resultado antes de compartirlo, y nunca compartas lo que escriben
 `meds`, `appointments`, `reports`, `notifications`, `slots` o `book`. La única excepción son las líneas del final de `slots` y `book` de las que la propia herramienta te pide que informes. Empiezan por `check` y un número.
 
 Para `previous-meds`, `past-appointments`, `notifications` y `booking`, la herramienta pulsa el enlace de la propia La Meva Salut a esa
-página, y no abre nada en ella: pulsar una notificación, por ejemplo, la marcaría como leída. `salud inspect page` no pulsa
+página, y no abre nada en ella: pulsar una notificación, por ejemplo, la marcaría como leída. `sanite inspect page` no pulsa
 nada en absoluto: abre tú antes la página. Una página que pertenece a otra web solo aparece como un marco que no se puede leer.
 Después de elegir un motivo de visita, se rechazan todas las páginas para pedir cita menos el calendario, porque su estructura por sí sola podría
-revelar el motivo. Si la web más antigua para pedir cita está abierta en una segunda pestaña, `salud inspect page` muestra esa, sin el primer paso de su formulario.
+revelar el motivo. Si la web más antigua para pedir cita está abierta en una segunda pestaña, `sanite inspect page` muestra esa, sin el primer paso de su formulario.
 
-Si la ventana de Chrome sigue en blanco más de medio minuto, ciérrala y vuelve a ejecutar `salud login`.
+Si la ventana de Chrome sigue en blanco más de medio minuto, ciérrala y vuelve a ejecutar `sanite login`.
 
 Si `login` se detiene en una página de La Meva Salut y te lo ofrece, escribe `inspect` en lugar de pulsar solo Intro. Entonces la ventana se queda abierta
-únicamente para `salud inspect`; los comandos que leen tu historial se niegan a funcionar.
+únicamente para `sanite inspect`; los comandos que leen tu historial se niegan a funcionar.
 
 ## Qué se ha probado
 
@@ -461,7 +461,7 @@ Si `login` se detiene en una página de La Meva Salut y te lo ofrece, escribe `i
 | Diagnósticos, y listas de espera para una operación | sí | **todavía no** |
 | Huecos libres | sí | **todavía no** |
 | Pedir una cita, y encontrarla en la agenda | sí, enviada por la herramienta, por un programa de IA y por una persona inventada | **todavía no**. Nunca pidas una cita solo para probarlo |
-| `salud mcp`, con un cliente MCP real | sí | en parte, en la aplicación Claude. No en Claude Code ni Codex |
+| `sanite mcp`, con un cliente MCP real | sí | en parte, en la aplicación Claude. No en Claude Code ni Codex |
 | Cerrar la sesión, con la pregunta de la propia web | sí | sí, el mismo día |
 | La primera página de cada uno de esos portales, antes de iniciar sesión | sí | sí, 27 de diciembre de 2026: cada una se abrió una vez, y se reconoció como una página de antes de iniciar sesión |
 | Los portales de las otras comunidades | sí, con páginas inventadas a partir de sus textos públicos | **todavía no**, en ninguna. Nunca pidas ni anules una cita solo para probarlo |

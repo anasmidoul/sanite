@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, rmSync, statSync } from "node:fs";
 import { type Chrome, ProtocolError } from "./chrome.ts";
 import type { Options } from "./config.ts";
-import { type ErrorCode, SaludError } from "./errors.ts";
+import { type ErrorCode, SaniteError } from "./errors.ts";
 import { sessionDir } from "./files.ts";
 import type { Lms, Person, Reader } from "./lms.ts";
 import { type Control, type Look, page, type PageQuery, type PageWords, type Pressed } from "./page.ts";
@@ -99,7 +99,7 @@ export class Portal implements Driver {
   /** Asks only which tabs are open, and touches none. */
   async signedIn(): Promise<boolean> {
     const tabs = await this.#tabs();
-    if (!tabs.length) throw new SaludError("session_closed");
+    if (!tabs.length) throw new SaniteError("session_closed");
     // Of any other page only the patient can say that they are logged in.
     return tabs.some((t) => t.place === "inside");
   }
@@ -108,11 +108,11 @@ export class Portal implements Driver {
   async findTab(): Promise<void> {
     let tabs = await this.#tabs();
     for (let i = 0; i < 20 && tabs.some((t) => t.place === "moving"); i++) { await sleep(100); tabs = await this.#tabs(); }
-    if (!tabs.length) throw new SaludError("session_closed");
+    if (!tabs.length) throw new SaniteError("session_closed");
     const inside = tabs.filter((t) => t.place === "inside");
     const found = inside.length ? inside : tabs.filter((t) => t.place === "in");
-    if (found.length > 1) throw new SaludError("several_tabs");
-    if (!found.length) throw new SaludError("login_unfinished");
+    if (found.length > 1) throw new SaniteError("several_tabs");
+    if (!found.length) throw new SaniteError("login_unfinished");
     this.#tab = this.#home = found[0]!.id;
   }
 
@@ -120,9 +120,9 @@ export class Portal implements Driver {
   async person(): Promise<Person> {
     try {
       const look = await this.#stand();
-      if (look.captcha) throw new SaludError("blocked");
+      if (look.captcha) throw new SaniteError("blocked");
     } catch (error) {
-      throw error instanceof SaludError && error.code === "portal_login" ? new SaludError("login_unfinished") : error;
+      throw error instanceof SaniteError && error.code === "portal_login" ? new SaniteError("login_unfinished") : error;
     }
     return { name: "", representedBy: null };
   }
@@ -175,7 +175,7 @@ export class Portal implements Driver {
   async #ask<T>(query: PageQuery): Promise<T | undefined> {
     try {
       await this.#attach();
-      this.#world ??= (await this.#chrome.send("Page.createIsolatedWorld", { frameId: this.#tab, worldName: "salud" }, this.#session)).executionContextId as number;
+      this.#world ??= (await this.#chrome.send("Page.createIsolatedWorld", { frameId: this.#tab, worldName: "sanite" }, this.#session)).executionContextId as number;
       const { hosts, login, loginForm, loginWords, neverAt, opensAt, opensOn, pressable, chosenAt, named } = this.#region;
       const words: PageWords = { hosts, login, loginForm, loginWords, barred: neverAt, opens: opensAt, opensOn, pressable, chosen: chosenAt, named };
       const expression = `(${page.toString()})(${JSON.stringify(query)},${JSON.stringify(words)})`;
@@ -185,7 +185,7 @@ export class Portal implements Driver {
       const answer = await Promise.race([run, asked]);
       if (!answer) return undefined;
       const value = answer.result?.value;
-      if (value?.translated) throw new SaludError("blocked");
+      if (value?.translated) throw new SaniteError("blocked");
       if (!answer.exceptionDetails && value && !value.gone) return value as T;
     } catch (error) {
       if (!(error instanceof ProtocolError)) throw error;
@@ -224,7 +224,7 @@ export class Portal implements Driver {
     let scrolled = 0;
     let lost: number | undefined;
     for (;;) {
-      if (this.cancelled) throw new SaludError("cancelled");
+      if (this.cancelled) throw new SaniteError("cancelled");
       if (came()) return last;
       const { dialog } = this.#chrome;
       if (dialog?.type === "alert" || dialog?.type === "beforeunload") {
@@ -236,7 +236,7 @@ export class Portal implements Driver {
       if (question) return question;
       const place = await this.#place();
       if (place === "closed") {
-        if (this.#tab === this.#home) throw new SaludError("session_closed");
+        if (this.#tab === this.#home) throw new SaniteError("session_closed");
         await this.#use(this.#home); // A page can close a tab that it opened.
         continue;
       }
@@ -246,7 +246,7 @@ export class Portal implements Driver {
         lost = undefined;
         let look = await this.#ask<Look>({ op: "look" });
         if (blank && !look?.lines.length && !look?.pdf) look = undefined;
-        if (look?.login) throw new SaludError("portal_login");
+        if (look?.login) throw new SaniteError("portal_login");
         if (look) {
           if (look.stamp !== last?.stamp) since = Date.now();
           last = look;
@@ -266,11 +266,11 @@ export class Portal implements Driver {
         await this.#detach();
         lost ??= Date.now();
         // A portal can pass through its login host for a moment.
-        if (Date.now() - lost > this.#options.detourMs) throw new SaludError("portal_login");
+        if (Date.now() - lost > this.#options.detourMs) throw new SaniteError("portal_login");
       }
       if (Date.now() > end) {
         if (last) return { ...last, loading: true };
-        throw new SaludError("temporary");
+        throw new SaniteError("temporary");
       }
       await sleep(200);
     }
@@ -283,7 +283,7 @@ export class Portal implements Driver {
 
   async #view(section: Section | null = null, { missing = false, changed = false, pdf = null as PageView["pdf"], pressed = false } = {}): Promise<PageView> {
     const look = await this.#stand();
-    if (look.captcha) throw new SaludError("blocked");
+    if (look.captcha) throw new SaniteError("blocked");
     // Only another page shows that the last press is over: what this one still sends cannot be seen by a later command.
     if (!pressed && !look.loading && !this.#still(look)) this.#running = undefined;
     // Such a tab shows the answer to a form, which cannot be asked for again.
@@ -313,33 +313,33 @@ export class Portal implements Driver {
     if (command.do === "page") return this.#view();
     const { number, stamp } = command;
     const look = await this.#stand();
-    if (look.stamp !== stamp) throw new SaludError("view_changed");
+    if (look.stamp !== stamp) throw new SaniteError("view_changed");
     const control = look.controls[number - 1];
-    if (!control) throw new SaludError("not_pressed");
+    if (!control) throw new SaniteError("not_pressed");
     const level = this.#risk(control);
-    if (level === "never") throw new SaludError("never_pressed");
+    if (level === "never") throw new SaniteError("never_pressed");
     if (command.do === "fill") {
-      if (!["field", "choice"].includes(control.kind)) throw new SaludError("not_pressed");
+      if (!["field", "choice"].includes(control.kind)) throw new SaniteError("not_pressed");
       const sure = level === "yes" || (control.kind === "choice" && riskyChoice(command.value));
-      if (sure && !command.yes) throw new SaludError("needs_yes");
+      if (sure && !command.yes) throw new SaniteError("needs_yes");
       const once = `${stamp} ${number} ${command.value}`;
-      if (sure && reader === "ai" && this.#pressed.has(once)) throw new SaludError("pressed_before");
+      if (sure && reader === "ai" && this.#pressed.has(once)) throw new SaniteError("pressed_before");
       const before = this.#pressed.has(once);
       if (sure) this.#pressed.add(once);
       return this.#sent(sure, async () => {
         this.#pressedOr(await this.#ask<Pressed>({ op: "fill", stamp, number, value: command.value }));
         return this.#view(null, { changed: sure });
       }).catch((error: unknown) => {
-        if (!before && error instanceof SaludError && NOT_SENT.includes(error.code)) this.#pressed.delete(once);
+        if (!before && error instanceof SaniteError && NOT_SENT.includes(error.code)) this.#pressed.delete(once);
         throw error;
       });
     }
-    if (level === "yes" && !command.yes) throw new SaludError("needs_yes");
+    if (level === "yes" && !command.yes) throw new SaniteError("needs_yes");
     // On some pages a question that was closed still answers together with the next one, for another visit.
     const behind = look.front === null || number > look.front;
-    if (level === "yes" && this.#region.oneQuestion && behind && (this.#asked || look.front !== null)) throw new SaludError("view_changed");
+    if (level === "yes" && this.#region.oneQuestion && behind && (this.#asked || look.front !== null)) throw new SaniteError("view_changed");
     const once = `${stamp} ${number}`;
-    if (level === "yes" && reader === "ai" && (this.#running?.name === control.name && this.#still(look) || this.#pressed.has(once))) throw new SaludError("pressed_before");
+    if (level === "yes" && reader === "ai" && (this.#running?.name === control.name && this.#still(look) || this.#pressed.has(once))) throw new SaniteError("pressed_before");
     // Noted before it is sent: a page can hang and still have sent it.
     const [asked, before] = [this.#asked, this.#pressed.has(once)];
     this.#asked ||= !behind;
@@ -351,7 +351,7 @@ export class Portal implements Driver {
       if (!view.loading) this.#running = undefined;
       return view;
     }).catch((error: unknown) => {
-      if (error instanceof SaludError && NOT_SENT.includes(error.code)) { this.#asked = asked; if (!before) this.#pressed.delete(once); this.#running = undefined; }
+      if (error instanceof SaniteError && NOT_SENT.includes(error.code)) { this.#asked = asked; if (!before) this.#pressed.delete(once); this.#running = undefined; }
       throw error;
     });
   }
@@ -367,14 +367,14 @@ export class Portal implements Driver {
   /** Whatever goes wrong after such a press, the answer must say that it was pressed. */
   async #sent(sure: boolean, press: () => Promise<PageView>): Promise<PageView> {
     try { return await press(); } catch (error) {
-      throw sure && !(error instanceof SaludError && NOT_SENT.includes(error.code)) ? new SaludError("pressed_unknown") : error;
+      throw sure && !(error instanceof SaniteError && NOT_SENT.includes(error.code)) ? new SaniteError("pressed_unknown") : error;
     }
   }
 
   /** No answer means that the page moved on at once, which a press can do. */
   #pressedOr(result: Pressed | undefined): void {
     if (!result || result.pressed) return;
-    throw new SaludError(result.why === "changed" ? "view_changed" : result.why === "refused" ? "never_pressed" : "not_pressed");
+    throw new SaniteError(result.why === "changed" ? "view_changed" : result.why === "refused" ? "never_pressed" : "not_pressed");
   }
 
   /** Presses once. What it opens, a tab or a file, is followed. */
@@ -388,7 +388,7 @@ export class Portal implements Driver {
     // A file or a tab can take a moment to appear.
     for (const end = Date.now() + this.#options.quietMs; Date.now() < end && !this.#chrome.dialog; await sleep(100)) if (came()) break;
     if (this.#chrome.dialog) return null;
-    const settled = () => (came() ? Promise.resolve() : this.#settle(undefined, came).catch((error: unknown) => { if (!(error instanceof SaludError) || error.code !== "portal_login") throw error; }));
+    const settled = () => (came() ? Promise.resolve() : this.#settle(undefined, came).catch((error: unknown) => { if (!(error instanceof SaniteError) || error.code !== "portal_login") throw error; }));
     await settled();
     if (this.#chrome.dialog) return null;
     const added = (await this.#tabs()).filter((t) => !tabs.has(t.id));
@@ -408,7 +408,7 @@ export class Portal implements Driver {
     const id = [...this.#chrome.files.keys()].find((i) => !before.has(i));
     if (id === undefined) return null;
     for (const end = Date.now() + this.#options.loadMs; this.#chrome.files.get(id) === undefined; await sleep(200)) {
-      if (this.cancelled) throw new SaludError("cancelled");
+      if (this.cancelled) throw new SaniteError("cancelled");
       if (Date.now() > end) return "other";
     }
     const path = this.#chrome.files.get(id);
@@ -425,9 +425,9 @@ export class Portal implements Driver {
     try {
       const { errorText } = await this.#chrome.send("Page.navigate", { url }, this.#session);
       // The other error is a file that opens nothing.
-      if (errorText && errorText !== "net::ERR_ABORTED") throw new SaludError("temporary");
+      if (errorText && errorText !== "net::ERR_ABORTED") throw new SaniteError("temporary");
     } catch (error) {
-      throw error instanceof ProtocolError ? new SaludError("temporary") : error;
+      throw error instanceof ProtocolError ? new SaniteError("temporary") : error;
     }
     this.#world = undefined;
     this.#chrome.lastRequest = Date.now();
@@ -436,7 +436,7 @@ export class Portal implements Driver {
   /** Goes to one part of the portal, by its address or by its entries in the menu. */
   async #open(section: Section): Promise<PageView> {
     const way = this.#region.sections[section];
-    if (!way) throw new SaludError("no_section");
+    if (!way) throw new SaniteError("no_section");
     if (this.#chrome.dialog) await this.#answer(false);
     await this.#use(this.#home);
     for (const targetId of this.#opened.splice(0)) await this.#chrome.send("Target.closeTarget", { targetId }).catch(() => {});
@@ -446,8 +446,8 @@ export class Portal implements Driver {
     if (!way.url) await this.#leavePaper();
     if (way.url) {
       const place = await this.#place();
-      if (place === "closed") throw new SaludError("session_closed");
-      if (place === "login" || place === "away") throw new SaludError("portal_login");
+      if (place === "closed") throw new SaniteError("session_closed");
+      if (place === "login" || place === "away") throw new SaniteError("portal_login");
       await this.#navigate(way.url);
     }
     let pdf: PageView["pdf"] = null;

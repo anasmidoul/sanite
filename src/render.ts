@@ -90,7 +90,7 @@ export const heading = (person: Person, readAt?: string) =>
 export const inWindow = ({ person, readAt, report: r }: OpenedReport) => [
   heading(person, readAt), "", ...report(r), "",
   "This report is open in a new tab of the Chrome window. Close that tab when you finish. The tool saves no file.",
-  "It also closes when the session does: at salud logout, or after 24 hours.",
+  "It also closes when the session does: at sanite logout, or after 24 hours.",
 ].join("\n");
 
 /** Breaks a line that starts at the margin and has no columns to keep, so that the terminal does not break it at its own first column. */
@@ -135,7 +135,7 @@ const OUTCOMES: Record<Outcome, string> = {
   callback_or_request_only: "There are no slots to choose for this reason. La Meva Salut only takes a written request, and your centre then contacts you. The tool writes and sends nothing: go on in the Chrome window yourself.",
   document_request: "This reason is a request for a document, not an appointment. The tool sends nothing: go on in the Chrome window yourself.",
   too_many_pending: "La Meva Salut takes no new request now, because you already have too many appointments or requests waiting. Its page code sets the limit at 7.",
-  has_visit: `The booking site shows no hours for this, because you already have a visit of this kind. It takes only one at a time with each professional. To see the free hours, that visit must be cancelled first, and its own hour is then gone, also if no better one is free: salud cancel. Or call your centre, or ${BY_LMS}.`,
+  has_visit: `The booking site shows no hours for this, because you already have a visit of this kind. It takes only one at a time with each professional. To see the free hours, that visit must be cancelled first, and its own hour is then gone, also if no better one is free: sanite cancel. Or call your centre, or ${BY_LMS}.`,
   asks_questions_first: `La Meva Salut asks you questions before it proposes anything for this reason, and the tool never answers for you. ${BY_HAND}`,
   other_list: `This reason opens another list of reasons, which this tool does not open. ${BY_HAND}`,
   ready: "Nothing is booked yet.",

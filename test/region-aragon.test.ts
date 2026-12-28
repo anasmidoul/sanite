@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { RegionWorld } from "./region.ts";
 
 const TOTEM = "CitaPreviaTotem/citaprevia";
-const [RECORD, FRAME] = ["portalsi/web/salud/servicios-prestaciones/carpeta-de-salud", "portalsi/web/salud/tramites-gestiones/cita-previa"];
+const [RECORD, FRAME] = ["portalsi/web/salud/servicios-prestaciones/carpeta-de-sanite", "portalsi/web/salud/tramites-gestiones/cita-previa"];
 
 test("Aragón", async (t) => {
   const at: Record<string, string> = { [RECORD]: "home.html", [FRAME]: "frame.html", "CitaPreviaTotem/start.htm": "login.html", [`${TOTEM}/start.htm`]: "visits.html", [`${TOTEM}/crearcita.htm`]: "booked.html", [`${TOTEM}/anulacita.htm`]: "booked.html" };

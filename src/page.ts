@@ -620,8 +620,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const FILLERS = "(?:[\\s:,.]|(?:de|del|en|la|su|le|te|els|un|unos|solo|s[oó]lo|dentro|por|para|per|confirmar|inactividad|autom[aá]ticamente|autom[aà]ticament|aproximadamente|tiempo|temps|tempo|restante|restant|m[aá]ximo|sesi[oó]n|sessi[oó]|reserva|minutos)(?=[\\s:,.\\d]))*";
   const LEFT = new RegExp(`((?:^|[^\\p{L}])(?:dispone|disposa|disposes|quedan?|restan?|falten|faltan|tiempo|temps|tempo|caduca\\p{L}*|expira\\p{L}*|(?:sesi[oó]n?|sessi[oó])[^\\d\\n|[]{0,20}(?:termina|finaliza|cierra|cerrar|tancar)\\p{L}*)${FILLERS})(?:\\d{1,2}\\s*:\\s*\\d{2}(?:\\s*:\\s*\\d{2})?|(?:\\d{1,2} ?(?:min\\p{L}*|m|seg\\p{L}*|s)(?!\\p{L})[\\sy:,]*)+)`, "giu");
   // Any other time that goes down by itself is known by just that: the same line, a moment later, with a little less time in it.
-  const memory = globalThis as unknown as { salud?: { at: number; lines: string[]; down: Map<number, number> } };
-  const seenBefore = memory.salud;
+  const memory = globalThis as unknown as { sanite?: { at: number; lines: string[]; down: Map<number, number> } };
+  const seenBefore = memory.sanite;
   const down60 = seenBefore?.down ?? new Map<number, number>();
   const shape = (l: string) => l.replace(/\d+/g, "#");
   const plainLines = steadyLines.filter((l) => !l.includes(OWN));
@@ -640,7 +640,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
     const less = seconds(a) - seconds(b);
     if (to - from < 3 && now - seenBefore.at < 3_000 && less > 0 && less <= (now - seenBefore.at) / 1000 + 2) down60.set(i, to);
   }
-  memory.salud = { at: now, lines: plainLines, down: down60 };
+  memory.sanite = { at: now, lines: plainLines, down: down60 };
   const timeless = (l: string) => {
     const last = down60.get(plainLines.indexOf(l));
     if (last === undefined) return l;

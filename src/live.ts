@@ -1,6 +1,6 @@
 import type { Socket } from "node:net";
 import type { Chrome } from "./chrome.ts";
-import { SaludError } from "./errors.ts";
+import { SaniteError } from "./errors.ts";
 
 /**
  * On a server nobody sees the Chrome window, so the person gets it as pictures, and what they tap and type goes back. One person looks at a time.
@@ -221,7 +221,7 @@ export class Live {
   }
 
   async #ask<T>(query: Query): Promise<T | undefined> {
-    this.#world ??= (await this.#send("Page.createIsolatedWorld", { frameId: this.#tab, worldName: "salud-live" })).executionContextId as number;
+    this.#world ??= (await this.#send("Page.createIsolatedWorld", { frameId: this.#tab, worldName: "sanite-live" })).executionContextId as number;
     const { result, exceptionDetails } = await this.#send("Runtime.evaluate", { expression: `(${glass.toString()})(${JSON.stringify(query)})`, contextId: this.#world, returnByValue: true }).catch((error: unknown) => { this.#world = undefined; throw error; });
     return exceptionDetails ? undefined : result.value;
   }
@@ -338,7 +338,7 @@ export class Live {
    * first, and not the tool. Undefined: the tool is in already, so it knows what the page asks.
    */
   async rest(tab?: string) {
-    const asks = () => { if (tab && this.#tabs.get(tab)?.ask) throw new SaludError("blocked"); };
+    const asks = () => { if (tab && this.#tabs.get(tab)?.ask) throw new SaniteError("blocked"); };
     asks();
     if (this.#resting) return;
     this.#resting = true;
