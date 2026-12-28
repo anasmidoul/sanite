@@ -107,10 +107,18 @@ export const NORMAL: Scenario = {
   proposal: "slot", proposalDelay: null, hourDelay: 60, weekDelay: 20, swapAtBooking: null, bookingTrick: "", booked: [], userSends: false, sendDelay: 100, lost: false, staleAgenda: false,
 };
 
-const FILES = {
+export const FILES = {
   text: pdf([TABLE + at(40, 200, "\x1b[31mPerson: Algú altre"), at(40, 60, "Comentari de la segona pàgina")]),
   logo: pdf([TABLE + picture(400, 20, 100, 40) + "BT /F1 8 Tf 0 1 -1 0 20 300 Tm (Registre 44) Tj ET\n", at(40, 60, "Segona pàgina")]),
   scan: pdf([picture(0, 0, 595, 842)]), broken: Buffer.from("%PDF-1.4 trencat"), unclear: pdf([TABLE + at(250, 180, "7,35", 10, "F3")]),
+  /** Refused, and longer than one answer: every page says which one it is, in letters that fill it. */
+  long: pdf(Array.from({ length: 9 }, (_, i) => TABLE + at(250, 180, "7,35", 10, "F3") + at(40, 20, `Pagina ${i + 1}`) + Array.from({ length: 60 }, (_, k) => at(40, 200 + 10 * k, `${"Zimbrina 7,35 mg/dL ".repeat(5)}${i * 60 + k}`, 7)).join(""))),
+  /** The end of the file is missing, and with it the correction of a value: what is left opens as the version before that. */
+  before: Buffer.concat([pdf([TABLE + at(250, 180, "7,35", 10, "F3")]), Buffer.from("\n7 0 obj\n<</Length 9000>>stream\nBT")]),
+  /** Refused for its first page, and its second one is cut short. */
+  cut: ((pages = 0) => pdf([TABLE + at(250, 180, "7,35", 10, "F3"), Array.from({ length: 40 }, (_, k) => at(40, 60 + 15 * k, `Zimbrina ${k} 7,35`)).join("")], { squeeze: (d) => (pages++ ? d.subarray(0, 0.6 * d.length) : d) }))(),
+  /** Only its second page has something on it. */
+  faint: pdf([`.7 g ${TABLE}${at(250, 180, "7,35", 10, "F3")}`]), late: pdf(["", TABLE + at(250, 180, "7,35", 10, "F3")]), empty: pdf([""]),
 };
 /** The rules LMS's own pages set for themselves (24 December 2026), as far as they matter here. */
 const RULES = "default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; style-src 'unsafe-inline' https:; frame-src 'self' blob: http://localhost:*; object-src blob:";

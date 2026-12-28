@@ -135,7 +135,7 @@ and you type the number to press. The [full guide](docs/guide.md) has every deta
 - **Your access could be suspended.** Every portal has terms of its own, and some restrict copying or automation. Those of Extremadura restrict copying what the service shows, and those of
   Asturias forbid extracting its code. Read the terms of your portal and decide for yourself. That risk is yours.
 - **Use it only for a record that you are allowed to see.**
-- **Compare anything important with the portal.** The tool shows no values from a PDF that it cannot read for certain. From a web page it prints what is there, and warns if a heading is unclear. It can still miss something or be wrong.
+- **Compare anything important with the portal.** The tool prints no values from a PDF that it cannot read for certain: your AI program then gets pictures of its pages, and can misread them. From a web page it prints what is there, and warns if a heading is unclear. It can still miss something or be wrong.
 - **If the answer after booking is "unknown"**, it does not mean that nothing is booked. Look at your visits, or call your centre.
 - It never solves a check for robots, never gets around a block, and does nothing to prolong the portal's login. The session ends when you log out, when the portal ends it, or after a day. If a portal needs you, the Chrome window comes to the front.
 - This is not for emergencies. Call 112.

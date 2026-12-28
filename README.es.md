@@ -137,7 +137,7 @@ y tú escribes el número que hay que pulsar. La [guía completa](docs/guide.es.
 - **Podrían suspenderte el acceso.** Cada portal tiene sus propias condiciones, y algunas limitan la copia o la automatización. Las de Extremadura restringen la copia de lo que muestra el servicio, y las de
   Asturias prohíben extraer su código. Lee las condiciones de tu portal y decide tú. Ese riesgo es tuyo.
 - **Úsala solo con un historial que tengas permiso para ver.**
-- **Compara todo lo importante con el portal.** La herramienta no muestra ningún valor de un PDF que no puede leer con certeza. De una página web escribe lo que hay, y avisa si un encabezado no está claro. Aun así, puede pasar algo por alto o equivocarse.
+- **Compara todo lo importante con el portal.** La herramienta no escribe ningún valor de un PDF que no puede leer con certeza: tu programa de IA recibe entonces imágenes de sus páginas, y puede leerlas mal. De una página web escribe lo que hay, y avisa si un encabezado no está claro. Aun así, puede pasar algo por alto o equivocarse.
 - **Si después de pedir una cita la respuesta es "unknown"** (no se sabe), no quiere decir que no esté pedida. Mira tus citas o llama a tu centro.
 - Nunca resuelve una comprobación contra robots, nunca esquiva un bloqueo y no hace nada para alargar el inicio de sesión del portal. La sesión termina cuando la cierras, cuando la termina el portal o al cabo de un día. Si un portal te necesita, la ventana de Chrome pasa delante.
 - No es para urgencias. Llama al 112.

@@ -345,7 +345,7 @@ export const pageNotes = (view: PageView, { sections, warn }: Region): string[] 
   ...(view.more ? ["There seem to be more pages, or more than is shown: this is only what is on screen now."] : []),
   ...(view.pictures ? ["This page also shows a picture or a document that the tool does not read. The patient can see it in the Chrome window."] : []),
   ...(view.elsewhere.length ? ["A part of this page comes from another site, and the tool does not read it. The patient can see it in the Chrome window."] : []),
-  ...(view.pdf === "other" ? ["A file came that the tool cannot read. The patient can see it in the Chrome window, or in its downloads."] : []),
+  ...(view.pdf === "other" ? ["A file came that the tool cannot read. The patient can see it in the Chrome window."] : []),
   ...(warn ?? []).filter(([words]) => plainWords(view.lines.join(" ")).includes(plainWords(words))).map(([, warning]) => `IMPORTANT: ${warning}`),
   "Colours are not shown, and a sign can be missing. Some sites mark a value that is too high or too low only with them.",
   ...(view.section && sections[view.section]?.note ? [sections[view.section]!.note!] : []),

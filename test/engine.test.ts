@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Control } from "../src/page.ts";
 import { risk, riskyChoice } from "../src/regions.ts";
-import { client, read, sleep, until } from "./harness.ts";
-import { pdf, TABLE } from "./pdfs.ts";
+import { drawPage } from "../src/pictures.ts";
+import { type Answer, client, read, sleep, until } from "./harness.ts";
+import { at, pdf, TABLE } from "./pdfs.ts";
+import { FILES } from "./portal.ts";
 import { small as world } from "./region.ts";
 
 const button = (name: string, more: Partial<Control> = {}): Control => ({ number: 1, name, hint: "", kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, opens: false, ...more });
@@ -182,4 +184,52 @@ describe("the engine for other regions", { concurrency: 2 }, () => {
     await until(() => !w.chromes().length);
     await sleep(100);
   }, { inside: "^portal\\.test/never" }, false));
+
+  test("an AI gets a document whose text is refused as pictures of its pages, all of them", () => world({
+    "a.pdf": FILES.unclear, "long.pdf": FILES.long, "bad.pdf": FILES.before, "good.pdf": pdf([TABLE]), "many.pdf": pdf(Array.from({ length: 60 }, () => TABLE + Array.from({ length: 30 }, (_, k) => at(40, 200 + 12 * k, `Comentari ${k}: ${"zimbrina ".repeat(8)}`)).join(""))),
+    "text.html": `${"<p>Zimbrina 7,35 mg/dL y más palabras para llenar</p>".repeat(700)}<iframe src="/long.pdf" width="600" height="800"></iframe>`,
+  }, async (w) => {
+    await w.login("yes");
+    const drawn = async (file: Buffer) => { const all: string[] = []; for (let n = 1, pages = 1; n <= pages; n++) { const d = await drawPage(file, n, w.options); pages = d.pages; all.push(...d.strips); } return all; };
+    const pictures = (answer: Answer) => answer.content.flatMap((c) => (c.type === "image" ? [c.data!] : []));
+    await client(w, async (call) => {
+      /** The pictures of this answer, and of all after it. */
+      const all = async (answer: Answer) => { const found = pictures(answer); for (let start = read(answer).nextStart; start; ) { const next = await call("read_page", { start }); assert.match(read(next).how, /Read them yourself/); assert.deepEqual([read(next).sessionStarted, read(next).region], [read(answer).sessionStarted, "invented"]); found.push(...pictures(next)); start = read(next).nextStart; } return found; };
+      const one = await call("open_part", { part: "reports" });
+      assert.deepEqual(pictures(one), await drawn(FILES.unclear));
+      assert.match(read(one).how, /Read them yourself[^]*Do not ask them to open, download, photograph or attach/);
+      assert.deepEqual([read(one).document, read(one).pages, read(one).nextStart], [[], 1, undefined]);
+      assert.doesNotMatch(one.content[0]!.text, /screenshot|--window|shows nothing of it/);
+      const long = await call("open_part", { part: "labs" });
+      assert.match(read(long).warning, /^PARTIAL[^]*It has 9 pages[^]*Call read_page with start/);
+      assert.equal(long.content.at(-1)!.text, read(long).warning);
+      assert.deepEqual(await all(long), await drawn(FILES.long));
+      // A long text goes first, and says how to get the document after it.
+      const text = await call("open_part", { part: "meds" });
+      assert.deepEqual(pictures(text), []);
+      const start = /A document opened too[^]*call read_page with start "([^"]+)"/.exec(read(text).notes.join(" "))![1]!;
+      const rest = read(await call("read_page", { start: read(text).nextStart }));
+      assert.equal([...read(text).text, ...rest.text].filter((l) => l.startsWith("Zimbrina")).length, 700);
+      assert.deepEqual(await all(await call("read_page", { start })), await drawn(FILES.long));
+      const bad = await call("open_part", { part: "appointments" });
+      assert.match(read(bad).notes.join(" "), /A document opened, and the tool shows nothing of it: This report is damaged/);
+      assert.deepEqual([pictures(bad), read(bad).how], [[], undefined]);
+      const good = await call("open_part", { part: "vaccines" });
+      assert.match(JSON.stringify(read(good).document), /7,35/);
+      assert.deepEqual([pictures(good), read(good).how], [[], undefined]);
+      assert.doesNotMatch(good.content[0]!.text, /--window/);
+      // The rest of a document, as text or as pictures, only in the session that opened it.
+      for (const [part, drawn] of [["summary", false], ["labs", true]]) {
+        const { nextStart } = read(await call("open_part", { part }));
+        const next = read(await call("read_page", { start: nextStart }));
+        assert.equal(nextStart.includes("."), drawn);
+        assert.equal(next.sessionStarted, read(await call("session_status")).sessionStarted);
+        await w.run("logout");
+        await w.login("yes");
+        const other = await call("read_page", { start: nextStart });
+        assert.ok(other.isError);
+        assert.match(other.content[0]!.text, /this is another session\. Nothing is shown/);
+      }
+    });
+  }, { sections: Object.fromEntries(Object.entries({ reports: "a.pdf", labs: "long.pdf", meds: "text.html", appointments: "bad.pdf", vaccines: "good.pdf", summary: "many.pdf" }).map(([k, v]) => [k, { url: `https://portal.test/${v}` }])) }, false));
 });

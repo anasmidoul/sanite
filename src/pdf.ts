@@ -1,5 +1,5 @@
 import { registerHooks } from "node:module";
-import { SaludError } from "./errors.ts";
+import { codeOf, SaludError } from "./errors.ts";
 
 /**
  * Turns a PDF into lines of text laid out as on the page, so that a value stays beside its name, unit and range.
@@ -19,6 +19,9 @@ export interface PdfPage { lines: string[]; width: number; sideways: string[]; p
 
 /** "check" says which one stopped, and holds nothing of the report. A number keeps its meaning: a new check gets a new one. */
 const unclear = (check: number): never => { throw new SaludError("pdf_unclear", check); };
+
+/** Instructions of one page. */
+const MOST_STEPS = 300_000;
 
 // pdf.js is made to show something at any price. These changes make it stop, or say "unknown", where it would guess or skip.
 const PATCHES: Record<string, [string, string][]> = {
@@ -49,6 +52,8 @@ const PATCHES: Record<string, [string, string][]> = {
     ["        const charSpacing = baseCharSpacing + extraSpacing;", "        const charSpacing = extraSpacing;"], // A jump alone has no letter to space out.
     // Letters past the edge of the paper would be left out without a word.
     ["posX + glyphWidth < viewBox[0] || posX > viewBox[2] || posY < viewBox[1] || posY > viewBox[3]", "false"],
+    // A small file can unpack into millions of instructions, which take gigabytes of memory. The densest pages of the tests have about 5,000.
+    ...["null", "args"].map((args): [string, string] => [`operation.args = ${args};\n        if (!preprocessor.read(operation)) {`, `operation.args = ${args};\n        if ((self.steps = (self.steps ?? 0) + 1) > ${MOST_STEPS}) throw new Error();\n        if (!preprocessor.read(operation)) {`]),
   ],
   // An optional native library, only for drawing.
   "pdf.mjs": [[`      canvas = require("@napi-rs/canvas");`, ""]],
@@ -84,26 +89,32 @@ export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
   if (tail.length < 2 || tail.at(-1)!.length > 1024 || /^\s*\d|obj|xref/.test(tail.at(-1)!)) throw new SaludError("pdf_broken");
   const task = getDocument({ data, verbosity: 0, stopAtErrors: true, disableFontFace: true, useSystemFonts: false, useWasm: false });
   const broken = <T>(promise: Promise<T>): Promise<T> => promise.catch(() => { throw new SaludError("pdf_broken"); });
+  /** Everything that is read of a page, or an error if a part of it is damaged. */
+  const parts = async (n: number) => {
+    const page = await broken((await task.promise).getPage(n));
+    const [{ fnArray, argsArray }, notes, { items }] = [await broken(page.getOperatorList()), await broken(page.getAnnotations({ intent: "any" })), await broken(page.getTextContent({ disableNormalization: true }))];
+    page.cleanup(); // The instructions of all pages together can take much memory.
+    return { page, fnArray, argsArray, notes, items };
+  };
+  let n = 1;
   try {
     const doc = await broken(task.promise);
     const layers = await broken(doc.getOptionalContentConfig());
     const pages: PdfPage[] = [];
     /** By direction of writing and width of the page: the rows of each page. */
     const flows = new Map<string, { page: PdfPage; into: string[]; words: Piece[]; marks: Mark[] }[]>();
-    for (let n = 1; n <= doc.numPages; n++) {
-      const page = await broken(doc.getPage(n));
+    for (; n <= doc.numPages; n++) {
+      const { page, fnArray, argsArray, notes, items } = await parts(n);
       const view = page.getViewport({ scale: 1 });
-      const { fnArray, argsArray } = await broken(page.getOperatorList());
       const seen = drawn(fnArray, argsArray, OPS, view.transform, Util.transform, view.width * view.height, (layer) => layers.isVisible(layer));
       if (seen.hidden) unclear(1);
       // Stamps, crossings-out, notes and filled-in fields lie on top of the page and are not part of its text.
-      for (const a of await broken(page.getAnnotations({ intent: "any" }))) {
+      for (const a of notes) {
         if (a.subtype === "Widget" && a.fieldType === "Sig") seen.pictures += a.hasAppearance ? 1 : 0;
         else if (a.subtype !== "Link" && a.subtype !== "Popup" && !(a.subtype === "Widget" && a.fieldType === "Btn" && (a.pushButton || !a.fieldValue || a.fieldValue === "Off"))) unclear(2);
       }
 
       const unit = Math.hypot(view.transform[0]!, view.transform[1]!);
-      const { items } = await broken(page.getTextContent({ disableNormalization: true }));
       const mine: (Piece & { angle: number })[] = [];
       for (const item of items) {
         if (!("str" in item) || !item.str) continue;
@@ -152,7 +163,35 @@ export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
     }
     if (!pages.some((p) => p.lines.length || p.sideways.length)) throw new SaludError("pdf_picture");
     return pages;
+  } catch (error) {
+    // A refused page can be drawn instead, but a damaged one after it would lose rows there without a word.
+    if (codeOf(error) !== "pdf_broken") for (const { numPages } = await task.promise; ++n <= numPages;) await parts(n);
+    throw error;
   } finally { await task.destroy().catch(() => {}); }
+}
+
+/**
+ * What must be known of page "n" to draw it. "turn": how far, clockwise, until most of its text stands upright, because an AI misreads small text that lies on its side.
+ * "letters": the size of its smallest words, 0 without any. "photo": it has no words, and is mostly one picture. No pages: the file does not open.
+ */
+export async function sheetOf(data: Uint8Array, n: number): Promise<{ pages: number; turn: number; letters: number; photo: boolean }> {
+  const { getDocument, OPS, Util } = await pdfjs();
+  const task = getDocument({ data: new Uint8Array(data), verbosity: 0, disableFontFace: true, useSystemFonts: false, useWasm: false });
+  const sheet = { pages: 0, turn: 0, letters: 0, photo: false };
+  try {
+    const doc = await task.promise;
+    sheet.pages = doc.numPages;
+    const page = await doc.getPage(n), view = page.getViewport({ scale: 1 }), ways = [0, 0, 0, 0], sizes: number[] = [];
+    for (const item of (await page.getTextContent()).items) if ("str" in item) {
+      const [a, b] = Util.transform(view.transform, item.transform) as [number, number], many = item.str.trim().length;
+      ways[(Math.round((Math.atan2(b, a) * 2) / Math.PI) + 4) % 4]! += many;
+      if (many > 3) sizes.push(Math.hypot(item.transform[2], item.transform[3])); // Not the "9" of a power, nor a mark.
+    }
+    sheet.turn = (360 - 90 * ways.indexOf(Math.max(...ways))) % 360;
+    sheet.letters = sizes.length ? sizes.reduce((a, b) => Math.min(a, b)) : 0;
+    if (!sizes.length) { const { fnArray, argsArray } = await page.getOperatorList(); sheet.photo = drawn(fnArray, argsArray, OPS, view.transform, Util.transform, view.width * view.height, () => true).area > 0.5; }
+  } catch {} finally { await task.destroy().catch(() => {}); }
+  return sheet;
 }
 
 /** What the page draws besides plain text: pictures and how much of the page they cover, lines, and whether some of its text is not visible. */
