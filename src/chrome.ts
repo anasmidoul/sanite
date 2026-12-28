@@ -26,7 +26,7 @@ function run([pid, next]) {
 }`;
 
 /** On a server. Everything goes through the tool's own door, also what Chrome would send to this computer directly. What Chrome does by itself, and no page asked for, is off. */
-const REMOTE = ["--proxy-bypass-list=<-loopback>", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-breakpad", "--password-store=basic", "--window-position=0,0", "--window-size=1280,1000"];
+const REMOTE = ["--proxy-bypass-list=<-loopback>", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-breakpad", "--password-store=basic", "--window-position=0,0", "--window-size=1280,1000"];
 
 /** A minimal Chrome DevTools Protocol client over --remote-debugging-pipe: NUL-separated JSON. */
 export class Chrome {
@@ -83,6 +83,7 @@ export class Chrome {
       download: { default_directory: downloads, prompt_for_download: false },
       savefile: { default_directory: downloads },
       translate: { enabled: false },
+      ...(options.remote ? { webrtc: { ip_handling_policy: "disable_non_proxied_udp" } } : {}), // Video calls go around a proxy.
     }), { mode: 0o600 });
     const screen = options.remote && process.platform === "linux" ? await Chrome.#screen() : undefined;
     const child = spawn(binary, [

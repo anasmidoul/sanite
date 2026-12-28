@@ -98,3 +98,61 @@ test("the link: for the first browser alone, until there is another one; and a l
     await ai.close();
   } finally { await Promise.all([phone.close(), other.close()]); await r.close(); }
 });
+
+test("two AI programs of one owner share the session: a booking with a yes, a cancelled call, show_window, the portal's own end, and a restart", { timeout: 240_000 }, async () => {
+  const r = await Remote.create(), { w } = r, phone = await Phone.open(w);
+  try {
+    const claude = await r.connect(phone), other = await r.connect(phone, r.key, "auto");
+    assert.notEqual(claude.client.getNegotiatedProtocolVersion(), other.client.getNegotiatedProtocolVersion(), "the older protocol and the newer one");
+    await r.loggedIn(claude, phone);
+    assert.equal(read(await other.call("log_in")).outcome, "open");
+
+    const id = read(await other.call("list_visit_reasons")).items[0].id, slot = { id, day: "2032-12-31", time: "08:45" };
+    assert.equal(read(await claude.call("prepare_booking", slot)).outcome, "ready");
+    assert.deepEqual(w.portal.scenario.booked, []);
+    assert.equal((await claude.call("send_booking", slot)).isError, true, "without the yes");
+    assert.equal(read(await claude.call("send_booking", { ...slot, patientSaidYes: true })).outcome, "booked");
+    assert.deepEqual(w.portal.scenario.booked, [["2032-12-31", "08:45"]]);
+
+    // Each protocol has its own way to cancel. What is cancelled stops in Chrome too, so the next one is quick.
+    for (const ai of [claude, other]) {
+      w.portal.scenario.quiet = 5_000;
+      const stop = new AbortController(), asked = ai.call("list_prescriptions", {}, { signal: stop.signal });
+      setTimeout(() => stop.abort(), 1_500);
+      await assert.rejects(asked);
+      w.portal.scenario.quiet = 0;
+      const began = Date.now();
+      assert.equal(read(await other.call("session_status")).state, "open");
+      assert.ok(Date.now() - began < 3_000, `${Date.now() - began} ms`);
+    }
+
+    // The link again, to look at something, until the tool has read what it wanted.
+    const { link } = read(await claude.call("show_window"));
+    await phone.goto(link);
+    await phone.tap("button.go");
+    await phone.sees("document.getElementById('screen')?.width > 300");
+    assert.equal(await phone.run("document.getElementById('host').textContent.split(' ')[0]"), new URL(w.portal.origin).host);
+    read(await other.call("list_prescriptions"));
+    await phone.sees("!document.getElementById('end').hidden");
+    assert.equal((await fetch(link)).status, 410);
+
+    w.portal.scenario.expireAt = 0;
+    w.portal.scenario.loggedIn = false;
+    const ended = await claude.call("list_reports");
+    assert.ok(ended.isError);
+    assert.match(ended.content[0]!.text, /Call log_in now/);
+    assert.deepEqual(w.chromes(), []);
+
+    // A restart: the programs are still connected, a login that waited is gone, and nothing of it stays.
+    w.portal.scenario.expireAt = null;
+    const { link: waiting } = read(await claude.call("log_in"));
+    await r.stop();
+    assert.deepEqual(w.chromes(), []);
+    assert.ok(!existsSync(`${w.base}/session`));
+    await r.start();
+    assert.equal((await fetch(waiting)).status, 410);
+    const again = await r.again(claude.provider);
+    assert.equal(read(await again.call("session_status")).state, "closed");
+    await Promise.all([claude, other, again].map((p) => p.close()));
+  } finally { await phone.close(); await r.close(); }
+});

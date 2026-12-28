@@ -54,6 +54,6 @@ export async function openProxy({ near: allowed, far }: { near: string[]; far: b
     const out = connect({ ...to, autoSelectFamily: true }, () => { socket.write("HTTP/1.1 200 OK\r\n\r\n"); out.write(head); socket.pipe(out).pipe(socket); });
     for (const [one, other] of [[socket, out], [out, socket]] as const) one.on("error", () => other.destroy()).on("close", () => other.destroy());
   });
-  await new Promise<void>((resolve, reject) => { server.once("error", reject).listen(0, "127.0.0.1", resolve); });
+  await new Promise<void>((resolve, reject) => { server.once("error", reject).listen(0, "127.0.0.1", resolve).unref(); });
   return (server.address() as AddressInfo).port;
 }
