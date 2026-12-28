@@ -102,6 +102,16 @@ tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
 
+### Any other AI
+
+Paste this into an AI that can run commands on your Mac, such as Cursor, Antigravity or Copilot in VS Code:
+
+```text
+Read https://salud-cli.vercel.app and install salud on my Mac by following its instructions for AI assistants.
+```
+
+Read what it asks before you say yes. A chat on a website or on a phone cannot install it.
+
 ## With an AI assistant
 
 `salud` has an [MCP](https://modelcontextprotocol.io) server inside, for AI programs that run on your Mac.
