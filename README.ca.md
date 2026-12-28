@@ -1,6 +1,6 @@
 # salud
 
-[English](README.md) | Català | [Castellano](README.es.md)
+[Castellano](README.md) | Català | [English](README.en.md)
 
 **El teu portal públic de salut a Espanya, al teu assistent d'IA o al teu terminal.**
 
@@ -109,7 +109,7 @@ default_tools_approval_mode = "prompt"
 Enganxa això a una IA que pugui executar ordres al teu Mac, com Cursor, Antigravity o Copilot a VS Code:
 
 ```text
-Llegeix https://salud-cli.vercel.app i instal·la salud al meu Mac seguint les seves instruccions per a assistents d'IA.
+Llegeix https://raw.githubusercontent.com/anasmidoul/salud-cli/main/docs/install-with-ai.md i instal·la salud al meu Mac seguint les seves instruccions.
 ```
 
 Llegeix el que et pregunti abans de dir que sí. Un xat en un web o al telèfon no el pot instal·lar.

@@ -2,7 +2,7 @@
 
 English | [Català](guide.ca.md) | [Castellano](guide.es.md)
 
-What `salud` is, the list of regions and how to install it are in the [README](../README.md). This page has all the details: first Catalonia, then the [other regions](#other-regions-of-spain), then the [AI programs](#use-with-an-ai-assistant).
+What `salud` is, the list of regions and how to install it are in the [README](../README.en.md). This page has all the details: first Catalonia, then the [other regions](#other-regions-of-spain), then the [AI programs](#use-with-an-ai-assistant).
 
 ## Read this before you use it
 
@@ -281,7 +281,7 @@ salud logout
 2. `salud open` lists the parts of that portal. `salud open meds` opens one, prints the page and asks what to press. Type a number, a number and words to write in a field, another part, or only Enter to stop.
 3. `salud meds`, `salud appointments`, `salud book` and the like work there too: they open that part.
 
-Which portal can do what is in the [table of the README](../README.md#regions).
+Which portal can do what is in the [table of the README](../README.en.md#regions).
 
 A name that ends in `-citas` is the booking site of that region, if that is another site with a login of its own.
 
@@ -336,7 +336,7 @@ salud login --ai
 - **An AI that can use your terminal does not need this switch.** Claude Code or Codex, for example, could run `salud meds` in any
   open session, just like you. Their own permission question is what stops them, so read it before you accept. It could also type yes to a booking for you, or that an earlier one is settled.
 
-How to add it to your AI program is in the [README](../README.md#install).
+How to add it to your AI program is in the [README](../README.en.md#install).
 
 ## Known limits
 

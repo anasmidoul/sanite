@@ -13,7 +13,7 @@
 
 ## On your Mac
 
-You need [salud](../README.md) and a tunnel of your own that leads an https address to this Mac. [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) is a good one, because Tailscale does not decrypt what passes. Tunnels that end the https on their own servers, such as those of Cloudflare or ngrok, can read everything, also what you type: do not use them for this.
+You need [salud](../README.en.md) and a tunnel of your own that leads an https address to this Mac. [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) is a good one, because Tailscale does not decrypt what passes. Tunnels that end the https on their own servers, such as those of Cloudflare or ngrok, can read everything, also what you type: do not use them for this.
 
 1. `tailscale funnel --bg 8787` It prints your address, such as `https://my-mac.example.ts.net`.
 2. `caffeinate -is salud serve https://my-mac.example.ts.net` The first time it shows your access key, only once: keep it in your password manager. `caffeinate` keeps the Mac awake. It must be plugged in and open.

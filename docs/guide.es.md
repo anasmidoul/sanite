@@ -2,7 +2,7 @@
 
 [English](guide.md) | [Català](guide.ca.md) | Castellano
 
-Qué es `salud`, la lista de comunidades y cómo se instala están en el [README](../README.es.md). Esta página tiene todos los detalles: primero Cataluña, después las [otras comunidades](#otras-comunidades-de-españa) y después los [programas de IA](#uso-con-un-asistente-de-ia).
+Qué es `salud`, la lista de comunidades y cómo se instala están en el [README](../README.md). Esta página tiene todos los detalles: primero Cataluña, después las [otras comunidades](#otras-comunidades-de-españa) y después los [programas de IA](#uso-con-un-asistente-de-ia).
 
 Este texto es una traducción: si hay diferencias con el texto en inglés, vale el inglés. La herramienta y sus mensajes están en inglés.
 
@@ -283,7 +283,7 @@ salud logout
 2. `salud open` enumera las partes de ese portal. `salud open meds` abre una, escribe la página y pregunta qué hay que pulsar. Escribe un número, un número y las palabras para rellenar un campo, otra parte, o solo Intro para terminar.
 3. `salud meds`, `salud appointments`, `salud book` y similares también funcionan allí: abren esa parte.
 
-Qué puede hacer cada portal está en la [tabla del README](../README.es.md#comunidades).
+Qué puede hacer cada portal está en la [tabla del README](../README.md#comunidades).
 
 Un nombre que termina en `-citas` es la web para pedir cita de esa comunidad, si es otra web con su propio inicio de sesión.
 
@@ -338,7 +338,7 @@ salud login --ai
 - **Una IA que pueda usar tu terminal no necesita este permiso.** Claude Code o Codex, por ejemplo, podrían ejecutar `salud meds` en cualquier
   sesión abierta, igual que tú. Lo que los frena es su propia pregunta de permiso, así que léela antes de aceptar. También podrían escribir en tu lugar el "yes" de una cita, o que una solicitud de antes está aclarada.
 
-Cómo añadirla a tu programa de IA está en el [README](../README.es.md#instalación).
+Cómo añadirla a tu programa de IA está en el [README](../README.md#instalación).
 
 ## Límites conocidos
 
