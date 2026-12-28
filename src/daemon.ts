@@ -3,6 +3,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { Chrome } from "./chrome.ts";
 import type { Options } from "./config.ts";
 import { codeOf, NO_LOOK, type ErrorCode, SaludError } from "./errors.ts";
+import { Live } from "./live.ts";
 import { claim, cleanLeftovers, closeQuestion, destroy, hasQuestion, noteSent, openQuestion, readOwner, readQuestion, socketPath } from "./files.ts";
 import { INSPECTIONS, LISTS } from "./labels.ts";
 import { type Driver, Portal, type PortalCommand } from "./portal.ts";
@@ -139,7 +140,7 @@ export async function runDaemon(options: Options): Promise<void> {
   process.on("unhandledRejection", () => void end());
 
   // Wall-clock time, so that time asleep counts too.
-  const overLimit = () => Date.now() - started > options.totalMs || (state !== "open" && !running && Date.now() - lastUse > options.idleMs);
+  const overLimit = () => Date.now() - started > options.totalMs || ((state !== "open" || options.remote) && !running && Date.now() - lastUse > options.idleMs);
 
   const reply = (message: Reply) => { if (process.connected) process.send!(message, () => {}); };
 
@@ -161,7 +162,9 @@ export async function runDaemon(options: Options): Promise<void> {
       try {
         // Also after the person had it. An AI does not take it away from them.
         if (state === "open" && reader === "person") await active.hideWindow();
-        return await job(active, unsent);
+        const done = await job(active, unsent);
+        await chrome?.live?.wake(true);
+        return done;
       } finally {
         // Once an unsent slot is taken away, a visit at that hour is another one.
         if (unsent && !handed?.sent && !leaving && !(await active.unsent().catch(() => false))) handed = undefined;
@@ -175,6 +178,7 @@ export async function runDaemon(options: Options): Promise<void> {
       throw error;
     } finally {
       await active.release().catch(() => {});
+      await chrome?.live?.wake(false);
       running = undefined;
       lastUse = Date.now();
     }
@@ -215,7 +219,7 @@ export async function runDaemon(options: Options): Promise<void> {
       return { ...rest, ownRecord: representedBy === null, sessionStarted } satisfies Unnamed<ReadResult | OpenedReport | Booking | Agenda | Visits | Canceling>;
     }
     if (command === "status") {
-      const left = Math.min(state === "open" || running ? Infinity : options.idleMs - (Date.now() - lastUse), options.totalMs - (Date.now() - started));
+      const left = Math.min((state === "open" && !options.remote) || running ? Infinity : options.idleMs - (Date.now() - lastUse), options.totalMs - (Date.now() - started));
       return { state, minutesLeft: Math.max(0, Math.ceil(left / 60_000)), ai: aiAllowed, sessionStarted, region: options.region?.name ?? null } satisfies Status;
     }
     if (command === "logout") return (leaving ??= logOut()); // A second logout waits for the first.
@@ -339,6 +343,7 @@ export async function runDaemon(options: Options): Promise<void> {
       if (!input.endsWith("\n")) return;
       socket.removeAllListeners("data").resume();
       const command = input.slice(0, -1);
+      if (command === "live" && chrome?.live && !overLimit()) return chrome.live.connect(socket, () => socket.destroy());
       if (!isCommand(command) && !isAiCommand(command) && !isBookStep(command) && !isPortalLine(command)) return socket.destroy();
       if (command === "book hold") {
         // Never answered. It lasts as long as the terminal waits, and only then the idle time counts again.
@@ -382,6 +387,7 @@ export async function runDaemon(options: Options): Promise<void> {
       }
     }
     chrome = await Chrome.launch(options, dir);
+    if (options.remote) new Live(chrome).onUse = () => { lastUse = Date.now(); };
     if (options.region) portal = new Portal(chrome, options);
     // "handle" lets nothing through to it that only La Meva Salut has.
     lms = (portal satisfies Driver | undefined as Lms | undefined) ?? new Lms(chrome, options);

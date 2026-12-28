@@ -39,6 +39,10 @@ export interface Options {
   slowMs: number;
   /** The program of macOS that draws a page of a report, and the longest it may take for one. */
   osascript: string;
+  /** The program of Linux for that. Undefined: macOS does it. */
+  pdftoppm?: string;
+  /** On a server, for people who are somewhere else: they see Chrome as pictures, and no page reaches what is near the server. "near": what it may reach there all the same, for tests. */
+  remote?: { near: string[] };
   drawMs: number;
   /** How long LMS must keep saying "nothing here" before the tool believes it. */
   emptyMs: Record<Screen, number>;
@@ -56,6 +60,8 @@ export const PRODUCTION: Options = {
   chrome: [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     `${homedir()}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
+    "/opt/google/chrome/chrome",
+    "/usr/lib/chromium/chromium",
   ],
   chromeArgs: [],
   daemon: [fileURLToPath(import.meta.resolve("./daemon-main.js"))],
@@ -69,6 +75,7 @@ export const PRODUCTION: Options = {
   quietMs: 1_500,
   slowMs: 20_000,
   osascript: "/usr/bin/osascript",
+  ...(process.platform === "darwin" ? {} : { pdftoppm: "/usr/bin/pdftoppm" }),
   drawMs: 20_000,
   // LMS's medication page can show its "nothing prescribed" text while the list is still loading. The others do not.
   emptyMs: { meds: 30_000, "previous-meds": 3_000, appointments: 3_000, "past-appointments": 3_000, reports: 3_000, notifications: 3_000, diagnoses: 3_000, "past-diagnoses": 3_000, "waiting-lists": 3_000 },
@@ -76,3 +83,6 @@ export const PRODUCTION: Options = {
 
 /** The same tool for the portal of another region. */
 export const forRegion = (options: Options, id: string | undefined): Options => (id === undefined ? options : { ...options, region: options.regions[id]!, startUrl: options.regions[id]!.start });
+
+/** The same tool on a server, for the one person whose private folder this is. Their session never lasts longer than the portals keep one. */
+export const forPerson = (options: Options, base: string | undefined): Options => (base === undefined ? options : { ...options, base, remote: options.remote ?? { near: [] }, totalMs: Math.min(options.totalMs, 60 * 60_000) });

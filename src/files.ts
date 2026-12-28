@@ -48,6 +48,8 @@ export const closeQuestion = (base: string) => rmSync(questionPath(base), { forc
 /** When a process started, to tell it from a later one that reuses its number. */
 function startOf(pid: number): string | null {
   try {
+    // On Linux, what "ps" says can change by a second. This is counted from the start of the computer, and which start that was.
+    if (process.platform === "linux") return `${readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()} ${readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\) /s, "").split(" ")[19]}`;
     return execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { LC_ALL: "C", TZ: "UTC" } }).trim() || null;
   } catch {
     return null;
