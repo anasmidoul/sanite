@@ -1,5 +1,7 @@
 # From your phone or from the web: `salud serve`
 
+> **Not in the version that you download yet**, and never tried with a real login. It is only in the source code.
+
 `salud serve` puts the same tools at an https address, so that Claude on the web or on your phone, or ChatGPT, can use them **through a computer of your own**. You log in by hand as always: the AI gives you a link, and there you see and use the Chrome window of that computer.
 
 ## Only for you, on a machine of yours
