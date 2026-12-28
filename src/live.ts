@@ -136,10 +136,10 @@ export class Live {
 
   /** One thing after the other, or a quick finger would type before the tap arrived. What fails is only a tap that did nothing. */
   #then(job: () => Promise<unknown>): Promise<void> { return (this.#work = this.#work.then(job).catch(() => {})) as Promise<void>; }
-  #tell(shown: Shown, then?: () => void) { this.#viewer?.write(`${JSON.stringify(shown)}\n`, then); }
+  #tell(shown: Shown, then?: () => void) { if (this.#viewer) this.#viewer.write(`${JSON.stringify(shown)}\n`, then); else then?.(); }
   #send(method: string, params: object = {}) { return this.#chrome.send(method, params, this.#session); }
-  /** Chrome sometimes never answers one of these, for example if the page gets another size in the middle of it. What comes next does not wait for that. */
-  async #input(method: string, params: object) { await Promise.race([this.#send(method, params), new Promise((r) => { setTimeout(r, 400).unref(); })]); }
+  /** Chrome sometimes answers one of these late or never, for example if the page gets another size in the middle of it, or asks something. What comes next does not wait for that. */
+  async #input(method: string, params: object, ms = 400, then?: (answer: any) => void) { await Promise.race([this.#send(method, params).then(then), new Promise((r) => { setTimeout(r, ms).unref(); })]); }
 
   #heard(method: string, params: any, session: string | undefined) {
     if (method === "Target.targetCreated" || method === "Target.targetInfoChanged") {
@@ -165,7 +165,7 @@ export class Live {
       this.#address = params.frame.url;
       this.#place();
     } else if (method === "Page.javascriptDialogOpening") this.#tell({ k: "ask", type: params.type, message: params.message, value: params.defaultPrompt ?? "" });
-    else if (method === "Page.javascriptDialogClosed") this.#tell({ k: "asked" });
+    else if (method === "Page.javascriptDialogClosed") { this.#tell({ k: "asked" }); this.#soon(); }
   }
 
   /** Which page the person looks at. Only the name of the site leaves this process. */
@@ -180,8 +180,10 @@ export class Live {
   async #look(): Promise<void> {
     if (!this.#session || this.#chrome.dialog) return;
     if (this.#viewer?.writableNeedDrain) return this.#soon();
-    const { data } = await this.#send("Page.captureScreenshot", { format: "jpeg", quality: 70, optimizeForSpeed: true });
-    this.#tell({ k: "frame", data });
+    // Not beside a tap: while Chrome takes it, it puts the finger at half of the distance.
+    await this.#then(async () => {
+      if (this.#session && !this.#chrome.dialog) await this.#input("Page.captureScreenshot", { format: "jpeg", quality: 70, optimizeForSpeed: true }, 2_000, ({ data }) => this.#tell({ k: "frame", data }));
+    });
     this.#tell({ k: "fields", fields: (await this.#ask<Field[]>({ op: "fields" }).catch(() => undefined)) ?? [] });
   }
 
@@ -211,8 +213,6 @@ export class Live {
     await this.#send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await this.#send("Page.setInterceptFileChooserDialog", { enabled: true }); // That window would open where nobody sees it.
     await this.#shape();
-    const { dialog } = this.#chrome;
-    if (dialog) this.#tell({ k: "ask", ...dialog, value: "" });
   }
 
   /** The page gets the width of the phone, as a narrow window has it. It still says that it is the Chrome that it is. */
@@ -234,10 +234,16 @@ export class Live {
       input = lines.pop()!;
       if (input.length > 20_000) return socket.destroy();
       for (const line of lines) { const done = doneOf(line); if (done) { this.onUse(); this.#do(done); } }
-    }).once("close", () => { if (this.#viewer === socket) { this.#viewer = undefined; void this.#then(() => this.#leave()); } });
+    }).once("close", () => { if (this.#viewer === socket) { this.#viewer = undefined; void this.#then(async () => { if (!this.#chrome.dialog) await this.#leave(); }); } });
     this.#place();
     if (this.#resting) this.#tell({ k: "rest" });
-    void this.#then(async () => { await this.#leave(); await this.#watch(this.#tab ?? [...this.#tabs.keys()].at(-1)); });
+    void this.#then(async () => {
+      // Only the one who heard a question of the browser can answer it, and the page stands still until then.
+      const { dialog } = this.#chrome;
+      if (dialog && this.#session) return this.#tell({ k: "ask", ...dialog, value: "" });
+      await this.#leave();
+      await this.#watch(this.#tab ?? [...this.#tabs.keys()].at(-1));
+    });
   }
 
   #do(done: Done) {

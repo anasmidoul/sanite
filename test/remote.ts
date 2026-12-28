@@ -47,7 +47,7 @@ export class Phone {
   chrome: Chrome;
   #session: string;
   private constructor(chrome: Chrome, session: string) { this.chrome = chrome; this.#session = session; }
-  send(method: string, params: object = {}) { return this.chrome.send(method, params, this.#session); }
+  send(method: string, params: object = {}) { return this.chrome.send(method, params, this.#session).catch((error: unknown) => { throw new Error(`the phone: ${method}`, { cause: error }); }); }
   async run<T>(expression: string): Promise<T> {
     const { result, exceptionDetails } = await this.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
@@ -59,8 +59,8 @@ export class Phone {
   }
   text() { return this.run<string>("document.body.innerText"); }
   async touch(x: number, y: number) {
-    await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-    await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    // Both at once: on a busy computer a pause between them makes a long press, which is no tap.
+    await Promise.all([this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }), this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })]).catch(() => {}); // The tap can leave the page.
   }
   /** Touches an element of the page of this phone. */
   async tap(selector: string) {

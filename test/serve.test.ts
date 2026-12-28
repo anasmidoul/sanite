@@ -88,12 +88,28 @@ test("the link: for the first browser alone, until there is another one; and a l
     await phone.inside(w, "enter");
     await until(() => w.portal.pressed.includes("wrong code"));
     assert.deepEqual(w.portal.typed, []);
+    await phone.tap("#shut");
+    await until(() => Boolean(w.portal.where.kind));
+    await phone.sees("document.getElementById('shut').hidden");
+
+    // Back in the first one. The phone loses the page while the portal asks something.
+    await phone.inside(w, "kind");
+    await phone.sees("document.getElementById('ask').open");
+    await phone.tap("#options button:nth-child(2)");
+    await phone.inside(w, "number");
+    await phone.type("124");
+    for (let i = 0; i < 2; i++) await phone.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+    await phone.type("7");
+    await phone.inside(w, "go");
+    await phone.sees("document.getElementById('ask').open");
+    await phone.goto(link);
+    await phone.sees("document.getElementById('ask')?.open");
+    await phone.tap("#yes");
     await phone.inside(w, "code");
-    for (let i = 0; i < 3; i++) await phone.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
     await phone.type("123456");
     await phone.inside(w, "enter");
     assert.equal(read(await ai.call("log_in")).outcome, "open");
-    assert.deepEqual(w.portal.typed, [{ kind: "", number: "", code: "123456" }]);
+    assert.deepEqual(w.portal.typed, [{ kind: "DNI", number: "17", code: "123456" }]);
     await phone.sees("!document.getElementById('end').hidden");
     assert.equal((await mine('[{"k":"back"}]')).status, 410, "the link ends with the login");
     await ai.close();

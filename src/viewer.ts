@@ -147,7 +147,7 @@ export function viewer(words: ViewWords) {
   let from: { x: number; y: number } | undefined, moved = false, mouse = false;
   const fingers = new Set<number>();
   const at = (event: { clientX: number; clientY: number }) => { const box = stage.getBoundingClientRect(); return { x: Math.max(0, Math.min(1600, event.clientX - box.x)), y: Math.max(0, Math.min(1600, event.clientY - box.y)) }; };
-  stage.addEventListener("pointerdown", (event) => { fingers.add(event.pointerId); mouse = event.pointerType === "mouse"; from = at(event); moved = fingers.size > 1; });
+  stage.addEventListener("pointerdown", (event) => { if (event.isPrimary) fingers.clear(); fingers.add(event.pointerId); mouse = event.pointerType === "mouse"; from = at(event); moved = fingers.size > 1; });
   stage.addEventListener("pointermove", (event) => {
     if (!from || fingers.size !== 1 || mouse) return;
     const now = at(event), [dx, dy] = [from.x - now.x, from.y - now.y];

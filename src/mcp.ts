@@ -329,6 +329,7 @@ export function salud(options: Options, links?: Links): () => McpServer {
         if (["not_logged_in", "session_expired", "session_closed"].includes(codeOf(error))) return { lmsLogout: null };
         throw error;
       })) as { lmsLogout: boolean | null };
+      starting = loggedIn = undefined; // That process says so too, but a log_in can be faster.
       return { outcome: "closed", ...(lmsLogout === false ? { warning: "Chrome is closed and its data is deleted, but the site's own logout could not be confirmed. Tell the patient." } : {}) };
     }, false);
     tool<{ away?: boolean }>("show_window", away ? "Gives you a link where the patient sees and uses the Chrome window, if they have to do or see something in it. Write it in the chat, exactly as it is. An earlier link no longer works then. With \"away\": closes the window for them." : "Brings the hidden Chrome window into sight, if the patient has to do or see something in it. With \"away\": hides it again.", { away: { type: "boolean" } }, [], async (get, { away: hide }) => {
