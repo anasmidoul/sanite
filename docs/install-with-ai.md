@@ -4,7 +4,7 @@
 
 This page is for an AI that can run commands on the person's own Mac, such as Claude Code, Codex, Cursor, Antigravity, Gemini CLI or Copilot. People can read it too: nothing here is hidden from them.
 
-If you cannot run commands on their Mac, for example because you are a chat on a website or on a phone, say so and stop. They can install it themselves from the home page of this site, on their Mac.
+If you cannot run commands on their Mac, for example because you are a chat on a website or on a phone, say so and stop. They can install it themselves on their Mac: https://github.com/anasmidoul/salud-cli#instalaci%C3%B3n
 
 ## 1. Ask first
 
