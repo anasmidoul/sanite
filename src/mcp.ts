@@ -183,7 +183,7 @@ export function serve(options: Options): void {
   let inRegion: Region | undefined;
 
   serveStdio(() => {
-    const server = new McpServer({ name: "salud", version: "0.1.0" }, { instructions: INSTRUCTIONS });
+    const server = new McpServer({ name: "salud", version: "0.1.1" }, { instructions: INSTRUCTIONS });
 
     /** What opened last, by the id of the report, or "page" for the document on a page of another region: a second look can bring other bytes, or nothing. AI programs like to read a few reports at once. */
     const kept = new Map<string, { list: unknown[]; about: { sessionStarted: string }; items: object[]; /** If only its pictures can be shown. */ pdf?: Buffer }>();
