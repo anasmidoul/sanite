@@ -155,6 +155,18 @@ export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
   } finally { await task.destroy().catch(() => {}); }
 }
 
+/** How far a page must be turned, clockwise, so that most of its text stands upright. An AI misreads small text that lies on its side. */
+export async function turnOf(data: Uint8Array, n: number): Promise<number> {
+  const { getDocument, Util } = await pdfjs();
+  const task = getDocument({ data: new Uint8Array(data), verbosity: 0, disableFontFace: true, useSystemFonts: false, useWasm: false });
+  try {
+    const page = await (await task.promise).getPage(n);
+    const { transform } = page.getViewport({ scale: 1 }), letters = [0, 0, 0, 0];
+    for (const item of (await page.getTextContent()).items) if ("str" in item) { const [a, b] = Util.transform(transform, item.transform) as [number, number]; letters[(Math.round((Math.atan2(b, a) * 2) / Math.PI) + 4) % 4]! += item.str.trim().length; }
+    return (360 - 90 * letters.indexOf(Math.max(...letters))) % 360;
+  } catch { return 0; } finally { await task.destroy().catch(() => {}); }
+}
+
 /** What the page draws besides plain text: pictures and how much of the page they cover, lines, and whether some of its text is not visible. */
 function drawn(codes: number[], args: any[], OPS: Record<string, number>, start: number[], combine: (a: number[], b: number[]) => number[], size: number, visible: (layer: unknown) => boolean) {
   let state = { at: start, mode: 0, alpha: 1 };
