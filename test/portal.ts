@@ -225,7 +225,8 @@ function filled(this: void) {
   let last = "";
   setInterval(() => {
     const seen = JSON.stringify({ ...Object.fromEntries([...document.querySelectorAll("select,input,button")].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); return [e.id, { x: b.x + b.width / 2, y: b.y + b.height / 2 }]; })), size: { x: innerWidth, y: innerHeight } });
-    if (document.visibilityState === "visible" && seen !== last) void post("/where", JSON.parse(last = seen));
+    if (document.visibilityState !== "visible") last = ""; // Another tab says where its own parts are.
+    else if (seen !== last) void post("/where", JSON.parse(last = seen));
   }, 100);
 }
 
