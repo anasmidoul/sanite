@@ -1,19 +1,21 @@
 // How AI programs come in to "salud serve", and what everybody else gets. Without Chrome.
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { request } from "node:http";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { createServer, request } from "node:http";
+import { type AddressInfo, createServer as createSocket } from "node:net";
 import { tmpdir } from "node:os";
 import { mock, test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { forServer, PRODUCTION } from "../src/config.ts";
 import { type ErrorCode, ERRORS, SaludError } from "../src/errors.ts";
+import { claim, socketPath } from "../src/files.ts";
 import { elsewhere, explain, salud } from "../src/mcp.ts";
 import { Door, hasKey, newKey } from "../src/oauth.ts";
-import { isFar } from "../src/proxy.ts";
+import { isFar, openProxy } from "../src/proxy.ts";
 import { serveCommand, serveHttp, WindowLink } from "../src/serve.ts";
-import { fake } from "./harness.ts";
+import { fake, until } from "./harness.ts";
 
 const CLAUDE = "https://claude.ai/api/mcp/auth_callback", ORIGIN = "https://mine.example";
 const verifier = randomBytes(32).toString("base64url"), challenge = createHash("sha256").update(verifier).digest("base64url");
@@ -167,9 +169,17 @@ test("over http: what is refused before anything reads it", async () => {
     assert.equal((await typed("wrong", "1.1.1.1")).status, 403);
     assert.equal((await typed(key, "1.1.1.1")).status, 429);
     assert.equal((await typed(key, "2.2.2.2")).status, 303);
+    // A stranger with many addresses does not lock the owner out.
+    for (let i = 0; i < 101; i++) assert.equal((await typed("wrong", `2001:db8::${i}`)).status, 403);
+    assert.equal((await typed(key, "2.2.2.2")).status, 303);
+    // Who sends a stranger's link to the owner gets the same page, so it says so to every program, before the key.
+    for (const [lang, words] of [["es", "Si alguien te ha enviado este enlace, cierra la página"], ["ca", "Si algú t'ha enviat aquest enllaç, tanca la pàgina"], ["en", "If somebody sent you this link, close the page"]] as const) {
+      const { text } = await http(port, `/authorize?${form("")}&lang=${lang}`);
+      assert.ok(text.includes(words) && text.indexOf(words) < text.indexOf('name="key"'), lang);
+    }
     const seen = new Set<number>();
-    for (let i = 0; i < 7; i++) for (const { status } of await Promise.all(Array.from({ length: 100 }, () => http(port, "/", { headers: { "x-forwarded-for": "3.3.3.3" } })))) seen.add(status);
-    assert.deepEqual([...seen], [404, 429]);
+    for (let i = 0; i < 7; i++) for (const { status } of await Promise.all(Array.from({ length: 100 }, () => http(port, `/window/${"a".repeat(43)}/do`, { method: "POST", headers: { "x-forwarded-for": "3.3.3.3" } })))) seen.add(status);
+    assert.deepEqual([...seen], [410, 429]);
   } finally { await stop(); rmSync(base, { recursive: true }); }
 });
 
@@ -194,8 +204,55 @@ test("a link to the window: ten minutes, one browser, one link", async () => {
   } finally { mock.timers.reset(); }
 });
 
+/** A session process that only notes what it is told. */
+async function session(base: string) {
+  const told: string[] = [];
+  claim(base);
+  const server = createSocket((s) => { s.on("error", () => {}).on("data", (d) => { told.push(String(d)); if (String(d) === "logout\n") s.end('{"ok":true,"data":{"lmsLogout":null}}'); }); });
+  await new Promise<void>((resolve) => { server.listen(socketPath(base), resolve); });
+  chmodSync(socketPath(base), 0o600);
+  return { told, close: () => server.close() };
+}
+
+test("what is typed while the line to the window is cut is not taken as done", async () => {
+  const base = mkdtempSync("/tmp/salud-"), { told, close } = await session(base);
+  const links = new WindowLink(forServer({ ...PRODUCTION, serveBase: base }), ORIGIN), link = links.link(true)!, token = link.split("/").at(-1)!;
+  try {
+    const cookie = (await links.answer(new Request(link, { method: "POST" }), token, undefined)).headers.get("set-cookie")!.split(";")[0]!;
+    const does = async () => (await links.answer(new Request(link, { method: "POST", headers: { cookie }, body: '[{"k":"type","back":0,"text":"x"}]' }), token, "do")).status;
+    assert.equal(await does(), 409, "before there is one");
+    const live = await links.answer(new Request(link, { headers: { cookie } }), token, "live");
+    assert.equal(await does(), 204);
+    await until(() => told.join("").includes('"x"'));
+    await live.body!.cancel();
+    await new Promise((r) => { setTimeout(r, 200); });
+    assert.equal(await does(), 409);
+  } finally { links.close(); close(); rmSync(base, { recursive: true }); }
+});
+
+test("a new key ends the window and the session too, although another process makes it", async () => {
+  const base = mkdtempSync("/tmp/salud-"), closed = mock.method(WindowLink.prototype, "close");
+  newKey(base);
+  const { stop } = await serveHttp(forServer({ ...PRODUCTION, ...fake, serveBase: base }), { url: ORIGIN, host: "127.0.0.1", port: 0 }), { told, close } = await session(base);
+  try {
+    await new Promise((r) => { setTimeout(r, 1_500); });
+    assert.deepEqual([told, closed.mock.callCount()], [[], 0]);
+    newKey(base);
+    await until(() => told.includes("logout\n"), 5_000);
+    assert.equal(closed.mock.callCount(), 1);
+  } finally { closed.mock.restore(); await stop(); close(); rmSync(base, { recursive: true }); }
+});
+
+test("a site that answers with a strange number ends nothing", { timeout: 10_000 }, async () => {
+  const odd = createSocket((s) => { s.on("error", () => {}).once("data", () => s.end("HTTP/1.1 099 x\r\nContent-Length: 0\r\n\r\n")); }), good = createServer((_, response) => { response.end("ok"); });
+  await Promise.all([odd, good].map((s) => new Promise<void>((resolve) => { s.listen(0, "127.0.0.1", resolve); })));
+  const at = [odd, good].map((s) => `127.0.0.1:${(s.address() as AddressInfo).port}`), proxy = await openProxy({ near: at, far: false });
+  try { assert.deepEqual([(await http(proxy, `http://${at[0]}/`)).status, (await http(proxy, `http://${at[1]}/`)).text], [403, "ok"]); } finally { odd.close(); good.close(); good.closeAllConnections(); }
+});
+
 test("a session on a server never lasts longer than the portals keep one, and has a folder of its own", () => {
-  const { totalMs, idleMs, base, remote } = forServer(PRODUCTION);
+  const { totalMs, idleMs, base, remote, localBase } = forServer(PRODUCTION);
+  assert.equal(localBase, process.platform === "darwin" ? PRODUCTION.base : base); // Where both remember a booking.
   assert.deepEqual([totalMs, idleMs, remote], [60 * 60_000, 15 * 60_000, { near: [], far: true }]);
   assert.notEqual(base, PRODUCTION.base);
 });

@@ -60,6 +60,7 @@ export class Door {
   #key: string | undefined;
   #codes = new Map<string, Code>();
   #access = new Map<string, { program: string; until: number }>();
+  onNewKey: () => void = () => {};
 
   constructor(base: string, origin: string) {
     this.#base = base;
@@ -69,17 +70,18 @@ export class Door {
       const { key, programs } = JSON.parse(readFileSync(`${base}/programs.json`, "utf8")) as { key: string; programs: Record<string, Program> };
       [this.#key, this.#programs] = [key, programs];
     } catch { /* the first start */ }
-    this.#sameKey();
+    this.look();
   }
 
-  /** Looks at the file each time, because "salud serve key" can have changed it. */
-  #sameKey(): string | undefined {
+  /** Looks at the file each time, because "salud serve key" can have changed it. Then everybody is out. */
+  look(): string | undefined {
     const key = keyOf(this.#base);
     if (key !== this.#key) {
       this.#key = key;
       this.#programs = {};
       this.#codes.clear();
       this.#access.clear();
+      this.onNewKey();
     }
     return key;
   }
@@ -104,7 +106,7 @@ export class Door {
   }
 
   async verifyAccessToken(token: string): Promise<AuthInfo> {
-    this.#sameKey();
+    this.look();
     const found = this.#access.get(hash(token));
     if (!found || found.until < Date.now()) throw new OAuthError(OAuthErrorCode.InvalidToken, "This token is not valid, or not any more.");
     return { token, clientId: found.program, scopes: ["salud"], expiresAt: Math.floor(found.until / 1000), resource: new URL(this.#resource) };
@@ -138,7 +140,7 @@ export class Door {
     if (!form) return page();
     if (form.has("no")) return back({ error: "access_denied" });
     if (wrong(false)) return page("many", 429);
-    const key = this.#sameKey();
+    const key = this.look();
     // The key is compared as hashes of the same length, in the same time whatever is wrong with it.
     if (!key || !same(hash(get("key").trim().toLowerCase()), key)) return page(wrong(true) ? "many" : "key", 403);
     const code = random();
@@ -150,7 +152,7 @@ export class Door {
   #isOurs(asked: URLSearchParams) { return asked.getAll("resource").every((r) => r.replace(/\/$/, "") === this.#resource); }
 
   async token(request: Request): Promise<Response> {
-    this.#sameKey();
+    this.look();
     const form = new URLSearchParams(await request.text()), get = (name: string) => form.get(name) ?? "";
     if (!this.#isOurs(form)) return no("invalid_target", "This server gives tokens only for itself.");
     if (get("grant_type") === "authorization_code") {

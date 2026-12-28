@@ -333,7 +333,8 @@ export function salud(options: Options, links?: Links): () => McpServer {
       return { outcome: "closed", ...(lmsLogout === false ? { warning: "Chrome is closed and its data is deleted, but the site's own logout could not be confirmed. Tell the patient." } : {}) };
     }, false);
     tool<{ away?: boolean }>("show_window", away ? "Gives you a link where the patient sees and uses the Chrome window, if they have to do or see something in it. Write it in the chat, exactly as it is. An earlier link no longer works then. With \"away\": closes the window for them." : "Brings the hidden Chrome window into sight, if the patient has to do or see something in it. With \"away\": hides it again.", { away: { type: "boolean" } }, [], async (get, { away: hide }) => {
-      if (!starting) await get(hide ? "ai window away" : "ai window"); // While they log in, it is in sight anyway.
+      // While they log in, it is in sight anyway. Only that process knows whether they still do.
+      await get(hide ? "ai window away" : "ai window").catch((error: unknown) => { if (!starting || codeOf(error) !== "login_unfinished" || (hide && !links)) throw error; });
       if (hide) links?.close();
       return { outcome: hide ? "hidden" : links ? "ready" : "in front", ...(links && !hide ? { link: links.link(true), next: "Write this link in the chat now, exactly as it is. The patient tells you when they are done. While you read something, they have to wait, and once you have read it, their window closes." } : {}) };
     });
@@ -376,11 +377,11 @@ export function salud(options: Options, links?: Links): () => McpServer {
       (get, input) => slots(get, `slots ${input.id}${input.day ? ` ${input.day}` : ""}`), false);
     tool<Slot>("prepare_booking", "Chooses exactly one free slot, up to the last button. Books nothing yet: send_booking does. Only for the reason, day and hour that the patient chose. Takes up to three minutes.", slot, ["id", "day", "time"],
       async (get, input) => {
-        const before = hasQuestion(options.base);
+        const before = hasQuestion(options);
         try {
           return await slots(get, `book ${input.id} ${input.day} ${input.time}`);
         } catch (error) {
-          if (before || !hasQuestion(options.base)) throw error;
+          if (before || !hasQuestion(options)) throw error;
           const now = codeOf(error) === "blocked"
             ? "The slot may be on screen in the Chrome window. The tool could not check whose record is open now. Ask them to check the person and the slot there: only if both are right may they send it. Otherwise they must leave that page."
             : "The tool tries to take the slot off the screen then. If it is still there, the patient must not send it, but leave that page.";
@@ -388,7 +389,7 @@ export function salud(options: Options, links?: Links): () => McpServer {
         }
       }, false);
     /** Whether the booking in question is on the older site, whose visits LMS's agenda can leave out. */
-    const older = () => hasQuestion(options.base) && readQuestion(options.base).older;
+    const older = () => hasQuestion(options) && readQuestion(options).older;
     const outcome = async (get: (command: AiCommand) => Promise<unknown>, asked: `ai book send ${number}-${string}` | "ai book check") => {
       let shown = "";
       const site = older();
@@ -402,7 +403,7 @@ export function salud(options: Options, links?: Links): () => McpServer {
         if (codeOf(error) === "booking_unknown") {
           const { visits, whole, site: list, ...rest } = (await get("ai book agenda")) as Unnamed<Agenda>;
           return {
-            ...rest, outcome: "unknown", preparedAt: readQuestion(options.base).time, meaning: "UNKNOWN: a visit was prepared before, and nobody knows what became of it. This does NOT mean that nothing is booked. \"preparedAt\" is when that was, not the day of the visit.",
+            ...rest, outcome: "unknown", preparedAt: readQuestion(options).time, meaning: "UNKNOWN: a visit was prepared before, and nobody knows what became of it. This does NOT mean that nothing is booked. \"preparedAt\" is when that was, not the day of the visit.",
             upcoming: deepClean(visits), ...(whole ? {} : { warning: "PARTIAL: La Meva Salut has more upcoming visits than these." }), ...(list ? { bookingSite: list === "unread" ? SITE.unread : deepClean(list) } : {}),
             next: "Show the patient these visits in one or two lines, say when that booking was prepared, and ask only this: did that visit get booked? They know it if they see it here, or if their centre told them. Then call settle_booking with their answer, and go on with what they wanted. If they do not know, do not settle it: they call their centre. If it was for another person, only that person's record can show it.",
           };

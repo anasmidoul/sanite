@@ -1,5 +1,6 @@
 import type { Socket } from "node:net";
 import type { Chrome } from "./chrome.ts";
+import { SaludError } from "./errors.ts";
 
 /**
  * On a server nobody sees the Chrome window, so the person gets it as pictures, and what they tap and type goes back. One person looks at a time.
@@ -101,6 +102,8 @@ function glass(query: Query) {
   return true;
 }
 
+interface Tab { url: string; ear?: string; ask?: Shown & { k: "ask" } }
+
 export class Live {
   #chrome: Chrome;
   /** The person may look now: while they log in, and after that only when they are asked to. */
@@ -111,8 +114,15 @@ export class Live {
   /** The tool sent the person to the window while it was reading. */
   #called = false;
   #viewer: Socket | undefined;
-  /** Tabs, in the order in which they opened, with their address, which stays here. */
-  #tabs = new Map<string, string>();
+  /**
+   * Tabs, in the order in which they opened, with their address, which stays here. A page that asks something with a window of the browser stands still, and only a session
+   * that heard the question can answer it. So each tab has one that stays and does nothing but listen ("ear"), whoever else comes and goes. "ask": the question that is open there.
+   */
+  #tabs = new Map<string, Tab>();
+  /** How often a tab went to another page. */
+  moves = 0;
+  /** What the person did while the tool looked whether they are in. */
+  #held: Done[] = [];
   #tab: string | undefined;
   #session: string | undefined;
   #world: number | undefined;
@@ -141,20 +151,40 @@ export class Live {
   /** Chrome sometimes answers one of these late or never, for example if the page gets another size in the middle of it, or asks something. What comes next does not wait for that. */
   async #input(method: string, params: object, ms = 400, then?: (answer: any) => void) { await Promise.race([this.#send(method, params).then(then), new Promise((r) => { setTimeout(r, ms).unref(); })]); }
 
-  #heard(method: string, params: any, session: string | undefined) {
+  async #listen(targetId: string, tab: Tab) {
+    tab.ear = (await this.#chrome.send("Target.attachToTarget", { targetId, flatten: true })).sessionId as string;
+    await this.#chrome.send("Page.enable", {}, tab.ear);
+  }
+
+  #heard(method: string, params: any, session: string | undefined): boolean {
+    const [id, heard] = [...this.#tabs].find(([, t]) => t.ear && t.ear === session) ?? [];
     if (method === "Target.targetCreated" || method === "Target.targetInfoChanged") {
       const { targetId, type, url } = params.targetInfo;
-      if (type !== "page") return;
-      const fresh = !this.#tabs.has(targetId);
-      this.#tabs.set(targetId, url);
-      if (fresh) { this.#place(); void this.#then(() => this.#watch(targetId)); } // A login can open a tab of its own, and that is then the one to look at.
+      if (type !== "page") return false;
+      const known = this.#tabs.get(targetId), tab: Tab = known ?? { url };
+      tab.url = url;
+      if (known) return false;
+      this.#tabs.set(targetId, tab);
+      void this.#listen(targetId, tab).catch(() => {});
+      this.#place();
+      void this.#then(() => this.#watch(targetId)); // A login can open a tab of its own, and that is then the one to look at.
     } else if (method === "Target.targetDestroyed" && this.#tabs.delete(params.targetId)) {
       this.#place();
       if (params.targetId === this.#tab) void this.#then(() => this.#watch([...this.#tabs.keys()].at(-1)));
-    } else if (session === undefined || session !== this.#session) return;
+    } else if (heard) {
+      if (method === "Page.frameNavigated" || method === "Page.navigatedWithinDocument") this.moves++;
+      else if (method === "Page.javascriptDialogOpening") {
+        heard.ask = { k: "ask", type: params.type, message: params.message, value: params.defaultPrompt ?? "" };
+        if (id === this.#tab && !this.#resting) this.#tell(heard.ask);
+      } else if (method === "Page.javascriptDialogClosed") {
+        delete heard.ask;
+        if (id === this.#tab) { this.#tell({ k: "asked" }); void this.#then(() => this.#watch(id)); this.#soon(); }
+      }
+      return true;
+    } else if (session === undefined || session !== this.#session) return false;
     else if (method === "Page.screencastFrame") {
       const seen = () => void this.#send("Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
-      if (params.data === this.#last) return seen(); // Taking the sharp picture causes one too.
+      if (params.data === this.#last) return seen(), true; // Taking the sharp picture causes one too.
       // These are for what moves. They have half of the sharpness that a phone can show, so once the page stands still a better one is taken.
       const moves = Date.now() - this.#changed < 150;
       [this.#last, this.#changed] = [params.data, Date.now()];
@@ -164,9 +194,12 @@ export class Live {
       this.#world = undefined;
       this.#address = params.frame.url;
       this.#place();
-    } else if (method === "Page.javascriptDialogOpening") this.#tell({ k: "ask", type: params.type, message: params.message, value: params.defaultPrompt ?? "" });
-    else if (method === "Page.javascriptDialogClosed") { this.#tell({ k: "asked" }); this.#soon(); }
+    }
+    return session !== undefined;
   }
+
+  /** The question that is open in the tab that the person sees. */
+  get #question() { return this.#tabs.get(this.#tab ?? "")?.ask; }
 
   /** Which page the person looks at. Only the name of the site leaves this process. */
   #place() {
@@ -178,11 +211,11 @@ export class Live {
   #soon() { this.#looking ??= setTimeout(() => { this.#looking = undefined; void this.#look().catch(() => {}); }, 120); }
 
   async #look(): Promise<void> {
-    if (!this.#session || this.#chrome.dialog) return;
+    if (!this.#session || this.#question) return;
     if (this.#viewer?.writableNeedDrain) return this.#soon();
     // Not beside a tap: while Chrome takes it, it puts the finger at half of the distance.
     await this.#then(async () => {
-      if (this.#session && !this.#chrome.dialog) await this.#input("Page.captureScreenshot", { format: "jpeg", quality: 70, optimizeForSpeed: true }, 2_000, ({ data }) => this.#tell({ k: "frame", data }));
+      if (this.#session && !this.#question) await this.#input("Page.captureScreenshot", { format: "jpeg", quality: 70, optimizeForSpeed: true }, 2_000, ({ data }) => this.#tell({ k: "frame", data }));
     });
     this.#tell({ k: "fields", fields: (await this.#ask<Field[]>({ op: "fields" }).catch(() => undefined)) ?? [] });
   }
@@ -201,14 +234,15 @@ export class Live {
   }
 
   async #watch(tab: string | undefined) {
-    if (tab !== this.#tab) await this.#leave();
+    if (tab !== this.#tab) { await this.#leave(); this.#tell({ k: "asked" }); } // What the other tab asks is told again there.
     this.#tab = tab;
     if (!tab || !this.#viewer || !this.#open || this.#resting || this.#session) return;
     await this.#chrome.send("Target.activateTarget", { targetId: tab }).catch(() => {});
-    this.#session = (await this.#chrome.send("Target.attachToTarget", { targetId: tab, flatten: true })).sessionId as string;
-    this.#address = this.#tabs.get(tab) ?? "";
+    this.#address = this.#tabs.get(tab)?.url ?? "";
     this.#last = "";
     this.#place();
+    if (this.#question) return this.#tell(this.#question); // Until that is answered the page says nothing to anybody. Then this comes again.
+    this.#session = (await this.#chrome.send("Target.attachToTarget", { targetId: tab, flatten: true })).sessionId as string;
     await this.#send("Page.enable");
     await this.#send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await this.#send("Page.setInterceptFileChooserDialog", { enabled: true }); // That window would open where nobody sees it.
@@ -222,32 +256,38 @@ export class Live {
     await this.#send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: 2 * w, maxHeight: 2 * h });
   }
 
-  /** The one who looks from now on. */
-  connect(socket: Socket, refuse: () => void) {
-    if (!this.#open) return refuse();
+  /** The one who looks from now on. "first": what they already did. */
+  connect(socket: Socket, first: string) {
+    if (!this.#open) return void socket.destroy();
     this.#viewer?.destroy();
     this.#viewer = socket;
     let input = "";
-    socket.on("data", (chunk: string) => {
+    const take = (chunk: string) => {
       input += chunk;
       const lines = input.split("\n");
       input = lines.pop()!;
       if (input.length > 20_000) return socket.destroy();
       for (const line of lines) { const done = doneOf(line); if (done) { this.onUse(); this.#do(done); } }
-    }).once("close", () => { if (this.#viewer === socket) { this.#viewer = undefined; void this.#then(async () => { if (!this.#chrome.dialog) await this.#leave(); }); } });
+    };
+    socket.on("data", take).once("close", () => { if (this.#viewer === socket) { this.#viewer = undefined; void this.#then(() => this.#leave()); } });
     this.#place();
-    if (this.#resting) this.#tell({ k: "rest" });
+    if (this.#resting && !this.#login) this.#tell({ k: "rest" });
     void this.#then(async () => {
-      // Only the one who heard a question of the browser can answer it, and the page stands still until then.
-      const { dialog } = this.#chrome;
-      if (dialog && this.#session) return this.#tell({ k: "ask", ...dialog, value: "" });
       await this.#leave();
       await this.#watch(this.#tab ?? [...this.#tabs.keys()].at(-1));
     });
+    take(first);
   }
 
   #do(done: Done) {
-    if (done.k === "answer") return void this.#chrome.answer(done.yes, this.#session, done.text); // Everything else waits for this.
+    if (done.k === "answer") { // Everything else waits for this.
+      const tab = this.#tabs.get(this.#tab ?? "");
+      if (!tab?.ask || this.#resting) return;
+      delete tab.ask;
+      return void this.#chrome.send("Page.handleJavaScriptDialog", { accept: done.yes, promptText: done.text }, tab.ear).catch(() => {});
+    }
+    // Later, when they are in, the tool goes to other pages, and what was meant for one could do something else on the next.
+    if (this.#resting && this.#login && done.k !== "size") return void this.#held.push(done);
     void this.#then(async () => {
       if (done.k === "size") { if (done.w === this.#size.w && done.h === this.#size.h) return; this.#size = { w: done.w, h: done.h }; if (this.#session) { await this.#shape(); await this.#ask({ op: "focus" }); } return; }
       if (done.k === "tab" || done.k === "shut") {
@@ -293,24 +333,32 @@ export class Live {
     if (tab) await this.#then(() => this.#watch(tab));
   }
 
-  /** The tool reads: the page is as wide as it knows it, and nobody touches it meanwhile. */
-  async rest() {
+  /**
+   * The tool reads: the page is as wide as it knows it, and nobody touches it meanwhile. "tab": where it goes in. If that page asks something, the person answers it
+   * first, and not the tool. Undefined: the tool is in already, so it knows what the page asks.
+   */
+  async rest(tab?: string) {
+    const asks = () => { if (tab && this.#tabs.get(tab)?.ask) throw new SaludError("blocked"); };
+    asks();
     if (this.#resting) return;
     this.#resting = true;
     this.#called = false;
-    this.#tell({ k: "rest" });
+    if (!this.#login) this.#tell({ k: "rest" }); // While they log in it is short, and what they type waits: a word would only close the keyboard of their phone.
     await this.#then(async () => {
       if (!this.#session) return;
       await this.#leave();
       await new Promise((r) => { setTimeout(r, 300); }); // The page takes its other form.
     });
+    asks(); // Their last tap can have brought it.
   }
   /** If it read what it wanted, the person need not look any more, unless it called them. */
   async wake(read: boolean) {
     if (!this.#resting) return;
     if (read && !this.#called) return this.end();
     this.#resting = false;
-    await this.#then(() => this.#watch(this.#tab));
+    const back = this.#then(() => this.#watch(this.#tab));
+    for (const done of this.#held.splice(0)) this.#do(done);
+    await back;
   }
 
   /** The person is in, or is no longer needed. */
@@ -318,6 +366,7 @@ export class Live {
     this.#open = this.#resting = false;
     this.#tell({ k: "end", why: this.#login ? "in" : "over" });
     this.#login = false;
+    this.#held = [];
     this.#viewer?.end();
     this.#viewer = undefined;
     await this.#then(() => this.#leave());

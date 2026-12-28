@@ -59,14 +59,20 @@ export class WindowLink {
     this.#link = undefined;
   }
 
+  /** Whether this comes from the browser that opened the link. */
+  isMine(request: Request, token: string): boolean {
+    const cookie = /(?:^|; )__Secure-window=([\w-]+)/.exec(request.headers.get("cookie") ?? "")?.[1], link = this.#link;
+    return Boolean(link?.cookie && cookie && same(token, link.token) && same(cookie, link.cookie));
+  }
+
   async answer(request: Request, token: string, what: string | undefined): Promise<Response> {
     const lang = langOf(request), link = this.#link;
     if (!link || !same(token, link.token) || link.until < Date.now()) return what ? new Response(null, { status: 410 }) : messagePage(lang, "gone", 410);
-    const cookie = /(?:^|; )__Secure-window=([\w-]+)/.exec(request.headers.get("cookie") ?? "")?.[1];
-    const mine = link.cookie !== undefined && cookie !== undefined && same(cookie, link.cookie);
+    const mine = this.isMine(request, token);
     if (!what && request.method === "POST" && !link.cookie) {
       link.cookie = randomBytes(32).toString("base64url");
-      return new Response(null, { status: 303, headers: { location: `/window/${token}`, "set-cookie": `__Secure-window=${link.cookie}; Path=/window/${token}; Max-Age=${WINDOW_MS / 1000}; HttpOnly; Secure; SameSite=Strict` } });
+      // Not "Strict": then the link in the chat, tapped once more, would come without it. A page of another site can still send nothing with it.
+      return new Response(null, { status: 303, headers: { location: `/window/${token}`, "set-cookie": `__Secure-window=${link.cookie}; Path=/window/${token}; Max-Age=${WINDOW_MS / 1000}; HttpOnly; Secure; SameSite=Lax` } });
     }
     if (!what) return mine ? windowPage(lang) : link.cookie ? messagePage(lang, "taken", 403) : doorPage(lang);
     if (!mine) return new Response(null, { status: 403 });
@@ -74,7 +80,7 @@ export class WindowLink {
     if (what === "end" && request.method === "POST") { this.close(); return new Response(null, { status: 204 }); }
     if (what !== "do" || request.method !== "POST") return new Response(null, { status: 405 });
     const given: unknown = await request.json().catch(() => null);
-    if (!Array.isArray(given) || given.length > 50 || !link.socket) return new Response(null, { status: link.socket ? 400 : 409 });
+    if (!Array.isArray(given) || given.length > 50 || !link.socket || link.socket.destroyed) return new Response(null, { status: link.socket?.destroyed === false ? 400 : 409 });
     const done = given.map((g) => doneOf(JSON.stringify(g)));
     if (done.includes(undefined)) return new Response(null, { status: 400 });
     link.socket.write(done.map((d) => `${JSON.stringify(d)}\n`).join(""));
@@ -137,7 +143,7 @@ export async function serveHttp(options: Options, { url, host, port }: Serve): P
   const gate = requireBearerAuth({ verifier: door, requiredScopes: ["salud"], expectedResource: resource, resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(resource) });
   // An answer can take minutes, and some tunnels cut a line that is quiet for so long: so it is always a stream, with a sign of life.
   const mcp = createMcpHandler(salud(options, link), { responseMode: "sse", keepAliveMs: 15_000, maxRequestBodySize: LARGEST_BODY, onerror: () => {}, logger: { debug() {}, warn() {} } });
-  const all = limiter(600, 60_000), wrongKeys = limiter(5, 15 * 60_000), everyWrongKey = limiter(100, 60 * 60_000);
+  const all = limiter(600, 60_000), wrongKeys = limiter(5, 15 * 60_000);
   /** The calls that run, so that a program of the older protocol can cancel one: it says so in another request. */
   const running = new Map<string, AbortController>();
 
@@ -160,13 +166,14 @@ export async function serveHttp(options: Options, { url, host, port }: Serve): P
   const route = async (request: Request, who: string, gone: AbortController): Promise<Response> => {
     const { pathname } = new URL(request.url), post = request.method === "POST";
     if (pathname === "/mcp") return serveMcp(request, gone);
-    if (all(who)) return new Response(null, { status: 429, headers: { "retry-after": "60" } });
+    const [, token, what] = /^\/window\/([\w-]{43})(?:\/(live|do|end))?$/.exec(pathname) ?? [];
+    // A finger that scrolls sends more than any limit for strangers allows.
+    if (!(token && link.isMine(request, token)) && all(who)) return new Response(null, { status: 429, headers: { "retry-after": "60" } });
     const known = oauthMetadataResponse(request, metadata);
     if (known) return known;
     if (pathname === "/register" && post) return door.register(request);
     if (pathname === "/token" && post) return door.token(request);
-    if (pathname === "/authorize" && ["GET", "POST"].includes(request.method)) return door.authorize(request, langOf(request), (failed) => [wrongKeys(who, failed), everyWrongKey("", failed)].includes(true));
-    const [, token, what] = /^\/window\/([\w-]{43})(?:\/(live|do|end))?$/.exec(pathname) ?? [];
+    if (pathname === "/authorize" && ["GET", "POST"].includes(request.method)) return door.authorize(request, langOf(request), (failed) => wrongKeys(who, failed));
     if (token && ["GET", "POST"].includes(request.method)) return link.answer(request, token, what);
     return messagePage(langOf(request), "nothing", 404);
   };
@@ -196,10 +203,14 @@ export async function serveHttp(options: Options, { url, host, port }: Serve): P
     }
   });
   server.maxConnections = 200;
+  // "salud serve key" is another process. Whoever saw the old key must not keep the window or the session either.
+  door.onNewKey = () => { link.close(); void ask("logout", options).catch(() => {}); };
+  const looks = setInterval(() => door.look(), 1_000).unref();
   await new Promise<void>((resolve, reject) => { server.once("error", reject).listen(port, host, resolve); });
   return {
     port: (server.address() as { port: number }).port,
     async stop() {
+      clearInterval(looks);
       link.close();
       await ask("logout", options).catch(() => {}); // Also a login that still waits.
       server.closeAllConnections();

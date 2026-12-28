@@ -73,7 +73,7 @@ describe("booking step by step", { concurrency: 3 }, () => {
     assert.equal(left.code, 15, left.text);
     // While an earlier booking is open, that sentence would read like the answer about it.
     for (const key of ["", "\x03"]) {
-      const open = await talk({}, "slots", [[REASON, key]], "Stopped.", (w) => openQuestion(w.base));
+      const open = await talk({}, "slots", [[REASON, key]], "Stopped.", (w) => openQuestion(w.options));
       assert.doesNotMatch(open.text, /booked nothing/);
     }
   });

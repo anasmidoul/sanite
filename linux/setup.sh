@@ -3,7 +3,7 @@
 #   sudo sh linux/setup.sh https://my-server.example.ts.net          the real one, for yourself alone
 #   sudo sh linux/setup.sh https://my-server.example.ts.net --demo   the invented portal, to try the link
 # It listens at 127.0.0.1:8787 only. The https in front of it is yours to set up: a tunnel or a web server on this machine.
-# To remove it: systemctl disable --now salud; rm -rf /opt/salud /var/lib/salud /etc/systemd/system/salud.service; userdel salud
+# To remove it: systemctl disable --now salud; rm -rf /opt/salud /var/lib/salud /etc/systemd/system/salud.service /etc/apt/apt.conf.d/52salud; userdel salud
 set -eu
 
 main() {
@@ -17,17 +17,23 @@ main() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
   # urw-base35 and liberation: without them the pages of a report lack letters. The tool then refuses to show them.
-  apt-get install -qy --no-install-recommends ca-certificates curl xz-utils xvfb xauth poppler-utils procps fonts-liberation fonts-dejavu-core fonts-urw-base35
+  apt-get install -qy --no-install-recommends ca-certificates curl xz-utils xvfb xauth poppler-utils procps unattended-upgrades fonts-liberation fonts-dejavu-core fonts-urw-base35
   case $(uname -m) in
     x86_64)
       node=x64 sum=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
       if [ ! -x /opt/google/chrome/chrome ]; then
         curl -fsSL https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o /tmp/chrome.deb
-        apt-get install -qy /tmp/chrome.deb # It brings its own source for updates.
+        apt-get install -qy /tmp/chrome.deb # It brings its own source for updates, which Ubuntu does not take from by itself.
         rm /tmp/chrome.deb
       fi ;;
     *) stop "Google publishes Chrome for Linux on x86-64 processors only." ;;
   esac
+
+  cat > /etc/apt/apt.conf.d/52salud <<APT
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Origins-Pattern:: "origin=Google LLC,archive=stable";
+APT
 
   systemctl stop salud 2> /dev/null || true
   id salud > /dev/null 2>&1 || useradd --system --home-dir /var/lib/salud --shell /usr/sbin/nologin salud
@@ -69,8 +75,8 @@ TimeoutStopSec=45
 # Health data must not reach the disk in other ways.
 MemorySwapMax=0
 LimitCORE=0
-# Two gigabytes hold one Chrome. A page that wants more ends the session, not the machine.
-MemoryMax=2500M
+# One Chrome needs less than one gigabyte. A page that wants more ends the session, not the machine.
+MemoryMax=75%
 TasksMax=600
 # The tool itself lets Chrome reach no address near this machine. This is a second wall, which also holds if Chrome itself is broken into.
 IPAddressAllow=localhost

@@ -101,6 +101,15 @@ describe("the engine for other regions", { concurrency: 2 }, () => {
     assert.match(p.out, /== The site said ==\nServicio no disponible\n== The page ==[^]*Visto/);
   }));
 
+  test("tells what stands in a field, but no code", () => world({
+    "appointments.html": '<h1>Citas</h1><label>Centro <input value="CAP Inventado"></label><label>Código recibido por SMS <input value="482913"></label><input placeholder="Escríbelo aquí" autocomplete="one-time-code" value="573920"><input placeholder="Seis cifras" id="txtOtp" value="684031">',
+  }, async (w) => {
+    const { out } = await w.page("open", "appointments");
+    assert.match(out, /write Centro = CAP Inventado\]/);
+    assert.equal(out.match(/filled in, and not shown/g)?.length, 3, out);
+    assert.doesNotMatch(out, /482913|573920|684031/);
+  }));
+
   test("reads a document in a new tab, in a tab made by the page, inside the page, and as a file", () => {
     const paper = pdf([TABLE]);
     return world({

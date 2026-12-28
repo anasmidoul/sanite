@@ -9,6 +9,7 @@ const TEXTS = {
     gives: (site: string) => `Si sigues, ${site} podrá usarlo desde este ordenador tuyo:`,
     list: ["Leerá lo que le pidas: medicación, visitas, informes. La empresa de esa IA recibe todo lo que lee.", "Puede pedir y anular visitas de verdad. Antes tiene que preguntarte si estás seguro.", "Tú entras a mano en tu portal cada vez, en una ventana que se abre con un enlace. No se guarda nada de lo que escribes, y al cerrar la sesión se borra todo."],
     local: "Un programa del ordenador donde estás ahora pide entrar. Sigue solo si lo acabas de poner en marcha tú.",
+    mine: "Sigue solo si acabas de añadir este conector tú, en tu propia cuenta. Si alguien te ha enviado este enlace, cierra la página: podría leer tus datos.",
     key: "Clave de acceso", where: "La que mostró salud serve la primera vez.", go: "Conectar", no: "No conectar",
     problem: { key: "Esa clave no es correcta.", many: "Demasiados intentos. Espera un cuarto de hora." },
     demo: "PRUEBA CON UN PORTAL INVENTADO. No escribas aquí ningún dato tuyo.",
@@ -28,6 +29,7 @@ const TEXTS = {
     gives: (site: string) => `Si continues, ${site} podrà fer-lo servir des d'aquest ordinador teu:`,
     list: ["Llegirà el que li demanis: medicació, visites, informes. L'empresa d'aquesta IA rep tot el que llegeix.", "Pot demanar i anul·lar visites de debò. Abans t'ha de preguntar si n'estàs segur.", "Tu entres a mà al teu portal cada vegada, en una finestra que s'obre amb un enllaç. No es desa res del que escrius, i en tancar la sessió s'esborra tot."],
     local: "Un programa de l'ordinador on ets ara demana entrar. Continua només si l'acabes d'engegar tu.",
+    mine: "Continua només si acabes d'afegir aquest connector tu, al teu propi compte. Si algú t'ha enviat aquest enllaç, tanca la pàgina: podria llegir les teves dades.",
     key: "Clau d'accés", where: "La que va mostrar salud serve la primera vegada.", go: "Connectar", no: "No connectar",
     problem: { key: "Aquesta clau no és correcta.", many: "Massa intents. Espera un quart d'hora." },
     demo: "PROVA AMB UN PORTAL INVENTAT. No hi escriguis cap dada teva.",
@@ -47,6 +49,7 @@ const TEXTS = {
     gives: (site: string) => `If you go on, ${site} can use it on this computer of yours:`,
     list: ["It reads what you ask for: medicines, visits, reports. The company of that AI gets everything it reads.", "It can really book and cancel visits. It must ask you first whether you are sure.", "You log in to your portal by hand each time, in a window that opens with a link. Nothing that you type is kept, and everything is deleted when the session ends."],
     local: "A program on the computer you are using now asks to come in. Go on only if you have just started it yourself.",
+    mine: "Go on only if you added this connector yourself, just now, in your own account. If somebody sent you this link, close the page: they could read your data.",
     key: "Access key", where: "The one that salud serve showed the first time.", go: "Connect", no: "Do not connect",
     problem: { key: "That key is not right.", many: "Too many tries. Wait a quarter of an hour." },
     demo: "A TRIAL WITH AN INVENTED PORTAL. Do not type any data of yours here.",
@@ -102,7 +105,7 @@ export const messagePage = (lang: Lang, which: keyof (typeof TEXTS)["en"]["messa
 export function consentPage(lang: Lang, { site, local, problem, fields }: { site: string; local: boolean; problem?: "key" | "many" | undefined; fields: Record<string, string> }, status: number): Response {
   const t = TEXTS[lang], hidden = (names: Record<string, string>) => Object.entries(names).map(([n, v]) => `<input type="hidden" name="${n}" value="${safe(v)}">`).join("");
   const others = (Object.keys(TEXTS) as Lang[]).filter((l) => l !== lang).map((l) => `<a href="/authorize?${safe(new URLSearchParams({ ...fields, lang: l }).toString())}">${{ es: "Español", ca: "Català", en: "English" }[l]}</a>`).join("");
-  return page(lang, t.title, `<main><nav>${others}</nav><h1>${t.title}</h1><p>${t.what}</p><p>${safe(t.gives("\0")).replace("\0", `<strong>${safe(site)}</strong>`)}</p><ul>${t.list.map((l) => `<li>${l}</li>`).join("")}</ul>${local ? `<p class="bad">${t.local}</p>` : ""}
+  return page(lang, t.title, `<main><nav>${others}</nav><h1>${t.title}</h1><p>${t.what}</p><p>${safe(t.gives("\0")).replace("\0", `<strong>${safe(site)}</strong>`)}</p><ul>${t.list.map((l) => `<li>${l}</li>`).join("")}</ul>${local ? `<p class="bad">${t.local}</p>` : ""}<p class="bad">${t.mine}</p>
 <form method="post" action="/authorize?lang=${lang}">${hidden(fields)}<label for="key">${t.key}</label><input id="key" name="key" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required aria-describedby="where"><small id="where">${t.where}</small>
 ${problem ? `<p class="bad" role="alert">${t.problem[problem]}</p>` : ""}<button class="go">${t.go}</button><button name="no" value="1" formnovalidate>${t.no}</button></form></main>`, { status });
 }

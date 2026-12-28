@@ -18,6 +18,8 @@ export interface Options {
   region?: Region;
   /** Private folder that holds the session. */
   base: string;
+  /** Only for "salud serve", on a Mac: the folder of the other commands, which can be in use too. A booking that may have been sent is remembered for both. */
+  localBase?: string;
   /** The same for "salud serve". It also keeps there which AI programs may come in. */
   serveBase: string;
   chrome: string[];
@@ -88,4 +90,4 @@ export const PRODUCTION: Options = {
 export const forRegion = (options: Options, id: string | undefined): Options => (id === undefined ? options : { ...options, region: options.regions[id]!, startUrl: options.regions[id]!.start });
 
 /** What "salud serve" uses: a session of its own, beside the one of the other commands, that never lasts longer than the portals keep one. */
-export const forServer = (options: Options): Options => ({ ...options, base: options.serveBase, remote: options.remote ?? { near: [], far: true }, totalMs: Math.min(options.totalMs, 60 * 60_000) });
+export const forServer = (options: Options): Options => ({ ...options, base: options.serveBase, localBase: process.platform === "darwin" ? (options.localBase ?? options.base) : options.serveBase, remote: options.remote ?? { near: [], far: true }, totalMs: Math.min(options.totalMs, 60 * 60_000) });

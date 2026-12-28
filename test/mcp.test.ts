@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { connect } from "node:net";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { openQuestion, readQuestion, socketPath } from "../src/files.ts";
+import { closeQuestion, openQuestion, readQuestion, socketPath } from "../src/files.ts";
 import { drawPage } from "../src/pictures.ts";
 import { type Answer, client, fake, Login, raw, read, sleep, until, World } from "./harness.ts";
 import { FILES, type Scenario, SECRET } from "./portal.ts";
@@ -75,6 +75,8 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.equal(first.outcome, "waiting");
       assert.match(first.next, /Call log_in again now/);
       assert.match((await call("list_prescriptions")).content[0]!.text, /has not finished the login/);
+      assert.equal(read(await call("show_window")).outcome, "in front");
+      assert.match((await call("show_window", { away: true })).content[0]!.text, /has not finished the login/);
       const again = call("log_in");
       await w.userLogsIn();
       const { outcome, ownRecord, next } = read(await again);
@@ -171,7 +173,7 @@ describe("AI access", { concurrency: 3 }, () => {
     const without = read(await call("check_booking"));
     assert.match(without.meaning, /The agenda was not read\. This does NOT tell whether anything is booked[^]*No session is open/);
     mkdirSync(w.base, { mode: 0o700 });
-    openQuestion(w.base);
+    openQuestion(w.options);
     assert.equal(read(await call("check_booking")).meaning, without.meaning);
     // Nor when the data of an old session cannot be deleted.
     const old = `${w.base}/new-00000000-0000-4000-8000-000000000000`;
@@ -566,6 +568,15 @@ describe("AI access", { concurrency: 3 }, () => {
       assert.equal(read(await call("drop_booking")).outcome, "unknown");
       await refused({ id, ...SLOT }, /No prepared booking is open/);
       assert.equal(read(await call("prepare_booking", { id, ...SLOT })).needsWords, false);
+      // The other "salud" on this Mac settled that one and prepared its own. So this one must not be sent, and dropping it does not settle theirs.
+      closeQuestion(w.options);
+      const theirs = openQuestion(w.options);
+      await refused({ id, ...SLOT }, /No prepared booking is open/);
+      assert.equal(read(await call("drop_booking")).outcome, "not_booked");
+      assert.equal(readQuestion(w.options).time, theirs);
+      assert.match((await call("prepare_booking", { id, ...SLOT })).content[0]!.text, /not known what became of an earlier booking/);
+      closeQuestion(w.options);
+      assert.equal(read(await call("prepare_booking", { id, ...SLOT })).outcome, "ready");
       const booked = read(await call("send_booking", { ...YES, id, ...SLOT }));
       assert.deepEqual([booked.outcome, presses(), w.portal.scenario.booked], ["booked", 1, [[SLOT.day, SLOT.time]]]);
       assert.match(booked.visit[0], /11:10/);
@@ -624,7 +635,7 @@ describe("AI access", { concurrency: 3 }, () => {
 
   test("asks the patient what became of a booking of an earlier session, and then books", () => world({ older: true, siteVisits: [["2033-01-07", "12:00", "Visita amb el/la treballador/a social"]] }, async (w) => {
     await w.login("yes");
-    openQuestion(w.base, true);
+    openQuestion(w.options, true);
     writeFileSync(`${w.base}/booking`, `${new Date(Date.now() - 7 * 60_000).toISOString()} older`);
     await client(w, async (call) => {
       const { id } = read(await call("list_visit_reasons")).items.find((i: { title: string }) => i.title === "Visita presencial amb el/la metge/ssa de família");
@@ -670,7 +681,7 @@ describe("AI access", { concurrency: 3 }, () => {
       // A session that ends with a booking on screen.
       assert.equal(read(await call("prepare_booking", slot)).outcome, "ready");
       assert.equal((await w.run("logout")).code, 0);
-      assert.ok(Date.now() - Date.parse(readQuestion(w.base).sent!) < 20_000);
+      assert.ok(Date.now() - Date.parse(readQuestion(w.options).sent!) < 20_000);
     });
   }, { copyMs: 4_000 }));
 

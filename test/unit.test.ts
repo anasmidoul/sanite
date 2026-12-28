@@ -5,9 +5,9 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { after, test } from "node:test";
 import { agent } from "../src/agent.ts";
-import { PRODUCTION } from "../src/config.ts";
+import { forServer, PRODUCTION } from "../src/config.ts";
 import { ERRORS, messageOf, SaludError } from "../src/errors.ts";
-import { checkSocket, claim, cleanLeftovers, sessionDir, socketPath } from "../src/files.ts";
+import { checkSocket, claim, cleanLeftovers, closeQuestion, hasQuestion, noteSent, openQuestion, readQuestion, sessionDir, socketPath } from "../src/files.ts";
 import type { Chrome } from "../src/chrome.ts";
 import { LABELS, OLDER_WORDS } from "../src/labels.ts";
 import { isShape, Lms, LOGIN_PATHS, olderTime, placeOf, seenOf, toDay } from "../src/lms.ts";
@@ -271,4 +271,22 @@ test("the code that runs in the page refuses every other site and every login pa
   };
   for (const [origin, path] of [["https://acces.lamevasalut.gencat.cat", "/v2/home"], ["null", "/v2/home"], [PRODUCTION.origin, "/v2/ajuda/entrar"], [PRODUCTION.origin, "/v2/logout"], [PRODUCTION.origin, "/v2"]] as const) assert.deepEqual(at(origin, path), { gone: true });
   assert.throws(() => at(PRODUCTION.origin, "/v2/home")); // It goes on to read the page, and there is none here.
+});
+
+test("salud and salud serve on one Mac know of each other's open booking, also of one from before", { skip: process.platform !== "darwin" }, () => {
+  const here = { ...PRODUCTION, base: fresh(), serveBase: fresh() }, there = forServer(here);
+  const time = openQuestion(there, true);
+  assert.deepEqual(readQuestion(here), { time, older: true, sent: undefined });
+  for (const one of [here, there]) assert.throws(() => openQuestion(one), fails("booking_open"));
+  noteSent(here);
+  assert.ok(readQuestion(there).sent);
+  closeQuestion(here, "2020-01-01"); // Another one than this.
+  assert.ok(hasQuestion(there));
+  // One that an earlier version of "salud serve" left in its own folder. After the first is settled, it is asked too.
+  mkdirSync(there.base, { mode: 0o700 });
+  writeFileSync(`${there.base}/booking`, "2026-12-24T10:00:00.000Z");
+  closeQuestion(there, time);
+  assert.equal(readQuestion(here).time, "2026-12-24T10:00:00.000Z");
+  closeQuestion(here);
+  assert.ok(!hasQuestion(here) && !hasQuestion(there));
 });

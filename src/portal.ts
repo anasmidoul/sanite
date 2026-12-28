@@ -152,8 +152,8 @@ export class Portal implements Driver {
   }
 
   async #attach(): Promise<void> {
+    await this.#chrome.live?.rest(this.#session ? undefined : this.#tab);
     if (this.#session) return;
-    await this.#chrome.live?.rest();
     this.#session = (await this.#chrome.send("Target.attachToTarget", { targetId: this.#tab, flatten: true })).sessionId as string;
     await this.#chrome.send("Emulation.setFocusEmulationEnabled", { enabled: true }, this.#session);
     await this.#chrome.send("Page.enable", {}, this.#session);
@@ -206,7 +206,8 @@ export class Portal implements Driver {
   }
 
   async #answer(accept: boolean): Promise<void> {
-    await this.#chrome.answer(accept, this.#session);
+    this.#chrome.dialog = undefined;
+    await this.#chrome.send("Page.handleJavaScriptDialog", { accept }, this.#session).catch((error: unknown) => { if (!(error instanceof ProtocolError)) throw error; });
   }
 
   /** What the site said in a notice of the browser itself, since the last answer. */

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { type AddressInfo, connect } from "node:net";
 import { test } from "node:test";
+import { socketPath } from "../src/files.ts";
 import { read, sleep, until } from "./harness.ts";
 import { SECRET } from "./portal.ts";
 import { RegionWorld } from "./region.ts";
@@ -52,12 +55,19 @@ test("the link: for the first browser alone, until there is another one; and a l
     assert.ok(!(await other.run("document.querySelector('canvas, button')")));
     for (const [path, method] of [["", "POST"], ["/live", "GET"], ["/do", "POST"], ["/end", "POST"]] as const) assert.equal((await fetch(link + path, { method, headers: { cookie: `__Secure-window=${"a".repeat(43)}` } })).status, 403, path);
     const cookie = (await phone.send("Network.getCookies", { urls: [link] })).cookies[0];
-    assert.deepEqual([cookie.httpOnly, cookie.secure, cookie.sameSite, cookie.path], [true, true, "Strict", new URL(link).pathname]);
+    assert.deepEqual([cookie.httpOnly, cookie.secure, cookie.sameSite, cookie.path], [true, true, "Lax", new URL(link).pathname]);
     const mine = (body: string) => fetch(`${link}/do`, { method: "POST", headers: { cookie: `${cookie.name}=${cookie.value}`, "content-type": "application/json" }, body });
     for (const body of ["", "{}", "[1]", '[{"k":"eval","text":"1"}]', '[{"k":"tap","x":-1,"y":5}]', `[${'{"k":"back"},'.repeat(60)}{"k":"back"}]`]) assert.equal((await mine(body)).status, 400, body);
-    // The same browser may load it again.
-    await phone.goto(link);
+    // More than strangers may send: a finger that scrolls does that.
+    for (let i = 0; i < 28; i++) assert.deepEqual([...new Set((await Promise.all(Array.from({ length: 25 }, () => mine("[]")))).map((a) => a.status))], [204]);
+    // The same browser may load it again, also by the link in the chat, which is another site.
+    const chat = createServer((_, response) => { response.setHeader("content-type", "text/html").end(`<meta name="viewport" content="width=device-width"><a href="${link}" style="font-size:3rem">link</a>`); });
+    await new Promise<void>((resolve) => { chat.listen(0, "127.0.0.1", resolve); });
+    await phone.goto(`http://127.0.0.1:${(chat.address() as AddressInfo).port}/`);
+    await phone.tap("a");
     await phone.sees("document.getElementById('screen')?.width > 300");
+    chat.close();
+    chat.closeAllConnections();
 
     // Far down on the page and back, with the finger.
     await until(() => w.portal.where.size?.x === 390);
@@ -198,6 +208,52 @@ test("another region: the patient says that they are in, and a login that the po
     await phone.sees("document.getElementById('host')?.textContent.startsWith('portal.localhost:') && document.getElementById('screen').width > 300");
     assert.equal(read(await ai.call("show_window", { away: true })).outcome, "hidden");
     await phone.sees("!document.getElementById('end').hidden");
+    await ai.close();
+  } finally { await phone.close(); await r.close(); }
+});
+
+test("the patient logs in between two calls: the AI goes on without another log_in, and show_window still opens the window", { timeout: 120_000 }, async () => {
+  const r = await Remote.create(), { w } = r, phone = await Phone.open(w);
+  try {
+    const ai = await r.connect(phone), { link } = read(await ai.call("log_in"));
+    // What somebody does at once can reach the session process in one piece with the line that opens the window.
+    const quick = connect(socketPath(w.base), () => { quick.write('live\n{"k":"size","w":500,"h":700}\n'); }).on("error", () => {});
+    await until(() => w.portal.where.size?.x === 500, 10_000, () => JSON.stringify(w.portal.where));
+    quick.destroy();
+    await r.logIn(phone, link);
+    await phone.sees("!document.getElementById('end').hidden");
+    assert.equal(read(await ai.call("list_appointments")).items.length, 2);
+    await phone.goto(read(await ai.call("show_window")).link);
+    await phone.tap("button.go");
+    await phone.sees("document.getElementById('screen')?.width > 300");
+    assert.equal(read(await ai.call("show_window", { away: true })).outcome, "hidden");
+    await phone.sees("!document.getElementById('end').hidden");
+    await ai.close();
+  } finally { await phone.close(); await r.close(); }
+});
+
+test("a portal that shows its login at an address of its own: the tool does not take the page away from who types, and sees when they are in", { timeout: 120_000 }, async () => {
+  const login = `<body onresize="fetch('/wide-'+innerWidth)"><h1>Entrar</h1><input type="password" style="position:fixed;top:0;left:0;width:100%;height:80px" oninput="fetch('/typed-'+this.value)" onchange="location='/home-in.html'">`;
+  const w = await RegionWorld.open("invented", { pages: { "home.html": login, "home-in.html": "<h1>Inicio</h1><p>ANA INVENTADA</p>" }, change: { name: "Invented", inside: "^portal\\.test/home" } });
+  const r = await Remote.on(w), phone = await Phone.open(w);
+  try {
+    const ai = await r.connect(phone);
+    await phone.goto(read(await ai.call("log_in", { region: "invented" })).link);
+    await phone.tap("button.go");
+    await phone.sees("document.getElementById('host')?.textContent.startsWith('clave.localhost:')");
+    w.loggedIn = true;
+    await phone.sees("document.getElementById('host').textContent.startsWith('portal.localhost:')");
+    // It looks once. For that the page is as wide as the window.
+    const looks = () => w.hits.filter((h) => h.includes("wide-") && !h.endsWith("wide-390")).length;
+    await until(() => looks() > 0);
+    await phone.sees("document.getElementById('say').textContent === ''");
+    await phone.touch(300, (await phone.run<number>("document.getElementById('stage').getBoundingClientRect().y")) + 50);
+    await phone.sees("document.activeElement.id === 'typed'");
+    for (const c of "012345678901") { await phone.type(c); await sleep(300); } // Longer than the time between two looks.
+    await until(() => w.hits.some((h) => h.endsWith("typed-012345678901")), 5_000, () => w.hits.at(-1)!);
+    assert.equal(looks(), 1);
+    await phone.tap("#enter");
+    assert.equal(read(await ai.call("log_in", { region: "invented" })).outcome, "open");
     await ai.close();
   } finally { await phone.close(); await r.close(); }
 });

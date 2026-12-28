@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, type Stats, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { Options } from "./config.ts";
 import { SaludError } from "./errors.ts";
 
 // Layout: <base>/session/{owner.json, socket, profile/, downloads/}, and sometimes <base>/booking. "session" is created by an atomic rename,
@@ -36,14 +37,26 @@ export function checkSocket(base: string): boolean {
 /**
  * An open question: the person may have sent a booking, and the agenda has not shown it yet. It lies beside the session, because it must
  * outlive it, and holds nothing but the time when it was prepared, whether it was on the older booking site, and until when it can have been sent.
+ * "salud" and "salud serve" on one Mac share it, or each could book the same visit. A new one goes to the first of these places. Another one can still lie in the second.
  */
-const questionPath = (base: string) => `${base}/booking`;
-export const hasQuestion = (base: string) => stat(questionPath(base)) !== undefined;
-export const openQuestion = (base: string, older = false) => writeFileSync(questionPath(base), `${new Date().toISOString()}${older ? " older" : ""}`, { mode: 0o600, flag: "wx" });
-export const readQuestion = (base: string) => { const [time, ...more] = readFileSync(questionPath(base), "utf8").split(" "); return { time: time!, older: more.includes("older"), sent: more.filter((m) => m !== "older").at(-1) }; };
+type Places = Pick<Options, "base" | "localBase" | "serveBase">;
+const questions = ({ base, localBase, serveBase }: Places) => [...new Set([localBase ?? base, serveBase])].map((folder) => `${folder}/booking`);
+const openOnes = (places: Places) => questions(places).filter((path) => stat(path));
+export const hasQuestion = (places: Places) => openOnes(places).length > 0;
+/** Returns its time, which tells it from any other. */
+export function openQuestion(places: Places, older = false): string {
+  const path = questions(places)[0]!, time = new Date().toISOString();
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  try { writeFileSync(path, `${time}${older ? " older" : ""}`, { mode: 0o600, flag: "wx" }); } catch (error) {
+    throw (error as NodeJS.ErrnoException).code === "EEXIST" ? new SaludError("booking_open") : error; // The other one was faster.
+  }
+  return time;
+}
+export const readQuestion = (places: Places) => { const [time, ...more] = readFileSync(openOnes(places)[0]!, "utf8").split(" "); return { time: time!, older: more.includes("older"), sent: more.filter((m) => m !== "older").at(-1) }; };
 /** It was sent now, or this is the last moment at which it can have been. The person's "no" counts only some minutes after that. */
-export const noteSent = (base: string) => { if (hasQuestion(base)) appendFileSync(questionPath(base), ` ${new Date().toISOString()}`); };
-export const closeQuestion = (base: string) => rmSync(questionPath(base), { force: true });
+export const noteSent = (places: Places) => { for (const path of openOnes(places)) appendFileSync(path, ` ${new Date().toISOString()}`); };
+/** If there are two, the other one is asked next. "time": only that one. */
+export const closeQuestion = (places: Places, time = "") => { const path = openOnes(places).find((p) => readFileSync(p, "utf8").startsWith(time)); if (path) rmSync(path, { force: true }); };
 
 /** When a process started, to tell it from a later one that reuses its number. */
 function startOf(pid: number): string | null {

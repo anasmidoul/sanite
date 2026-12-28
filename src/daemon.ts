@@ -100,8 +100,8 @@ export async function runDaemon(options: Options): Promise<void> {
   let state: Status["state"] = "waiting for login";
   /** Set while logging in: by the yes at the terminal, or because the person logged in in the window that their AI program had opened. */
   let aiAllowed = false;
-  /** The slot that was left on screen to be sent, until the agenda shows it, and the terminals that wait for the person meanwhile. "asked": the command that prepared it. "sent": the last button may have been pressed. */
-  let handed: { asked: string; day: string; time: string; sent: boolean } | undefined;
+  /** The slot that was left on screen to be sent, until the agenda shows it, and the terminals that wait for the person meanwhile. "asked": the command that prepared it. "sent": the last button may have been pressed. "since": the time of its question. */
+  let handed: { asked: string; since: string; day: string; time: string; sent: boolean } | undefined;
   const waiting = new Set<Socket>();
   /** When the last look at the visits began, since a booking was handed over, and the last one that read them all. */
   let [seenAt, readAt] = [0, 0];
@@ -109,8 +109,8 @@ export async function runDaemon(options: Options): Promise<void> {
   let open = false;
   /** Whoever looks at the visits takes that page away, so until this moment it can have been sent. That also holds for a session that ended without a word. */
   const looked = (began: number) => {
-    const question = hasQuestion(options.base) ? readQuestion(options.base) : undefined;
-    if (question && (open || (!question.sent && Date.now() - Date.parse(question.time) < options.totalMs))) noteSent(options.base);
+    const question = hasQuestion(options) ? readQuestion(options) : undefined;
+    if (question && (open || (!question.sent && Date.now() - Date.parse(question.time) < options.totalMs))) noteSent(options);
     open = false;
     seenAt = readAt = began;
   };
@@ -128,7 +128,7 @@ export async function runDaemon(options: Options): Promise<void> {
       if (!replaced()) server?.close();
       lms?.cancel();
       await chrome?.close().catch(() => {});
-      if (open) try { noteSent(options.base); } catch {} // Until now the person could send it.
+      if (open) try { noteSent(options); } catch {} // Until now the person could send it.
       const clean = !dir || replaced() || (await destroy(dir).then(() => true, () => false));
       await Promise.all(farewells.map((f) => f(clean)));
       process.exit(0);
@@ -235,37 +235,40 @@ export async function runDaemon(options: Options): Promise<void> {
     if (!confirmed) throw new SaludError("person_unclear");
     if (command === "book agenda") {
       const began = Date.now();
-      const agenda = await exclusive((l) => l.agenda(confirmed, hasQuestion(options.base) && readQuestion(options.base).older, reader), reader);
+      const agenda = await exclusive((l) => l.agenda(confirmed, hasQuestion(options) && readQuestion(options).older, reader), reader);
       if (agenda.site === "unread") seenAt = began; else looked(began);
       return agenda;
     }
     if (command === "book settled" || command === "book settled no") {
       if (!seenAt) throw new SaludError("booking_open");
-      const question = hasQuestion(options.base) ? readQuestion(options.base) : undefined;
+      const question = hasQuestion(options) ? readQuestion(options) : undefined;
       if (question && command === "book settled no" && readAt - Date.parse(question.sent ?? question.time) < options.copyMs) return false;
       handed = undefined;
-      closeQuestion(options.base);
+      closeQuestion(options);
       return true;
     }
     if (command === "book drop") {
+      const since = handed?.since;
       const dropped = handed !== undefined && !handed.sent && (await exclusive((l) => l.drop(confirmed, reader === "ai"), reader, true));
       if (dropped) {
-        closeQuestion(options.base);
+        closeQuestion(options, since);
         handed = undefined;
         open = false;
       }
       return dropped;
     }
     if (wantsToSend || command === "book check") {
-      if (!handed) throw new SaludError(hasQuestion(options.base) ? "booking_unknown" : "no_booking");
+      if (!handed) throw new SaludError(hasQuestion(options) ? "booking_unknown" : "no_booking");
       const slot = handed;
       // Only who prepared it has these words. An AI can have another slot in mind by now than the one on screen.
       const [named, words] = splitWords(command);
       if (wantsToSend && named !== `book send ${slot.asked}`) throw new SaludError(slot.sent ? "booking_open" : "booking_waiting");
       const sends = wantsToSend && !slot.sent; // Never twice.
+      // The other "salud" on this Mac settled it, and can have booked another one since.
+      if (sends && !(hasQuestion(options) && readQuestion(options).time === slot.since)) throw new SaludError("no_booking");
       let page: Sent["page"] = null;
       const visit = await exclusive(async (l, unsent) => {
-        if (sends) page = !unsent ? "other" : await l.send(confirmed, () => { slot.sent = true; noteSent(options.base); }, words);
+        if (sends) page = !unsent ? "other" : await l.send(confirmed, () => { slot.sent = true; noteSent(options); }, words);
         if (page === "waits" || page === "no box") return null;
         const still = unsent && (page !== "other" || (await l.unsent()));
         if (!still) slot.sent = true; // Perhaps: the person was faster than the tool.
@@ -281,7 +284,7 @@ export async function runDaemon(options: Options): Promise<void> {
         return still && !slot.sent ? null : found; // Nobody sent it.
       }, reader, sends);
       if (visit) {
-        closeQuestion(options.base);
+        closeQuestion(options, slot.since);
         handed = undefined;
       }
       return { visit, page } satisfies Sent;
@@ -302,10 +305,10 @@ export async function runDaemon(options: Options): Promise<void> {
     const [, number, day, time] = BOOK.exec(command) ?? [];
     if (day && time) {
       return exclusive(async (l) => {
-        if (hasQuestion(options.base)) throw new SaludError("booking_open");
+        if (hasQuestion(options)) throw new SaludError("booking_open");
         // Before the slot is on screen, where the person could send it: whatever happens next, it is remembered.
-        const chosen = (older?: boolean) => { openQuestion(options.base, older); seenAt = readAt = 0; open = true; handed = { asked: `${number}${list ? `-${list}` : ""} ${day} ${time}`, day, time, sent: false }; return forget; };
-        const forget = () => { closeQuestion(options.base); handed = undefined; open = false; };
+        const chosen = (older?: boolean) => { const since = openQuestion(options, older); seenAt = readAt = 0; open = true; handed = { since, asked: `${number}${list ? `-${list}` : ""} ${day} ${time}`, day, time, sent: false }; return forget; };
+        const forget = () => { if (handed) closeQuestion(options, handed.since); handed = undefined; open = false; };
         const booking = await l.booking({ number: Number(number), day, time }, confirmed, reader, list, chosen).catch((error: unknown) => { if (codeOf(error) === "slot_gone") forget(); throw error; });
         if (booking.outcome !== "ready" && booking.left) forget();
         return booking;
@@ -339,11 +342,12 @@ export async function runDaemon(options: Options): Promise<void> {
     socket.on("close", () => { if (owns) lms?.cancel(); });
     socket.on("data", async (chunk: string) => {
       input += chunk;
-      if (input.length > (/^(ai )?(book send|fill|fill-yes) /.test(input) ? 400 : 64)) return socket.destroy();
-      if (!input.endsWith("\n")) return;
+      const [command, ...more] = input.split("\n") as [string, ...string[]];
+      if (command.length >= (/^(ai )?(book send|fill|fill-yes) /.test(command) ? 400 : 64)) return socket.destroy();
+      if (!more.length) return;
       socket.removeAllListeners("data").resume();
-      const command = input.slice(0, -1);
-      if (command === "live" && chrome?.live && !overLimit()) return chrome.live.connect(socket, () => socket.destroy());
+      if (command === "live" && chrome?.live && !overLimit()) return chrome.live.connect(socket, more.join("\n")); // What the person did at once can come in the same piece.
+      if (more.join("\n")) return socket.destroy();
       if (!isCommand(command) && !isAiCommand(command) && !isBookStep(command) && !isPortalLine(command)) return socket.destroy();
       if (command === "book hold") {
         // Never answered. It lasts as long as the terminal waits, and only then the idle time counts again.
@@ -432,14 +436,18 @@ export async function runDaemon(options: Options): Promise<void> {
   };
   /** Until LMS's own pages are there. What is wrong then can pass, such as a page that still loads: it is only told if it lasts. */
   const waitForLogin = async () => {
+    // On a server a look stops whoever types. So where the tool found a login, it looks again only at another page.
+    let login: number | undefined;
     for (let wrong: number | undefined; ; await new Promise((r) => { setTimeout(r, 1_000); })) {
       if (settled) return candidate!; // The patient said it meanwhile.
+      const moves = chrome!.live?.moves;
       if (!(await lms!.signedIn())) { wrong = undefined; continue; }
+      if (moves !== undefined && moves === login) continue;
       try {
         return await attach();
       } catch (error) {
         wrong ??= Date.now();
-        if (portal && codeOf(error) === "login_unfinished") { wrong = undefined; continue; } // Some portals have pages of their own before the login.
+        if (portal && codeOf(error) === "login_unfinished") { wrong = undefined; login = moves; continue; } // Some portals have pages of their own before the login.
         if (codeOf(error) === "session_closed" || Date.now() - wrong > options.loadMs) throw error;
       }
     }

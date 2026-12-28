@@ -42,7 +42,10 @@ export async function openProxy({ near: allowed, far }: { near: string[]; far: b
     const to = url.protocol === "http:" && way(url.hostname, Number(url.port || 80));
     if (!to) return refuse();
     const { "proxy-connection": _, ...headers } = request.headers;
-    const out = forward({ ...to, method: request.method, path: url.pathname + url.search, headers }, (answer) => { response.writeHead(answer.statusCode!, answer.rawHeaders); answer.pipe(response).on("error", () => answer.destroy()); });
+    const out = forward({ ...to, method: request.method, path: url.pathname + url.search, headers }, (answer) => {
+      try { response.writeHead(answer.statusCode!, answer.rawHeaders); } catch { return answer.destroy(), refuse(); } // A site can answer with a number that is none.
+      answer.pipe(response).on("error", () => answer.destroy());
+    });
     out.on("error", refuse);
     response.on("close", () => out.destroy());
     request.pipe(out);
