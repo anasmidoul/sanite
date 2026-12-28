@@ -7,7 +7,7 @@ import { World } from "./harness.ts";
 
 const url = new URL(process.argv[2] ?? "http://localhost:8787").origin, [, host, port] = /^(.+):(\d+)$/.exec(process.argv[3] ?? "127.0.0.1:8787")!;
 setDemo();
-const w = await World.create({ form: true, lang: "es", file: "unclear" }, { regions: {}, chromeArgs: ["--use-mock-keychain"] });
+const w = await World.create({ form: true, lang: "es", file: "hidden" }, { regions: {}, chromeArgs: ["--use-mock-keychain"] });
 const { stop } = await serveHttp(w.serving(), { url, host: host!, port: Number(port) });
 process.stdout.write(`A trial with an invented portal. Connector: ${url}/mcp\nAccess key: ${newKey(w.base)}\n`);
 let asked = false;
