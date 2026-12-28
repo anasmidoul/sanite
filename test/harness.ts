@@ -42,9 +42,10 @@ export class World {
     return world;
   }
 
+  protected near() { return ["127.0.0.1", "localhost", "queue.localhost", "citasalut.localhost"].map((h) => `${h}:${this.portal.port}`); }
   /** What "salud serve" works with here: a Chrome that reaches nothing but the invented portal. */
   serving(): Options {
-    this.options.remote = { near: ["127.0.0.1", "localhost", "queue.localhost", "citasalut.localhost"].map((h) => `${h}:${this.portal.port}`), far: false };
+    this.options.remote = { near: this.near(), far: false };
     writeFileSync(this.config, JSON.stringify(this.options));
     return forServer(this.options);
   }

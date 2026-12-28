@@ -121,7 +121,7 @@ Then just ask: "I'm in Madrid. Show me my next visits". A Chrome window opens, y
 - **What the AI reads leaves your Mac.** It goes to the company that runs the AI, under that company's terms.
 - **It can really book and cancel visits.** It is told to show you the visit and wait for your yes, but `salud` cannot check that it did. Read what your AI program asks
   before each step, and never choose to always allow `send_booking`, `cancel_visit`, `press_button` or `write_in_page`.
-- A phone cannot use it by itself: the program runs on your Mac.
+- A phone cannot use it by itself: the program runs on your Mac. If you leave that Mac on, or have a Linux machine of your own, [`salud serve`](docs/server.md) lets your phone use it, for you alone.
 
 More about this in the [full guide](docs/guide.md#use-with-an-ai-assistant).
 

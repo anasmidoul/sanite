@@ -3,6 +3,7 @@ import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { read, until } from "./harness.ts";
 import { SECRET } from "./portal.ts";
+import { RegionWorld } from "./region.ts";
 import { Phone, Remote } from "./remote.ts";
 
 test("the whole way from a phone: connect with the key, log in through the link, read, a report, log out", { timeout: 240_000 }, async () => {
@@ -154,5 +155,33 @@ test("two AI programs of one owner share the session: a booking with a yes, a ca
     const again = await r.again(claude.provider);
     assert.equal(read(await again.call("session_status")).state, "closed");
     await Promise.all([claude, other, again].map((p) => p.close()));
+  } finally { await phone.close(); await r.close(); }
+});
+
+test("another region: the patient says that they are in, and a login that the portal asks for again is done through a new link", { timeout: 240_000 }, async () => {
+  const w = await RegionWorld.open("invented", { pages: { "home.html": "<h1>Inicio</h1><p>ANA INVENTADA</p>", "appointments.html": "<h1>Citas</h1><p>02/02/2033 Medicina de familia</p>", "login/x.html": '<h1>Entrar</h1><input type="password">', "reports.html": '<script>location="/login/x.html"</script>' }, change: { name: "Invented", login: "^portal\\.test/login", sections: { appointments: { url: "https://portal.test/appointments.html" }, reports: { url: "https://portal.test/reports.html" } } } });
+  const r = await Remote.on(w), phone = await Phone.open(w);
+  try {
+    const ai = await r.connect(phone), first = read(await ai.call("log_in", { region: "invented" }));
+    assert.match(first.next, /ready true/);
+    await phone.goto(first.link);
+    await phone.tap("button.go");
+    await phone.sees("document.getElementById('host')?.textContent.startsWith('clave.localhost:')");
+    w.loggedIn = true;
+    await phone.sees("document.getElementById('host').textContent.startsWith('portal.localhost:')");
+    assert.equal(read(await ai.call("log_in", { region: "invented", ready: true })).outcome, "open");
+    await phone.sees("!document.getElementById('end').hidden");
+    assert.match(JSON.stringify(read(await ai.call("open_part", { part: "appointments" }))), /02\/02\/2033 Medicina/);
+
+    const asked = await ai.call("open_part", { part: "reports" });
+    assert.ok(asked.isError);
+    assert.match(asked.content[0]!.text, /^The portal asks for a login there, which only the patient can do\. Call show_window, give them its link/);
+    const { link } = read(await ai.call("show_window"));
+    await phone.goto(link);
+    await phone.tap("button.go");
+    await phone.sees("document.getElementById('host')?.textContent.startsWith('portal.localhost:') && document.getElementById('screen').width > 300");
+    assert.equal(read(await ai.call("show_window", { away: true })).outcome, "hidden");
+    await phone.sees("!document.getElementById('end').hidden");
+    await ai.close();
   } finally { await phone.close(); await r.close(); }
 });

@@ -88,9 +88,10 @@ export class Remote {
   #port!: number;
   #stop: (() => Promise<void>) | undefined;
 
-  static async create(scenario: Partial<Scenario> = {}, options: Partial<Options> = {}): Promise<Remote> {
+  static async create(scenario: Partial<Scenario> = {}, options: Partial<Options> = {}): Promise<Remote> { return Remote.on(await World.create({ form: true, ...scenario }, options)); }
+  static async on(w: World): Promise<Remote> {
     const r = new Remote();
-    r.w = await World.create({ form: true, ...scenario }, options);
+    r.w = w;
     r.options = r.w.serving();
     r.#port = await freePort();
     r.url = `http://localhost:${r.#port}`;

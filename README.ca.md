@@ -123,7 +123,7 @@ Després només has de preguntar: «Soc de Madrid. Ensenya'm les meves properes 
 - **El que llegeix la IA surt del teu Mac.** Va a l'empresa que gestiona la IA, amb les condicions d'aquella empresa.
 - **Pot reservar i anul·lar visites de debò.** Se li diu que et mostri la visita i esperi el teu sí, però `salud` no pot comprovar que ho hagi fet. Llegeix el que et pregunta el teu programa d'IA
   abans de cada pas, i no triïs mai que `send_booking`, `cancel_visit`, `press_button` o `write_in_page` estiguin sempre permesos.
-- Un telèfon no la pot fer servir tot sol: el programa funciona al teu Mac.
+- Un telèfon no la pot fer servir tot sol: el programa funciona al teu Mac. Si deixes aquest Mac engegat, o tens una màquina Linux teva, amb [`salud serve`](docs/server.md) (en anglès) la pots fer servir des del telèfon, només per a tu.
 
 Més sobre això a la [guia completa](docs/guide.ca.md#ús-amb-un-assistent-dia).
 
