@@ -14,7 +14,7 @@ Dile a la persona lo siguiente, en su idioma y en pocas palabras, y sigue solo d
 - Inicia sesión a mano, en la ventana de Chrome. Nadie puede pedirle la contraseña ni un código en el chat, y tú nunca escribes ninguno.
 - Lo que leas de su portal sale del Mac: va a la empresa que te gestiona, según sus condiciones.
 - Puede pedir y anular citas de verdad.
-- Es nuevo: puede que no encuentre alguna parte de un portal. Nadie ha pedido ni anulado todavía una cita real con él.
+- Es nuevo: puede que no encuentre alguna parte de un portal.
 - Los portales tienen sus propias condiciones, y algunas limitan la automatización. Podrían suspenderle el acceso. Ese riesgo es suyo.
 
 Navarra, Cantabria y Murcia no están. Para sus pacientes, la historia nacional (`nacional`) aún puede mostrar los informes que esas comunidades comparten.
