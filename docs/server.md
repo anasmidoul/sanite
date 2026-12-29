@@ -1,35 +1,35 @@
-# From your phone or from the web: `sanite serve`
+# Desde el teléfono o desde la web: `sanite serve`
 
-> **Never tried with a real login yet**, nor with the real Claude and ChatGPT apps.
+> **Nadie lo ha probado todavía con un inicio de sesión real**, ni con las aplicaciones reales de Claude y ChatGPT.
 
-`sanite serve` puts the same tools at an https address, so that Claude on the web or on your phone, or ChatGPT, can use them **through a computer of your own**. You log in by hand as always: the AI gives you a link, and there you see and use the Chrome window of that computer.
+`sanite serve` pone las mismas herramientas en una dirección https, para que Claude en la web o en el teléfono, o ChatGPT, puedan usarlas **a través de un ordenador tuyo**. Inicias sesión a mano, como siempre: la IA te da un enlace, y allí ves y usas la ventana de Chrome de ese ordenador.
 
-## Only for you, on a machine of yours
+## Solo para ti, en una máquina tuya
 
-- **Do not offer it to anybody else**, not to family either, and not for free. A notice of 29 April 2026 of the Spanish administration calls it misuse of Cl@ve if a system of a third party stands between a person and Cl@ve, also with their consent: [personal use of Cl@ve](https://sede.agenciatributaria.gob.es/Sede/identificacion-electronica/clave-movil/uso-personal-clave-prevencion-practicas-autorizadas.html). The [terms of idCAT Mòbil](https://www.aoc.cat/wp-content/uploads/2025/02/CON_CONDICIONS-ESPECIFIQUES-idCAT-MOBIL_18122024.pdf) also keep it personal.
-- So **a login with Cl@ve or idCAT Mòbil through a machine that is not your own is against their rules.** We do not know whether a rented server counts as your own. Your own Mac at home is the clearer case. That decision and its risk are yours.
-- There is one owner, one access key and one session. It is not made to keep strangers apart, and must not be used for that.
-- Whoever controls the machine can see what you type there and what the portal shows. So can whoever holds the key **and** gets a login from you: never open a link that somebody else sent you.
+- **No lo ofrezcas a nadie más**, tampoco a tu familia, ni gratis. Un aviso de la administración española del 29 de abril de 2026 considera un mal uso de Cl@ve que un sistema de un tercero se ponga entre una persona y Cl@ve, aunque haya consentimiento: [uso personal de Cl@ve](https://sede.agenciatributaria.gob.es/Sede/identificacion-electronica/clave-movil/uso-personal-clave-prevencion-practicas-autorizadas.html). Las [condiciones de idCAT Mòbil](https://www.aoc.cat/wp-content/uploads/2025/02/CON_CONDICIONS-ESPECIFIQUES-idCAT-MOBIL_18122024.pdf) también lo limitan a uso personal.
+- Por eso, **iniciar sesión con Cl@ve o idCAT Mòbil a través de una máquina que no es tuya va contra sus normas.** No sabemos si un servidor alquilado cuenta como tuyo. Tu propio Mac en casa es el caso más claro. Esa decisión y su riesgo son tuyos.
+- Hay un solo dueño, una clave de acceso y una sesión. No está hecho para separar a personas que no se conocen, y no debe usarse para eso.
+- Quien controla la máquina puede ver lo que escribes allí y lo que muestra el portal. También quien tenga la clave **y** consiga que inicies sesión: nunca abras un enlace que te haya enviado otra persona.
 
-## On your Mac
+## En tu Mac
 
-You need [sanite](../README.en.md) and a tunnel of your own that leads an https address to this Mac. [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) is a good one, because Tailscale does not decrypt what passes. Tunnels that end the https on their own servers, such as those of Cloudflare or ngrok, can read everything, also what you type: do not use them for this.
+Necesitas [sanite](../README.md) y un túnel tuyo que lleve una dirección https a este Mac. [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) es uno bueno, porque Tailscale no descifra lo que pasa. Los túneles que terminan el https en sus propios servidores, como los de Cloudflare o ngrok, pueden leerlo todo, también lo que escribes: no los uses para esto.
 
-1. `tailscale funnel --bg 8787` It prints your address, such as `https://my-mac.example.ts.net`.
-2. `caffeinate -is sanite serve https://my-mac.example.ts.net` The first time it shows your access key, only once: keep it in your password manager. `caffeinate` keeps the Mac awake. It must be plugged in and open.
-3. In the AI program, add a connector with the address `https://my-mac.example.ts.net/mcp`. It opens a page of your Mac that asks for the key.
-   - Claude: Settings, Connectors, Add custom connector. After that it is there on your phone too.
-   - ChatGPT: Settings, Apps, with the developer mode on. Not every plan has it.
-   - Claude Code: `claude mcp add --transport http sanite https://my-mac.example.ts.net/mcp`, then `/mcp`.
-4. Ask: "Show me my next visits". The AI gives you a link. Open it, press the button, and log in. Look at the address at the top before you type.
+1. `tailscale funnel --bg 8787` Escribe tu dirección, por ejemplo `https://my-mac.example.ts.net`.
+2. `caffeinate -is sanite serve https://my-mac.example.ts.net` La primera vez muestra tu clave de acceso, solo una vez: guárdala en tu gestor de contraseñas. `caffeinate` mantiene despierto el Mac. Tiene que estar enchufado y abierto.
+3. En el programa de IA, añade un conector con la dirección `https://my-mac.example.ts.net/mcp`. Abre una página de tu Mac que pide la clave.
+   - Claude: Settings, Connectors, Add custom connector. Después está también en tu teléfono.
+   - ChatGPT: Settings, Apps, con el modo de desarrollador activado. No todos los planes lo tienen.
+   - Claude Code: `claude mcp add --transport http sanite https://my-mac.example.ts.net/mcp`, y después `/mcp`.
+4. Pide: «Enséñame mis próximas citas». La IA te da un enlace. Ábrelo, pulsa el botón e inicia sesión. Mira la dirección de arriba antes de escribir.
 
-On the Mac you can also use the Chrome window itself. While the link is open, that window shows a page as narrow as your phone. This session is another one than that of `sanite login`, and both can be open.
+En el Mac también puedes usar la propia ventana de Chrome. Mientras el enlace está abierto, esa ventana muestra una página tan estrecha como tu teléfono. Esta sesión no es la de `sanite login`, y las dos pueden estar abiertas.
 
-Ctrl-C logs out, deletes the session and stops. Turn the address off with `tailscale funnel reset`.
+Ctrl-C cierra la sesión, la borra y termina. Quita la dirección con `tailscale funnel reset`.
 
-## On a small Linux server of your own
+## En un servidor Linux pequeño tuyo
 
-Ubuntu 24.04 on an x86-64 processor, with 2 GB of memory or more. Chrome is the big part.
+Ubuntu 24.04 en un procesador x86-64, con 2 GB de memoria o más. Lo que más ocupa es Chrome.
 
 ```sh
 git clone https://github.com/anasmidoul/sanite.git
@@ -37,17 +37,17 @@ cd sanite
 sudo sh linux/setup.sh https://my-server.example.ts.net
 ```
 
-The script installs Chrome, Xvfb (a screen that exists only in memory), poppler (it draws the pages of a report) and Node.js, and starts a service under a user of its own. It shows the access key once. It listens at `127.0.0.1:8787` only. For the https in front of it use `tailscale funnel --bg 8787`, or a web server on that machine, for example `caddy reverse-proxy --from my-server.example.com --to 127.0.0.1:8787`. That web server must pass on the `Host` header, add the visitor's address to `X-Forwarded-For`, not hold back answers that come in parts, and **keep no log of the addresses that are asked for**, because one of them holds the token of your window.
+El script instala Chrome, Xvfb (una pantalla que solo existe en la memoria), poppler (dibuja las páginas de un informe) y Node.js, y arranca un servicio con un usuario propio. Muestra la clave de acceso una vez. Solo escucha en `127.0.0.1:8787`. Para el https de delante usa `tailscale funnel --bg 8787`, o un servidor web en esa máquina, por ejemplo `caddy reverse-proxy --from my-server.example.com --to 127.0.0.1:8787`. Ese servidor web tiene que pasar la cabecera `Host`, añadir la dirección del visitante a `X-Forwarded-For`, no retener las respuestas que llegan por partes y **no guardar un registro de las direcciones que se piden**, porque una de ellas lleva el token de tu ventana.
 
-What must be true of the machine:
+Qué tiene que cumplir la máquina:
 
-- Only you can log in to it, and it gets its security updates. The script turns them on, also for Chrome.
-- Its disk is encrypted, and **no backup or snapshot includes `/var/lib/sanite`**: while a session is open, Chrome's folder there holds your login and pages that you saw.
-- Its address is in Spain, or at least in the EU. Some portals refuse the addresses of data centres. The tool does nothing against that.
+- Solo tú puedes entrar en ella, y recibe sus actualizaciones de seguridad. El script las activa, también para Chrome.
+- Su disco está cifrado, y **ninguna copia de seguridad ni instantánea incluye `/var/lib/sanite`**: mientras hay una sesión abierta, la carpeta de Chrome contiene allí tu inicio de sesión y las páginas que has visto.
+- Su dirección está en España, o al menos en la UE. Algunos portales rechazan las direcciones de centros de datos. La herramienta no hace nada contra eso.
 
-### With Docker
+### Con Docker
 
-Both images were built and the whole way from a phone was tried with the invented portal, but not the limits for memory and processes, nor a machine with AppArmor. Chrome's own sandbox stays on, and Docker's usual rules do not allow it, so it needs a rule more. Never use `--no-sandbox`, `--privileged` or `--cap-add SYS_ADMIN` instead.
+Se crearon las dos imágenes y se probó todo el camino desde un teléfono con el portal inventado, pero no los límites de memoria y procesos, ni una máquina con AppArmor. El aislamiento (sandbox) del propio Chrome sigue activado, y las reglas normales de Docker no lo permiten, así que necesita una regla más. Nunca uses `--no-sandbox`, `--privileged` ni `--cap-add SYS_ADMIN` en su lugar.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/moby/profiles/main/seccomp/default.json |
@@ -60,24 +60,24 @@ docker run -d --name sanite --init --restart unless-stopped --stop-timeout 45 \
   -v sanite:/home/sanite/.cache/sanite-serve -p 127.0.0.1:8787:8787 sanite https://my-server.example.ts.net --listen 0.0.0.0:8787
 ```
 
-Nothing updates Chrome in a container: build it again at least once a month.
+Nada actualiza Chrome dentro de un contenedor: vuelve a crearlo al menos una vez al mes.
 
-On Ubuntu the machine's AppArmor can also forbid the sandbox. Then Chrome does not start, and the AI says so.
+En Ubuntu, AppArmor también puede prohibir ese aislamiento. Entonces Chrome no arranca, y la IA lo dice.
 
-## Try it first with an invented portal
+## Pruébalo antes con un portal inventado
 
-This starts the same thing with a portal that does not exist. Its Chrome cannot reach a real one. Every page says that it is a trial.
+Esto arranca lo mismo con un portal que no existe. Su Chrome no puede llegar a uno real. Todas las páginas dicen que es una prueba.
 
-- From a copy of the code, on a Mac or on Linux: `npm ci`, then `node test/demo.ts https://my-mac.example.ts.net`
-- On Ubuntu as a service: `sudo sh linux/setup.sh https://my-server.example.ts.net --demo`
+- Desde una copia del código, en un Mac o en Linux: `npm ci`, y después `node test/demo.ts https://my-mac.example.ts.net`
+- En Ubuntu, como servicio: `sudo sh linux/setup.sh https://my-server.example.ts.net --demo`
 
-It prints an access key. Connect the AI program, ask for your medicines, open the link, and log in with any number and the code 123456.
+Escribe una clave de acceso. Conecta el programa de IA, pide tus medicamentos, abre el enlace e inicia sesión con cualquier número y el código 123456.
 
-## Good to know
+## Conviene saber
 
-- **The access key** opens everything. Lost it, or somebody saw it? `sanite serve key` makes another one, throws every connected program out, closes the link and logs the session out. On the server: `sudo -u sanite env HOME=/var/lib/sanite /opt/sanite/node/bin/node /opt/sanite/app/dist/main.js serve key`
-- **The session** ends after 15 minutes without use, after an hour at the latest, when the portal ends it, or when you ask the AI to log out. Then Chrome's folder is deleted. If the machine stopped in the middle, that happens at the next start.
-- **The link** works for ten minutes, in the first browser that opens it. It ends when you are logged in. Nothing that you type there is kept or logged, and the tool reads no page that asks for a password. But if you fill in another form of the portal there, the AI can read what stands in it once it reads that page. What looks like a field for a code is left out. The picture in it is what Chrome shows, so a screen reader cannot read it, and a check that needs dragging does not work there.
-- **It keeps no log** of requests. In its folder are the hash of the key and the hashes of the tokens of each connected program, with their dates, and Chrome's folder while a session is open. If you prepared a booking and it is not known yet whether it was sent, a small file `booking` stays until that is settled. It holds only when that was, until when it can have been sent, and whether it was on the older booking site. On a Mac that file is in `~/Library/Caches/sanite`, because `sanite` itself uses the same one: neither prepares a new booking while one of the other is not settled.
-- **Chrome reaches the internet only through the tool**, which looks up every name itself and connects to no address of this machine, of the network around it, or of the service where a cloud keeps its keys. On Linux, systemd forbids most of these addresses a second time.
-- **What the AI reads goes to the company that runs it**, as with the rest of `sanite`.
+- **La clave de acceso** lo abre todo. ¿La has perdido o la ha visto alguien? `sanite serve key` crea otra, echa a todos los programas conectados, cierra el enlace y cierra la sesión. En el servidor: `sudo -u sanite env HOME=/var/lib/sanite /opt/sanite/node/bin/node /opt/sanite/app/dist/main.js serve key`
+- **La sesión** termina después de 15 minutos sin usarla, al cabo de una hora como máximo, cuando la termina el portal o cuando pides a la IA que la cierre. Entonces se borra la carpeta de Chrome. Si la máquina se paró a mitad, se borra en el siguiente arranque.
+- **El enlace** funciona diez minutos, en el primer navegador que lo abre. Termina cuando has entrado. Nada de lo que escribes allí se guarda ni se registra, y la herramienta no lee ninguna página que pida una contraseña. Pero si rellenas allí otro formulario del portal, la IA puede leer lo que contiene cuando lea esa página. Lo que parece un campo para un código se omite. Lo que ves es la imagen de Chrome, así que un lector de pantalla no puede leerla, y una comprobación en la que haya que arrastrar algo no funciona allí.
+- **No guarda ningún registro** de las peticiones. En su carpeta están el hash de la clave y los de los tokens de cada programa conectado, con sus fechas, y la carpeta de Chrome mientras hay una sesión abierta. Si preparaste una cita y todavía no se sabe si se envió, queda un archivo pequeño, `booking`, hasta que se aclare. Solo contiene cuándo fue, hasta cuándo puede haberse enviado y si era en la web de citas más antigua. En un Mac ese archivo está en `~/Library/Caches/sanite`, porque `sanite` usa el mismo: ninguno de los dos prepara una cita nueva mientras haya otra sin aclarar.
+- **Chrome llega a internet solo a través de la herramienta**, que busca ella misma cada nombre y no se conecta a ninguna dirección de esta máquina, de la red que la rodea ni del servicio donde una nube guarda sus claves. En Linux, systemd prohíbe la mayoría de esas direcciones una segunda vez.
+- **Lo que lee la IA va a la empresa que la gestiona**, como en el resto de `sanite`.

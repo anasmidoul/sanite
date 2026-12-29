@@ -1,40 +1,40 @@
-name: Something does not work
-description: An error, a page that is not recognised, or a value that is wrong or missing
+name: Algo no funciona
+description: Un error, una página que no se reconoce, o un valor equivocado o que falta
 body:
   - type: markdown
     attributes:
       value: |
-        **This page is public. Never paste health data.** No output of `sanite meds`, `appointments`, `reports` or similar, no names, dates, centres, medicines or results, and no screenshots.
+        **Esta página es pública. Nunca pegues datos de salud.** Nada de lo que escriben `sanite meds`, `appointments`, `reports` y similares, ni nombres, fechas, centros, medicamentos o resultados, ni capturas de pantalla.
+  - type: input
+    id: region
+    attributes: { label: "Comunidad, como en sanite login", placeholder: andalucia }
+    validations: { required: true }
   - type: input
     id: command
-    attributes: { label: Command, description: "Without the numbers, days and hours you typed, for example: sanite book. The number of a reason can tell why you need a visit.", placeholder: sanite reports }
+    attributes: { label: Comando, description: "Sin los números, días y horas que has escrito, por ejemplo: sanite book. El número de un motivo puede decir para qué necesitas una cita. Con una IA, di qué parte pediste.", placeholder: sanite reports }
     validations: { required: true }
   - type: input
     id: code
-    attributes: { label: Error message and exit code, description: "The messages hold no names or medical text, but one says how many reports you have: leave that number out. To see the exit code, run: echo $?" }
-    validations: { required: true }
-  - type: input
-    id: region
-    attributes: { label: "Region, as in sanite login", placeholder: andalucia }
+    attributes: { label: Mensaje de error y código de salida, description: "Los mensajes no llevan nombres ni textos médicos, pero uno dice cuántos informes tienes: quita ese número. Para ver el código de salida, escribe: echo $?" }
     validations: { required: true }
   - type: dropdown
     id: language
-    attributes: { label: Language of the portal, options: [Spanish, Catalan, Galician, Basque, Another one] }
+    attributes: { label: Idioma del portal, options: [Castellano, Catalán o valenciano, Gallego, Euskera, Otro] }
     validations: { required: true }
   - type: input
     id: versions
-    attributes: { label: "Versions of macOS and Chrome, and where you use sanite: the Claude app, the terminal, Claude Code or Codex" }
+    attributes: { label: "Versiones de macOS y Chrome, y dónde usas sanite: la aplicación Claude, el terminal, Claude Code, Codex…" }
     validations: { required: true }
   - type: textarea
     id: what
-    attributes: { label: "What did you expect, and what happened?", description: "For a wrong value, describe it with invented words and numbers." }
+    attributes: { label: "¿Qué esperabas y qué ha pasado?", description: "Si es un valor equivocado, descríbelo con palabras y números inventados." }
     validations: { required: true }
   - type: textarea
     id: structure
-    attributes: { label: "Output of sanite inspect (optional)", description: "It hides your data, but the number of blocks can show how many items you have. Read it first.", render: text }
+    attributes: { label: "Lo que escribe sanite inspect (opcional)", description: "Oculta tus datos, pero el número de bloques puede mostrar cuántas cosas tienes. Léelo antes.", render: text }
   - type: checkboxes
     id: sure
     attributes:
-      label: Before you send it
+      label: Antes de enviarlo
       options:
-        - { label: "I read everything above and it contains no health data and nothing that identifies a person.", required: true }
+        - { label: "He leído todo lo de arriba y no contiene datos de salud ni nada que identifique a una persona.", required: true }
