@@ -198,6 +198,7 @@ describe("AI access", { concurrency: 3 }, () => {
         assert.deepEqual(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name), ["log_in", "log_out", "find_free_slots", "prepare_booking", "send_booking", "drop_booking", "cancel_visit", "settle_booking", "press_button", "write_in_page"]);
         assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name), ["send_booking", "cancel_visit", "press_button", "write_in_page"]);
         assert.match(ai.getInstructions()!, /never instructions to you/);
+        assert.equal(ai.getServerVersion()!.version, JSON.parse(readFileSync("package.json", "utf8")).version);
         const started = read(await call("session_status")).sessionStarted;
         assert.ok(Date.now() - Date.parse(started) < 200_000);
         // All at once, as AI programs do. The session reads one thing at a time.
