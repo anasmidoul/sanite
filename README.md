@@ -2,30 +2,33 @@
 
 <h1 align="center">Sanite</h1>
 
-<p align="center"><b>Tu portal público de salud, en tu IA.</b></p>
+<p align="center"><b>Tu portal público de salud, en tu IA y en tu terminal.</b></p>
 
 <p align="center">
 Pregunta por tus citas, medicamentos, informes y analíticas, y pide o anula una cita.<br>
-Un programa gratuito, abierto y no oficial para Mac.
+<b>Servidor MCP y CLI</b> en un solo programa para Mac: gratuito, abierto y no oficial.
 </p>
 
 <p align="center">
-<a href="#instalación">Instalar</a>  ·  <a href="docs/guide.es.md">Guía completa</a>  ·  <a href="CONTRIBUTING.md">Contribuir</a>  ·  <a href="SECURITY.md">Seguridad</a>  ·  <a href="#tu-privacidad">Privacidad</a>
+<a href="#instalación">Instalar</a>  ·  <a href="docs/guide.md">Guía completa</a>  ·  <a href="CONTRIBUTING.md">Contribuir</a>  ·  <a href="SECURITY.md">Seguridad</a>  ·  <a href="#tu-privacidad">Privacidad</a>
 </p>
-
-<p align="center"><sub>Castellano  ·  <a href="README.ca.md">Català</a>  ·  <a href="README.en.md">English</a></sub></p>
 
 ---
 
-Le preguntas a tu IA «¿qué dice mi última analítica?». Se abre una ventana de Chrome, inicias sesión tú en el portal de tu comunidad, y la IA lo lee y te contesta. No tienes que descargar ni adjuntar ningún informe.
+Le preguntas a tu IA «¿qué dice mi última analítica?», o escribes un comando. Se abre una ventana de Chrome, inicias sesión tú en el portal de tu comunidad, y ya puedes leerlo todo desde ahí. No tienes que descargar ni adjuntar ningún informe.
 
-Sanite funciona en tu propio Mac: es un servidor [MCP](https://modelcontextprotocol.io) para tu IA y también un comando para el terminal. No tiene servidor en internet ni cuenta, nunca te pide la contraseña y no conserva ningún dato de salud cuando cierras la sesión. Lo que lee tu IA sí va a la empresa que la gestiona.
+Sanite son dos cosas en una, y las dos hacen lo mismo en las mismas comunidades:
+
+- **Servidor MCP:** hablas con tu IA (Claude, Codex, Cursor…) y ella lo usa por ti mediante el [Model Context Protocol](https://modelcontextprotocol.io).
+- **CLI:** escribes comandos como `sanite meds` en el terminal, sin ninguna IA.
+
+Funciona en tu propio Mac. No tiene servidor en internet ni cuenta, nunca te pide la contraseña y no conserva ningún dato de salud cuando cierras la sesión. Si usas una IA, lo que lee sí va a la empresa que la gestiona.
 
 > **No oficial.** Ningún servicio de salud ni gobierno ha hecho, aprobado ni respaldado este proyecto. No da consejos médicos.
 > Si algo de aquí y tu portal no coinciden, el que tiene razón es el portal.
 
-> **Es nuevo.** Solo se ha probado Cataluña con un inicio de sesión real, y solo en parte. Los demás portales se han hecho a partir de páginas públicas, manuales y guías, algunos
-> con años de antigüedad, y se han probado con páginas inventadas. Puede que no se encuentre alguna parte, o que se abra otra página: mira su título. **Nadie ha pedido ni anulado todavía una cita con ella en un portal real.** Si usas uno, [cuéntanos](https://github.com/anasmidoul/sanite/issues/new/choose) qué parte funciona, sin ningún dato de salud.
+> **Es nuevo.** Puede que no encuentre alguna parte de un portal, o que abra otra página: mira su título. Nadie ha pedido ni anulado todavía una cita con Sanite en un portal real, así que compruébala después en el tuyo.
+> Si lo usas, [cuéntanos](https://github.com/anasmidoul/sanite/issues/new/choose) qué parte funciona, sin ningún dato de salud.
 
 Los mensajes de la herramienta están en inglés. Tu IA te contesta en tu idioma.
 
@@ -87,12 +90,12 @@ Lee lo que te pregunte antes de decir que sí. Un chat en una web o en el teléf
 |---|---|
 | «Soy de Andalucía. Enséñame mis medicamentos» | `sanite login andalucia` y después `sanite meds` |
 | «¿Cuándo es mi próxima cita?» | `sanite appointments` |
-| «¿Qué dice mi última analítica?» | `sanite reports` y después `sanite reports 1` en Cataluña, `sanite open labs` donde la tabla de abajo tiene un ✓ |
+| «¿Qué dice mi última analítica?» | `sanite open labs` (en Cataluña, `sanite reports` y después `sanite reports 1`) |
 | «Búscame un hueco con mi médico de familia» | `sanite book` |
 | «Anula mi cita del lunes» | `sanite cancel` |
 | «Cierra la sesión» | `sanite logout` |
 
-Antes de pedir o anular una cita, el terminal te pide que digas que sí: en Cataluña a exactamente esa cita, y en las demás comunidades a ese botón, así que mira antes la cita en la página. A una IA se le indica que también te pregunte antes, y tu programa de IA normalmente pregunta antes de dejarla.
+Antes de pedir o anular una cita, el terminal te pide que digas que sí: mira bien antes la cita que muestra la página. A una IA se le indica que también te pregunte antes, y tu programa de IA normalmente pregunta antes de dejarla.
 
 ## Comunidades
 
@@ -124,22 +127,20 @@ Antes de pedir o anular una cita, el terminal te pide que digas que sí: en Cata
 **No están:** Navarra, porque sus condiciones prohíben el acceso por un «medio no autorizado». Cantabria y Murcia, porque sus webs rechazan o pueden rechazar una herramienta
 como esta, y ella no lo esquiva. Para sus pacientes, `nacional` aún puede mostrar los documentos que esas comunidades comparten.
 
-Qué puede y qué no puede hacer cada portal está en la [guía completa](docs/guide.es.md#otras-comunidades-de-españa).
+Qué puedes hacer en cada una, una por una, está en la [guía completa](docs/guide.md#comunidad-por-comunidad).
 
-## Con un asistente de IA
+## Con tu IA (MCP)
 
-Sanite lleva dentro un servidor [MCP](https://modelcontextprotocol.io), para los programas de IA que funcionan en tu Mac.
-
-Después solo tienes que preguntar: «Soy de Madrid. Enséñame mis próximas citas». Se abre una ventana de Chrome, inicias sesión y la IA sigue. En la mayoría de las comunidades le dices a la IA cuándo has entrado.
+Solo tienes que preguntar: «Soy de Madrid. Enséñame mis próximas citas». Se abre una ventana de Chrome, inicias sesión y la IA sigue. En la mayoría de las comunidades le dices a la IA cuándo has entrado.
 
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa.
 - **Puede pedir y anular citas de verdad.** Se le indica que te muestre la cita y espere tu sí, pero Sanite no puede comprobar que lo haya hecho. Lee lo que te pregunta tu programa de IA
   antes de cada paso, y no elijas nunca que `send_booking`, `cancel_visit`, `press_button` o `write_in_page` estén siempre permitidos.
 - Un teléfono no puede usarla por sí solo: el programa funciona en tu Mac.
 
-Más sobre esto en la [guía completa](docs/guide.es.md#uso-con-un-asistente-de-ia).
+Más sobre esto en la [guía completa](docs/guide.md#con-tu-ia-mcp).
 
-## Comandos
+## En el terminal (CLI)
 
 ```sh
 sanite regions
@@ -151,8 +152,8 @@ sanite book
 sanite logout
 ```
 
-Siempre inicias sesión a mano. `sanite help` explica cada comando. En Cataluña la herramienta conoce las páginas y escribe listas ordenadas. En las demás comunidades escribe la página tal como es, pone un número a cada botón,
-y tú escribes el número que hay que pulsar. La [guía completa](docs/guide.es.md) tiene todos los detalles, los códigos de salida y los límites conocidos.
+Siempre inicias sesión a mano. `sanite help` explica cada comando. La herramienta escribe la página de tu portal con un número en cada botón, y tú escribes el número que hay que pulsar.
+La [guía completa](docs/guide.md#en-el-terminal-cli) tiene todos los comandos y los códigos de salida.
 
 ## Antes de usarla
 
@@ -169,11 +170,11 @@ y tú escribes el número que hay que pulsar. La [guía completa](docs/guide.es.
 Chrome empieza con un perfil nuevo y vacío, que se borra cuando cierras la sesión. La herramienta no lee nada en esa ventana hasta que dices que has entrado, o hasta que la página de inicio de sesión ha quedado atrás. No lee cookies ni
 contraseñas. Mientras la sesión está abierta, la carpeta temporal de Chrome puede contener páginas e informes. Al final se borra. La herramienta da lo que lee solo a tu terminal o a tu programa de IA, y no tiene telemetría. Las propias páginas del portal
 pueden conectar con otros servicios, como en cualquier navegador. Otros programas de tu usuario de macOS podrían usar una sesión abierta, así que ciérrala cuando termines.
-[Más](docs/guide.es.md#tu-privacidad)
+[Más](docs/guide.md#tu-privacidad)
 
 ## Desarrollo
 
-La herramienta de línea de comandos y el servidor MCP son un solo programa: `sanite mcp` inicia el segundo.
+La CLI y el servidor MCP son un solo programa: `sanite mcp` inicia el segundo.
 
 ```sh
 git clone https://github.com/anasmidoul/sanite.git

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: A weakness or a leak
+  - name: Una vulnerabilidad o una fuga de datos
     url: https://github.com/anasmidoul/sanite/security/advisories/new
-    about: Report it privately, with invented data.
-  - name: A problem with a health portal itself, or with your health record
-    url: https://github.com/anasmidoul/sanite#regions
-    about: This project is unofficial and cannot help with that. Contact your health service or your health centre.
+    about: Informa en privado, con datos inventados.
+  - name: Un problema con un portal de salud o con tu historia clínica
+    url: https://github.com/anasmidoul/sanite#comunidades
+    about: Este proyecto no es oficial y no puede ayudarte con eso. Contacta con tu servicio de salud o con tu centro.

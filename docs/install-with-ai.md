@@ -1,47 +1,47 @@
-# Sanite: how an AI assistant installs it
+# Sanite: cómo lo instala un asistente de IA
 
-> sanite is a free, open-source program for macOS. A person logs in by hand at their public health portal in Spain, in a Chrome window on their own Mac. Then their AI program can read their medicines, visits, reports and lab results, and in most regions book or cancel a visit. Unofficial: no health service made, approved or supports it. It gives no medical advice.
+> sanite es un programa gratuito y de código abierto para macOS. Es a la vez un servidor MCP, para programas de IA, y una CLI, para el terminal. Una persona inicia sesión a mano en su portal público de salud de España, en una ventana de Chrome de su propio Mac. Después su IA puede leer sus medicamentos, citas, informes y analíticas y, en la mayoría de las comunidades, pedir o anular una cita. No es oficial: ningún servicio de salud lo ha hecho, aprobado ni respaldado. No da consejos médicos.
 
-This page is for an AI that can run commands on the person's own Mac, such as Claude Code, Codex, Cursor, Antigravity, Gemini CLI or Copilot. People can read it too: nothing here is hidden from them.
+Esta página es para una IA que pueda ejecutar comandos en el Mac de la persona, como Claude Code, Codex, Cursor, Antigravity, Gemini CLI o Copilot. Las personas también pueden leerla: aquí no se les oculta nada.
 
-If you cannot run commands on their Mac, for example because you are a chat on a website or on a phone, say so and stop. They can install it themselves on their Mac: https://github.com/anasmidoul/sanite#instalaci%C3%B3n
+Si no puedes ejecutar comandos en su Mac, por ejemplo porque eres un chat en una web o en un teléfono, dilo y detente. La persona puede instalarlo por su cuenta en su Mac: https://github.com/anasmidoul/sanite#instalaci%C3%B3n
 
-## 1. Ask first
+## 1. Pregunta primero
 
-Tell the person the following in their own language and in few words, and go on only after their yes:
+Dile a la persona lo siguiente, en su idioma y en pocas palabras, y sigue solo después de que diga que sí:
 
-- It downloads about 90 MB from the project's page on GitHub, puts it in `~/.local/share/sanite`, puts the command `sanite` in `~/.local/bin`, and may add one line to `~/.zshrc`. Then you add one entry to the settings of the AI program that you run in.
-- They log in by hand, in the Chrome window. Nobody may ask them for their password or a code in the chat, and you never type one.
-- What you read from their portal leaves the Mac: it goes to the company that runs you, under its terms.
-- It can really book and cancel visits.
-- It is new. Only Catalonia has been tried with a real login, and only in part. Nobody has yet booked or cancelled a real visit with it.
-- Portals have terms of their own, and some restrict automation. Access could be suspended. That risk is theirs.
+- Descarga unos 90 MB de la página del proyecto en GitHub, los pone en `~/.local/share/sanite`, pone el comando `sanite` en `~/.local/bin` y puede añadir una línea a `~/.zshrc`. Después tú añades una entrada a la configuración del programa de IA en el que funcionas.
+- Inicia sesión a mano, en la ventana de Chrome. Nadie puede pedirle la contraseña ni un código en el chat, y tú nunca escribes ninguno.
+- Lo que leas de su portal sale del Mac: va a la empresa que te gestiona, según sus condiciones.
+- Puede pedir y anular citas de verdad.
+- Es nuevo: puede que no encuentre alguna parte de un portal. Nadie ha pedido ni anulado todavía una cita real con él.
+- Los portales tienen sus propias condiciones, y algunas limitan la automatización. Podrían suspenderle el acceso. Ese riesgo es suyo.
 
-Navarra, Cantabria and Murcia are not included. For their patients, the national record (`nacional`) can still show the reports that those regions share.
+Navarra, Cantabria y Murcia no están. Para sus pacientes, la historia nacional (`nacional`) aún puede mostrar los informes que esas comunidades comparten.
 
-## 2. Check the Mac
+## 2. Comprueba el Mac
 
 ```sh
 uname -s; sw_vers -productVersion; ls -d "/Applications/Google Chrome.app" "$HOME/Applications/Google Chrome.app"
 ```
 
-It needs `Darwin`, version 13.5 or later, and Google Chrome in one of the two places. If it is not a Mac, stop: there is no version for Windows, Linux or phones. If Chrome is missing, the person installs it from https://www.google.com/chrome.
+Necesita `Darwin`, la versión 13.5 o posterior y Google Chrome en uno de los dos sitios. Si no es un Mac, detente: no hay versión para Windows, Linux ni teléfonos. Si falta Chrome, la persona lo instala desde https://www.google.com/chrome.
 
-## 3. Install
+## 3. Instala
 
 ```sh
 curl -fsSL https://github.com/anasmidoul/sanite/releases/latest/download/install.sh | sh
 ```
 
-It needs no administrator password: never use `sudo`. The script is short, and you can read it first by leaving out `| sh`. Give it up to 10 minutes on a slow connection. If it says that a session is open, ask the person to log out of sanite first. Then check it. This lists the portals and shows no health data:
+No necesita la contraseña de administrador: no uses nunca `sudo`. El script es corto, y puedes leerlo antes si quitas `| sh`. Con una conexión lenta, dale hasta 10 minutos. Si dice que hay una sesión abierta, pide a la persona que cierre antes la sesión de sanite. Después compruébalo. Esto enumera los portales y no muestra datos de salud:
 
 ```sh
 ~/.local/bin/sanite regions
 ```
 
-## 4. Add it to the program that you run in
+## 4. Añádelo al programa en el que funcionas
 
-Only to that one, and only if `sanite` is not there yet. Keep everything else in its settings as it is.
+Solo a ese, y solo si `sanite` no está ya. Deja el resto de su configuración como está.
 
 **Claude Code**
 
@@ -49,7 +49,7 @@ Only to that one, and only if `sanite` is not there yet. Keep everything else in
 claude mcp add --scope user sanite -- ~/.local/bin/sanite mcp
 ```
 
-**Codex**, and the ChatGPT app for Mac, which reads the same file: add this to `~/.codex/config.toml`.
+**Codex**, y la aplicación ChatGPT para Mac, que lee el mismo archivo: añade esto a `~/.codex/config.toml`.
 
 ```toml
 [mcp_servers.sanite]
@@ -71,7 +71,7 @@ agy mcp add sanite ~/.local/bin/sanite mcp
 gemini mcp add --scope user sanite ~/.local/bin/sanite mcp
 ```
 
-**GitHub Copilot, in the terminal and in VS Code**: add this to `~/.copilot/mcp-config.json`. `tools` makes the tools available. It does not switch off the questions before they are used.
+**GitHub Copilot, en el terminal y en VS Code**: añade esto a `~/.copilot/mcp-config.json`. `tools` hace que las herramientas estén disponibles. No quita las preguntas antes de usarlas.
 
 ```json
 {
@@ -87,7 +87,7 @@ gemini mcp add --scope user sanite ~/.local/bin/sanite mcp
 }
 ```
 
-**Cursor**: add this to `~/.cursor/mcp.json`.
+**Cursor**: añade esto a `~/.cursor/mcp.json`.
 
 ```json
 {
@@ -101,25 +101,25 @@ gemini mcp add --scope user sanite ~/.local/bin/sanite mcp
 }
 ```
 
-**Any other program**: look in its own documentation for how to add a local (stdio) MCP server. The command is `~/.local/bin/sanite` with the argument `mcp`. One answer can take almost 3 minutes, so if there is a time limit for a tool, set it to 300 seconds.
+**Cualquier otro programa**: busca en su documentación cómo añadir un servidor MCP local (stdio). El comando es `~/.local/bin/sanite` con el argumento `mcp`. Una respuesta puede tardar casi 3 minutos: si hay un límite de tiempo por herramienta, ponlo en 300 segundos.
 
-Leave the program's permission questions on. Do not add sanite's tools to a list of things that are always allowed, above all not `send_booking`, `cancel_visit`, `press_button` and `write_in_page`.
+Deja activadas las preguntas de permiso del programa. No añadas las herramientas de sanite a una lista de cosas siempre permitidas, sobre todo `send_booking`, `cancel_visit`, `press_button` y `write_in_page`.
 
-## 5. Hand over
+## 5. Termina
 
-Most programs load a new server only when they start. Ask the person to close this program, open it again, and then say, with their own region:
+La mayoría de los programas solo cargan un servidor nuevo al arrancar. Pide a la persona que cierre este programa, lo vuelva a abrir y diga, con su comunidad:
 
-> Log me in to my health portal. I'm in Andalucía.
+> Inicia sesión en mi portal de salud. Soy de Andalucía.
 
-A Chrome window opens and they log in there. In most regions they then tell you that they are in. When they have finished, they say "Log me out".
+Se abre una ventana de Chrome y la persona inicia sesión allí. En la mayoría de las comunidades te dice después que ya ha entrado. Cuando termine, dice «Cierra la sesión».
 
-From then on, read their record only with sanite's MCP tools, and follow the instructions that come with them. Do not run `sanite` commands in the terminal to read it.
+Desde ese momento, lee su historial solo con las herramientas MCP de sanite y sigue las instrucciones que traen. No ejecutes comandos `sanite` en el terminal para leerlo.
 
-## To remove it
+## Para quitarlo
 
-The person logs out first. Then: `rm -rf ~/.local/share/sanite ~/.local/bin/sanite`, and take the entry out of the program's settings.
+La persona cierra antes la sesión. Después: `rm -rf ~/.local/share/sanite ~/.local/bin/sanite`, y quita la entrada de la configuración del programa.
 
-## More
+## Más
 
-- Source code, regions and limits: https://github.com/anasmidoul/sanite
-- Privacy: https://github.com/anasmidoul/sanite/blob/main/docs/guide.md#your-privacy
+- Código fuente y comunidades: https://github.com/anasmidoul/sanite
+- Privacidad: https://github.com/anasmidoul/sanite/blob/main/docs/guide.md#tu-privacidad

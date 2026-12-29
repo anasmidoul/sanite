@@ -2,7 +2,7 @@
   "name": "sanite",
   "version": "0.2.0",
   "private": true,
-  "description": "Your public health portal in Spain, in your terminal or your AI assistant (MCP). Unofficial, for macOS",
+  "description": "Tu portal público de salud, en tu IA (servidor MCP) y en tu terminal (CLI). No oficial, para macOS",
   "keywords": [
     "mcp",
     "mcp-server",

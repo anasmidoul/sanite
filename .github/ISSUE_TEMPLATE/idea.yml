@@ -1,16 +1,16 @@
-name: An idea
-description: Something the tool could do
+name: Una idea
+description: Algo que la herramienta podría hacer
 body:
   - type: markdown
     attributes:
-      value: "**This page is public. Never paste health data.** The tool reads only what La Meva Salut shows on screen, and never changes a record."
+      value: "**Esta página es pública. Nunca pegues datos de salud.**"
   - type: textarea
     id: idea
-    attributes: { label: "What would you like to do, and why?" }
+    attributes: { label: "¿Qué te gustaría hacer, y por qué?" }
     validations: { required: true }
   - type: checkboxes
     id: sure
     attributes:
-      label: Before you send it
+      label: Antes de enviarla
       options:
-        - { label: "It contains no health data and nothing that identifies a person.", required: true }
+        - { label: "No contiene datos de salud ni nada que identifique a una persona.", required: true }
