@@ -202,8 +202,8 @@ const regionList = ({ regions }: Options) => `Log in to the portal of your regio
    sanite login ${"catalunya".padEnd(22)}La Meva Salut (sanite login alone does the same)
 ${Object.entries(regions).map(([id, r]) => `   sanite login ${id.padEnd(22)}${r.portal}`).join("\n")}
 
-Only the one of Catalonia has been tried with a real patient. The others were made from the public pages of each portal,
-so a part may not be found after the login. Then the tool shows the page and its buttons.`;
+Apart from La Meva Salut, these were made from the public pages of each portal, so a part may not be found after the login.
+Then the tool shows the page and its buttons. Compare what you read here with the Chrome window.`;
 
 /** One page of another region's portal and, for somebody at a terminal, what to do there next. */
 async function portal([verb, ...rest]: string[], options: Options): Promise<number> {
@@ -548,7 +548,7 @@ async function login(options: Options, ai: boolean, id?: string): Promise<number
 2. If you can open several people's records, choose the person now. This tool cannot tell whose record is open.
 3. When you can see your own page, come back here.
 ${region.notes.map((n) => `\nNote: ${n}`).join("")}
-Nobody has tried this region with a real patient yet. Compare what you read here with the Chrome window.
+This region was made from the public pages of its portal. Compare what you read here with the Chrome window.
 ` : `A Chrome window is opening at La Meva Salut. It uses a new, empty profile.
 
 1. Log in there yourself, and answer the cookie notice. This tool sees nothing until you press Enter here.
