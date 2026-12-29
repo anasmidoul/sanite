@@ -27,7 +27,7 @@ Funciona en tu propio Mac. No tiene servidor en internet ni cuenta, nunca te pid
 > **No oficial.** Ningún servicio de salud ni gobierno ha hecho, aprobado ni respaldado este proyecto. No da consejos médicos.
 > Si algo de aquí y tu portal no coinciden, el que tiene razón es el portal.
 
-> **Es nuevo.** Puede que no encuentre alguna parte de un portal, o que abra otra página: mira su título. Nadie ha pedido ni anulado todavía una cita con Sanite en un portal real, así que compruébala después en el tuyo.
+> **Es nuevo.** Puede que no encuentre alguna parte de un portal, o que abra otra página: mira su título.
 > Si lo usas, [cuéntanos](https://github.com/anasmidoul/sanite/issues/new/choose) qué parte funciona, sin ningún dato de salud.
 
 Los mensajes de la herramienta están en inglés. Tu IA te contesta en tu idioma.
