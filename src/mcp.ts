@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { type CallToolResult, type ContentBlock, fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import type { ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { ask, exchange, startDaemon } from "./ask.ts";
 import type { Options } from "./config.ts";
 import { type AiCommand, type Canceling, type CheckedBooking, cleanWords, isBook, isList, isSlots, isWords, type PortalLine, type Status, type Unnamed } from "./daemon.ts";
@@ -15,6 +16,7 @@ import type { PageView } from "./portal.ts";
 import { type Region, type Section, SECTIONS } from "./regions.ts";
 import { bookingData, deepClean, EMERGENCY, envelope, pageNotes, REPORT_NOTES, PAGES, SITE } from "./render.ts";
 
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
 /** Claude Desktop stops waiting after about 180 seconds. */
 const LONGEST_MS = 170_000;
 /** Many AI programs stop waiting after 60 seconds. A login takes longer than that, so it is waited for in parts. */
@@ -225,7 +227,7 @@ export function sanite(options: Options, links?: Links): () => McpServer {
   const away = links !== undefined, why = (error: unknown) => explain(error, away);
 
   return () => {
-    const server = new McpServer({ name: "sanite", version: "0.1.1" }, { instructions: instructions(away) });
+    const server = new McpServer({ name: "sanite", version }, { instructions: instructions(away) });
     /** The document to go on from, if the session that opened it is still the one that is open. If not, what comes next says what is wrong. */
     const goOn = async (get: (command: AiCommand) => Promise<unknown>, key: string, start?: string) => {
       const document = start ? kept.get(key) : undefined;
