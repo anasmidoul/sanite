@@ -34,7 +34,7 @@ Qué debes saber:
 - **Puede pedir y anular citas de verdad.** Se le indica que te enseñe la cita y espere tu sí, pero Sanite no puede comprobar que lo haya hecho. Lee lo que te pregunta tu programa antes de cada paso, y no elijas nunca que `send_booking`, `cancel_visit`, `press_button` o `write_in_page` estén siempre permitidos.
 - **Nunca ve tu contraseña ni tus códigos**, y no puede iniciar sesión por ti. No se los escribas en el chat.
 - **Puede equivocarse.** Compara con el portal todo lo importante.
-- Una sesión que abres con `sanite login` queda cerrada para la IA. Para usar la misma en los dos sitios, ábrela con `sanite login --ai` (y tu comunidad delante de `--ai`).
+- Una sesión que abres con `sanite login` queda cerrada para la IA. Para usar la misma en los dos sitios, ábrela con `sanite login [comunidad] --ai`.
 - Una IA que pueda usar tu terminal o tu ratón puede hacer allí lo mismo que tú. Lo que la frena son sus preguntas de permiso.
 - El texto de una página podría intentar dar órdenes a la IA. Sanite le dice que son datos, pero no controla lo que hace con sus otras herramientas.
 
@@ -44,19 +44,19 @@ El programa funciona en tu Mac: un teléfono o un chat en una web no pueden usar
 
 ```sh
 sanite regions
-sanite login andalucia
+sanite login [comunidad]
 sanite meds
 sanite logout
 ```
 
-1. `sanite regions` enumera los portales. `sanite login` con uno de esos nombres abre el suyo.
+1. `sanite regions` enumera las comunidades. Cambia `[comunidad]` por el nombre de la tuya, sin corchetes. Por ejemplo: `sanite login madrid`.
 2. Inicia sesión en la ventana de Chrome. Si puedes abrir varias historias, elige la persona. Vuelve al terminal y pulsa Intro.
 3. Escribe los comandos de uno en uno. `sanite help` los explica todos.
 4. `sanite logout` cuando termines.
 
 | Comando | Qué hace |
 |---|---|
-| `sanite login andalucia` | Abre el portal de esa comunidad para que inicies sesión. `sanite login` solo abre el de Cataluña |
+| `sanite login [comunidad]` | Abre el portal de tu comunidad para que inicies sesión. Si no pones ninguna, abre el de Cataluña |
 | `sanite open` | Enumera las partes de tu portal que conoce, y `sanite open meds` abre una. En Cataluña no hace falta: usa los demás comandos |
 | `sanite meds` | Tus medicamentos |
 | `sanite appointments` | Tus próximas citas. Con `--past`, las anteriores |
