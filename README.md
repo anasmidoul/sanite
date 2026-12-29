@@ -88,7 +88,7 @@ Lee lo que te pregunte antes de decir que sí. Un chat en una web o en el teléf
 
 | Dile a tu IA | O escribe |
 |---|---|
-| «Soy de Andalucía. Enséñame mis medicamentos» | `sanite login andalucia` y después `sanite meds` |
+| «Soy de Andalucía. Enséñame mis medicamentos» | `sanite login [comunidad]` y después `sanite meds` |
 | «¿Cuándo es mi próxima cita?» | `sanite appointments` |
 | «¿Qué dice mi última analítica?» | `sanite open labs` (en Cataluña, `sanite reports` y después `sanite reports 1`) |
 | «Búscame un hueco con mi médico de familia» | `sanite book` |
@@ -144,13 +144,15 @@ Más sobre esto en la [guía completa](docs/guide.md#con-tu-ia-mcp).
 
 ```sh
 sanite regions
-sanite login andalucia
+sanite login [comunidad]
 sanite meds
 sanite appointments
 sanite reports
 sanite book
 sanite logout
 ```
+
+Cambia `[comunidad]` por el nombre de la tuya, sin corchetes, como está en la [tabla](#comunidades). Por ejemplo: `sanite login madrid`.
 
 Siempre inicias sesión a mano. `sanite help` explica cada comando. La herramienta escribe la página de tu portal con un número en cada botón, y tú escribes el número que hay que pulsar.
 La [guía completa](docs/guide.md#en-el-terminal-cli) tiene todos los comandos y los códigos de salida.

@@ -17,8 +17,9 @@ Unofficial. Not connected to any health service.
 
 START AND FINISH
 
-  sanite login andalucia
-      Opens a Chrome window at the portal of that region. Log in there yourself, then press Enter here.
+  sanite login [region]
+      Opens a Chrome window at the portal of your region. Log in there yourself, then press Enter here.
+      Write the name of your region instead of [region], for example: sanite login madrid
       Everything else needs this first. sanite regions lists the names.
   sanite login
       The same for Catalonia (La Meva Salut).
