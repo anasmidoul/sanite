@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: A weakness or a leak
-    url: https://github.com/anasmidoul/salud-cli/security/advisories/new
+    url: https://github.com/anasmidoul/sanite/security/advisories/new
     about: Report it privately, with invented data.
   - name: A problem with a health portal itself, or with your health record
-    url: https://github.com/anasmidoul/salud-cli#regions
+    url: https://github.com/anasmidoul/sanite#regions
     about: This project is unofficial and cannot help with that. Contact your health service or your health centre.

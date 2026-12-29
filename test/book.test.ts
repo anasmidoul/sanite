@@ -130,7 +130,7 @@ describe("booking", { concurrency: 3 }, () => {
       assert.equal(alone.code, 32);
       assert.ok(existsSync(mark(w)));
       assert.equal((await w.run("appointments")).code, 0);
-      // "salud book" alone settles it, without a new booking.
+      // "sanite book" alone settles it, without a new booking.
       const settling = new Login(w, w.spawn("book"));
       await settling.sees("type the word settled");
       await settling.type("settled");

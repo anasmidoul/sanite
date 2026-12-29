@@ -272,7 +272,7 @@ describe("free slots", { concurrency: 3 }, () => {
   test("only a working day from today on is accepted", () => session(async (go, w) => {
     const before = w.portal.hits.length;
     for (const args of [["0"], ["2", "2033-02-29"], ["2", "2020-01-31"], ["2", "2033-01-01"], ["2", "2033-01-02"], ["2", "2033-1-3"], ["2", "2033-01-03", "09:30"], ["2", "3"], ["100"], ["--from", "2033-01-03"]])
-      assert.deepEqual(await go({}, "slots", ...args), { code: 2, out: "", err: `salud: ${ERRORS.usage[1].replace("salud help", "node test/cli-entry.ts help")}\n` }, args.join(" "));
+      assert.deepEqual(await go({}, "slots", ...args), { code: 2, out: "", err: `sanite: ${ERRORS.usage[1].replace("sanite help", "node test/cli-entry.ts help")}\n` }, args.join(" "));
     assert.equal(w.portal.hits.length, before);
   }));
 });

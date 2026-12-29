@@ -108,7 +108,7 @@ export function risk(control: Control, region: Pick<Region, "steps" | "ask" | "n
 /** Choosing this entry of a list can do it at once. */
 export const riskyChoice = (value: string) => CHANGES.test(plainWords(value)) || DECLARES.test(plainWords(value)) || HOUR.test(value);
 
-/** By the word typed after "salud login". */
+/** By the word typed after "sanite login". */
 export const REGIONS: Record<string, Region> = {
   nacional, andalucia, aragon, asturias, "illes-balears": illesBalears, canarias, "castilla-la-mancha": castillaLaMancha, "castilla-y-leon": castillaYLeon, "castilla-y-leon-citas": castillaYLeonCitas, "ceuta-melilla": ceutaMelilla, "ceuta-melilla-citas": ceutaMelillaCitas, "comunitat-valenciana": comunitatValenciana, extremadura, galicia, madrid, "pais-vasco": paisVasco, "la-rioja": laRioja, "la-rioja-citas": laRiojaCitas,
 };

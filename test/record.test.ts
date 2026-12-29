@@ -40,7 +40,7 @@ describe("diagnoses and waiting lists", { concurrency: 3 }, () => {
       assert.deepEqual(none((await go({ lang, pastDiagnoses: 0 }, ...PAST, "--json")).out), ["empty", []]);
       assert.deepEqual(none((await go({ lang, waiting: 0 }, ...WAITING, "--json")).out), ["empty", []]);
     }
-    assert.match((await go({ diagnoses: 0 }, ...ACTIVE)).out, /\nLa Meva Salut shows no active diagnoses\.\n[^]*salud(\.\w+)? diagnoses --past|\nLa Meva Salut shows no active diagnoses\.\n/);
+    assert.match((await go({ diagnoses: 0 }, ...ACTIVE)).out, /\nLa Meva Salut shows no active diagnoses\.\n[^]*sanite(\.\w+)? diagnoses --past|\nLa Meva Salut shows no active diagnoses\.\n/);
     // LMS then says "none, neither active nor inactive" on the page of the active ones. That is not true.
     failed(await go({ diagnoses: 0, recordTrick: "past failed" }, ...PAST), 10);
     for (const args of [ACTIVE, PAST, WAITING]) failed(await go({ diagnoses: 0, pastDiagnoses: 0, waiting: 0, emptyText: "No hi ha res." }, ...args), 8);

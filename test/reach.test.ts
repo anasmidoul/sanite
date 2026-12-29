@@ -1,4 +1,4 @@
-// With "salud serve", no page that Chrome opens reaches this computer or what is near it.
+// With "sanite serve", no page that Chrome opens reaches this computer or what is near it.
 import assert from "node:assert/strict";
 import { createSocket } from "node:dgram";
 import { createServer as createHttp } from "node:http";

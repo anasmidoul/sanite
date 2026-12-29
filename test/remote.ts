@@ -1,4 +1,4 @@
-// What the tests of "salud serve" need: the server, an AI program that comes in over https as Claude does, and a phone with a browser of its own.
+// What the tests of "sanite serve" need: the server, an AI program that comes in over https as Claude does, and a phone with a browser of its own.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { type AddressInfo, createServer as createSocket } from "node:net";

@@ -2,8 +2,8 @@
 
 Thank you. Two rules come before everything else.
 
-1. **No health data, ever.** Not in issues, pull requests, tests, commits or screenshots: no output of `salud`, no real names, dates,
-   centres or medicines, no real report. Tests use an invented portal with invented people. `salud inspect` prints structure without
+1. **No health data, ever.** Not in issues, pull requests, tests, commits or screenshots: no output of `sanite`, no real names, dates,
+   centres or medicines, no real report. Tests use an invented portal with invented people. `sanite inspect` prints structure without
    your data, but read it before you share it.
 2. **The tool changes a record only when the person says yes to exactly that.** It reads, and it can book or cancel one visit, with one press and never again by itself. It does not hide that it is a program, get around a
    block, store a login, keep a session alive or call the site's private interface. A change that needs one of these is refused.
@@ -24,9 +24,9 @@ npm run build
 npm run check
 ```
 
-`npm link` makes this copy the `salud` of every terminal.
+`npm link` makes this copy the `sanite` of every terminal.
 
-`npm run extension` builds the two files of a release in `extension/out`: `salud.mcpb`, which the Claude app opens, and `install.sh`, which puts the same file in the terminal.
+`npm run extension` builds the two files of a release in `extension/out`: `sanite.mcpb`, which the Claude app opens, and `install.sh`, which puts the same file in the terminal.
 
 `npm run check` checks types and lint and runs all tests, with real Chrome windows that you do not see. It takes about a quarter of an hour.
 

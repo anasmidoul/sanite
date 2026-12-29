@@ -1,8 +1,8 @@
 # Third-party notices
 
-The source code of this project does not contain what is listed below: `npm` installs the packages. The released file `salud.mcpb` does contain it, unchanged and with the licence files.
+The source code of this project does not contain what is listed below: `npm` installs the packages. The released file `sanite.mcpb` does contain it, unchanged and with the licence files.
 
-## Node.js 24.24.0 (only in `salud.mcpb`)
+## Node.js 24.24.0 (only in `sanite.mcpb`)
 
 Copyright Node.js contributors. MIT, with parts under other licences; the full text is in `node-LICENSE`. The two programs `node-arm64` and
 `node-x86_64` are the ones that <https://nodejs.org> publishes, with its signature.
@@ -17,7 +17,7 @@ them. Every change is listed under `PATCHES` in [src/pdf.ts](src/pdf.ts): they m
 guess a character or skip a damaged part.
 
 `pdfjs-dist` also carries fonts, character maps, a colour profile and WebAssembly modules under other licences (`standard_fonts/LICENSE_*`,
-`cmaps/LICENSE`, `iccs/LICENSE`, `wasm/LICENSE_*`), and `npm` installs `@napi-rs/canvas` 1.2.1 (MIT), a drawing library, with it (not in `salud.mcpb`). The
+`cmaps/LICENSE`, `iccs/LICENSE`, `wasm/LICENSE_*`), and `npm` installs `@napi-rs/canvas` 1.2.1 (MIT), a drawing library, with it (not in `sanite.mcpb`). The
 tool does not use them.
 
 ## MCP TypeScript SDK (`@modelcontextprotocol/server` 2.6.0)

@@ -2,7 +2,7 @@ import { chmodSync, existsSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { Chrome } from "./chrome.ts";
 import type { Options } from "./config.ts";
-import { codeOf, NO_LOOK, type ErrorCode, SaludError } from "./errors.ts";
+import { codeOf, NO_LOOK, type ErrorCode, SaniteError } from "./errors.ts";
 import { Live } from "./live.ts";
 import { claim, cleanLeftovers, closeQuestion, destroy, hasQuestion, noteSent, openQuestion, readOwner, readQuestion, socketPath } from "./files.ts";
 import { INSPECTIONS, LISTS } from "./labels.ts";
@@ -39,14 +39,14 @@ export const isSlots = (text: string) => { const [found, , day] = SLOTS.exec(tex
 export const isBook = (text: string) => isAhead(BOOK.exec(text)?.[2] ?? "");
 export const isCommand = (text: string): text is Command => ["status", "logout", "notifications --window", "window", "cancel"].includes(text) || isList(text) || INSPECTIONS.some((i) => text === `inspect ${i}`) || REPORT.test(text) || isSlots(text) || isBook(text);
 /**
- * "cancel" with a number comes only after the yes of who saw that visit. The others are what "salud book" sends by itself after it handed over the window: it is still waiting for the person; the person said yes, so
+ * "cancel" with a number comes only after the yes of who saw that visit. The others are what "sanite book" sends by itself after it handed over the window: it is still waiting for the person; the person said yes, so
  * send it and look at the agenda; the person said no; only look at the agenda; the person settled an earlier booking. Nobody can type them as a command.
  * An AI sends only what it prepared, and settles a booking only with what the person told it. Who sends must name the prepared slot again.
  */
 export type BookStep = "book hold" | `book send ${string}` | "book drop" | "book check" | "book agenda" | "book settled" | "book settled no" | `cancel ${number}-${string}`;
 const CANCEL = /^cancel ([1-9]\d?)(?:-([0-9a-f]{16}))?$/;
 const isBookStep = (text: string): text is BookStep => ["book hold", "book drop", "book check", "book agenda", "book settled", "book settled no"].includes(text) || CANCEL.test(text) || (text.startsWith("book send ") && isBook(splitWords(text)[0].replace(" send", "")));
-/** What "salud mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report or reason of a list it got, one booking, to leave that one unsent, the window, the end of the session, and the status. */
+/** What "sanite mcp" sends. The words after "ai" are the only things an AI can ask for: lists, one report or reason of a list it got, one booking, to leave that one unsent, the window, the end of the session, and the status. */
 export type AiCommand = `ai ${"status" | ListCommand | "slots" | "cancel" | `${"reports" | "slots" | "book" | "book send" | "cancel"} ${number}-${string}` | "book check" | "book drop" | "book agenda" | "book settled" | "book settled no" | "window" | "window away" | "logout"}`;
 const isAiCommand = (text: string): text is AiCommand => {
   if (["ai status", "ai slots", "ai cancel", "ai book check", "ai book drop", "ai book agenda", "ai book settled", "ai book settled no", "ai window", "ai window away", "ai logout"].includes(text)) return true;
@@ -69,7 +69,7 @@ const isPortalLine = (text: string): text is PortalLine => portalLine(text) !== 
 /** What works the same in every session. */
 const COMMON = ["status", "logout", "window", "ai status", "ai logout", "ai window", "ai window away"];
 
-/** What "salud login" sends over its private channel to the process it started. "wait for ai" comes from "salud mcp": it does all the rest once the person has logged in. */
+/** What "sanite login" sends over its private channel to the process it started. "wait for ai" comes from "sanite mcp": it does all the rest once the person has logged in. */
 export type LoginMessage = "attach" | "confirm" | "confirm ai" | "keep" | "wait for ai" | "ready for ai";
 export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode; count?: number; seen?: string };
 
@@ -146,8 +146,8 @@ export async function runDaemon(options: Options): Promise<void> {
 
   /** One command at a time. The caller going away stops it. */
   async function exclusive<T>(job: (lms: Lms, unsent: boolean) => Promise<T>, reader: Reader = "person", sends = false): Promise<T> {
-    if (running) throw new SaludError("busy");
-    if (!lms || ending) throw new SaludError("not_logged_in");
+    if (running) throw new SaniteError("busy");
+    if (!lms || ending) throw new SaniteError("not_logged_in");
     const active = lms;
     active.cancelled = false;
     running = (async () => {
@@ -155,10 +155,10 @@ export async function runDaemon(options: Options): Promise<void> {
       const unsent = state === "open" && (await active.unsent().catch((error: unknown) => {
         if (codeOf(error) === "session_closed") return false; // The person may have gone on in another tab. The job itself finds out.
         if (codeOf(error) !== "temporary") throw error;
-        if (handed || reader === "ai") throw new SaludError("still_sending");
+        if (handed || reader === "ai") throw new SaniteError("still_sending");
         return false; // Any other page of LMS that never ends loading does not stop the person.
       }));
-      if (unsent && reader === "ai" && !sends) throw new SaludError(handed?.sent ? "still_sending" : "booking_waiting"); // Only the person takes it away.
+      if (unsent && reader === "ai" && !sends) throw new SaniteError(handed?.sent ? "still_sending" : "booking_waiting"); // Only the person takes it away.
       try {
         // Also after the person had it. An AI does not take it away from them.
         if (state === "open" && reader === "person") await active.hideWindow();
@@ -186,12 +186,12 @@ export async function runDaemon(options: Options): Promise<void> {
 
   async function handle(command: Command | AiCommand | BookStep | PortalLine, reader: Reader = "person", list?: string): Promise<unknown> {
     const asked = portalLine(command);
-    if (portal ? !asked && !COMMON.includes(command) : asked) throw new SaludError("other_region");
+    if (portal ? !asked && !COMMON.includes(command) : asked) throw new SaniteError("other_region");
     if (asked && portal) {
       const ai = command.startsWith("ai ");
-      if (state !== "open") throw new SaludError("login_unfinished");
-      if (ai && !aiAllowed) throw new SaludError("ai_off");
-      if (leaving) throw new SaludError("session_closed");
+      if (state !== "open") throw new SaniteError("login_unfinished");
+      if (ai && !aiAllowed) throw new SaniteError("ai_off");
+      if (leaving) throw new SaniteError("session_closed");
       return { ...(await exclusive(() => portal!.run(asked, ai ? "ai" : "person"), ai ? "ai" : "person")), sessionStarted };
     }
     return handleLms(command as Command | AiCommand | BookStep, reader, list);
@@ -201,16 +201,16 @@ export async function runDaemon(options: Options): Promise<void> {
     if (isAiCommand(command)) {
       const asked = command.slice(3) as Command | BookStep;
       if (asked === "status") return handle(asked);
-      if (!aiAllowed) throw new SaludError(person ? "ai_off" : "login_unfinished");
-      if (waiting.size) throw new SaludError("booking_waiting");
+      if (!aiAllowed) throw new SaniteError(person ? "ai_off" : "login_unfinished");
+      if (waiting.size) throw new SaniteError("booking_waiting");
       if (command === "ai window") return lms!.showAnyway();
       if (command === "ai window away") return lms!.hideWindow();
       if (command === "ai logout") {
-        await exclusive(async (l) => { if (await l.sending()) throw new SaludError("still_sending"); }, "ai"); // Not while a booking is on screen.
+        await exclusive(async (l) => { if (await l.sending()) throw new SaniteError("still_sending"); }, "ai"); // Not while a booking is on screen.
         return handle("logout");
       }
       if (asked === "book drop" || asked === "book settled" || asked === "book settled no") {
-        if (asked === "book drop" && handed && !AI_ID.test(`book ${handed.asked}`)) throw new SaludError("booking_waiting"); // The person prepared that one.
+        if (asked === "book drop" && handed && !AI_ID.test(`book ${handed.asked}`)) throw new SaniteError("booking_waiting"); // The person prepared that one.
         const done = await handle(asked, "ai");
         return asked === "book drop" ? { dropped: done } : { settled: done };
       }
@@ -223,16 +223,16 @@ export async function runDaemon(options: Options): Promise<void> {
       return { state, minutesLeft: Math.max(0, Math.ceil(left / 60_000)), ai: aiAllowed, sessionStarted, region: options.region?.name ?? null } satisfies Status;
     }
     if (command === "logout") return (leaving ??= logOut()); // A second logout waits for the first.
-    if (leaving) throw new SaludError("session_closed");
-    if (state === "waiting for login") throw new SaludError("login_unfinished");
+    if (leaving) throw new SaniteError("session_closed");
+    if (state === "waiting for login") throw new SaniteError("login_unfinished");
     if (command === "window") return lms!.showAnyway(); // Also while a booking waits for a yes: this changes nothing on the page.
     // Any other command would take the page away while the person is about to send it.
     const wantsToSend = command.startsWith("book send ");
-    if (waiting.size && !wantsToSend && command !== "book check" && command !== "book drop") throw new SaludError("busy");
+    if (waiting.size && !wantsToSend && command !== "book check" && command !== "book drop") throw new SaniteError("busy");
     const inspected = INSPECTIONS.find((s) => command === `inspect ${s}`);
     if (inspected) return exclusive((l) => l.inspect(inspected));
     const confirmed = person;
-    if (!confirmed) throw new SaludError("person_unclear");
+    if (!confirmed) throw new SaniteError("person_unclear");
     if (command === "book agenda") {
       const began = Date.now();
       const agenda = await exclusive((l) => l.agenda(confirmed, hasQuestion(options) && readQuestion(options).older, reader), reader);
@@ -240,7 +240,7 @@ export async function runDaemon(options: Options): Promise<void> {
       return agenda;
     }
     if (command === "book settled" || command === "book settled no") {
-      if (!seenAt) throw new SaludError("booking_open");
+      if (!seenAt) throw new SaniteError("booking_open");
       const question = hasQuestion(options) ? readQuestion(options) : undefined;
       if (question && command === "book settled no" && readAt - Date.parse(question.sent ?? question.time) < options.copyMs) return false;
       handed = undefined;
@@ -258,14 +258,14 @@ export async function runDaemon(options: Options): Promise<void> {
       return dropped;
     }
     if (wantsToSend || command === "book check") {
-      if (!handed) throw new SaludError(hasQuestion(options) ? "booking_unknown" : "no_booking");
+      if (!handed) throw new SaniteError(hasQuestion(options) ? "booking_unknown" : "no_booking");
       const slot = handed;
       // Only who prepared it has these words. An AI can have another slot in mind by now than the one on screen.
       const [named, words] = splitWords(command);
-      if (wantsToSend && named !== `book send ${slot.asked}`) throw new SaludError(slot.sent ? "booking_open" : "booking_waiting");
+      if (wantsToSend && named !== `book send ${slot.asked}`) throw new SaniteError(slot.sent ? "booking_open" : "booking_waiting");
       const sends = wantsToSend && !slot.sent; // Never twice.
-      // The other "salud" on this Mac settled it, and can have booked another one since.
-      if (sends && !(hasQuestion(options) && readQuestion(options).time === slot.since)) throw new SaludError("no_booking");
+      // The other "sanite" on this Mac settled it, and can have booked another one since.
+      if (sends && !(hasQuestion(options) && readQuestion(options).time === slot.since)) throw new SaniteError("no_booking");
       let page: Sent["page"] = null;
       const visit = await exclusive(async (l, unsent) => {
         if (sends) page = !unsent ? "other" : await l.send(confirmed, () => { slot.sent = true; noteSent(options); }, words);
@@ -297,7 +297,7 @@ export async function runDaemon(options: Options): Promise<void> {
         const became = await l.cancelVisit(Number(cancels), confirmed, list ?? seen ?? "", (yes) => { pressed = yes; }).catch(async (error: unknown) => {
           if (!pressed) throw error;
           await l.showAnyway();
-          throw new SaludError("cancel_unknown");
+          throw new SaniteError("cancel_unknown");
         });
         return { person: confirmed, became } satisfies Canceling;
       }, reader);
@@ -305,7 +305,7 @@ export async function runDaemon(options: Options): Promise<void> {
     const [, number, day, time] = BOOK.exec(command) ?? [];
     if (day && time) {
       return exclusive(async (l) => {
-        if (hasQuestion(options)) throw new SaludError("booking_open");
+        if (hasQuestion(options)) throw new SaniteError("booking_open");
         // Before the slot is on screen, where the person could send it: whatever happens next, it is remembered.
         const chosen = (older?: boolean) => { const since = openQuestion(options, older); seenAt = readAt = 0; open = true; handed = { since, asked: `${number}${list ? `-${list}` : ""} ${day} ${time}`, day, time, sent: false }; return forget; };
         const forget = () => { if (handed) closeQuestion(options, handed.since); handed = undefined; open = false; };
@@ -362,11 +362,11 @@ export async function runDaemon(options: Options): Promise<void> {
       owns = reads && !running;
       let result: Reply;
       try {
-        if (overLimit()) throw new SaludError("session_closed"); // After a sleep, this can come before the timer.
+        if (overLimit()) throw new SaniteError("session_closed"); // After a sleep, this can come before the timer.
         result = { ok: true, data: await handle(command) };
       } catch (error) {
         // That a button was pressed says more than that the session ended.
-        result = (ending || leaving) && codeOf(error) !== "pressed_unknown" ? { ok: false, error: "session_closed" } : { ok: false, error: codeOf(error), ...(error instanceof SaludError ? { count: error.count, seen: error.seen } : {}) };
+        result = (ending || leaving) && codeOf(error) !== "pressed_unknown" ? { ok: false, error: "session_closed" } : { ok: false, error: codeOf(error), ...(error instanceof SaniteError ? { count: error.count, seen: error.seen } : {}) };
       }
       owns = false;
       const send = () => new Promise<void>((resolve) => { socket.once("close", () => resolve()).end(JSON.stringify(result)); setTimeout(resolve, 1000); });
@@ -424,7 +424,7 @@ export async function runDaemon(options: Options): Promise<void> {
       }));
     } catch (error) {
       candidate = undefined;
-      throw codeOf(error) === "session_expired" ? new SaludError("login_unfinished") : error;
+      throw codeOf(error) === "session_expired" ? new SaniteError("login_unfinished") : error;
     }
   };
   const confirm = async (ai: boolean) => {

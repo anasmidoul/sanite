@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" width="110" alt=""></p>
 
-<h1 align="center">salud</h1>
+<h1 align="center">Sanite</h1>
 
 <p align="center"><b>Tu portal público de salud, en tu IA.</b></p>
 
@@ -19,13 +19,13 @@ Un programa gratuito, abierto y no oficial para Mac.
 
 Le preguntas a tu IA «¿qué dice mi última analítica?». Se abre una ventana de Chrome, inicias sesión tú en el portal de tu comunidad, y la IA lo lee y te contesta. No tienes que descargar ni adjuntar ningún informe.
 
-`salud` funciona en tu propio Mac: es un servidor [MCP](https://modelcontextprotocol.io) para tu IA y también un comando para el terminal. No tiene servidor en internet ni cuenta, nunca te pide la contraseña y no conserva ningún dato de salud cuando cierras la sesión. Lo que lee tu IA sí va a la empresa que la gestiona.
+Sanite funciona en tu propio Mac: es un servidor [MCP](https://modelcontextprotocol.io) para tu IA y también un comando para el terminal. No tiene servidor en internet ni cuenta, nunca te pide la contraseña y no conserva ningún dato de salud cuando cierras la sesión. Lo que lee tu IA sí va a la empresa que la gestiona.
 
 > **No oficial.** Ningún servicio de salud ni gobierno ha hecho, aprobado ni respaldado este proyecto. No da consejos médicos.
 > Si algo de aquí y tu portal no coinciden, el que tiene razón es el portal.
 
 > **Es nuevo.** Solo se ha probado Cataluña con un inicio de sesión real, y solo en parte. Los demás portales se han hecho a partir de páginas públicas, manuales y guías, algunos
-> con años de antigüedad, y se han probado con páginas inventadas. Puede que no se encuentre alguna parte, o que se abra otra página: mira su título. **Nadie ha pedido ni anulado todavía una cita con ella en un portal real.** Si usas uno, [cuéntanos](https://github.com/anasmidoul/salud-cli/issues/new/choose) qué parte funciona, sin ningún dato de salud.
+> con años de antigüedad, y se han probado con páginas inventadas. Puede que no se encuentre alguna parte, o que se abra otra página: mira su título. **Nadie ha pedido ni anulado todavía una cita con ella en un portal real.** Si usas uno, [cuéntanos](https://github.com/anasmidoul/sanite/issues/new/choose) qué parte funciona, sin ningún dato de salud.
 
 Los mensajes de la herramienta están en inglés. Tu IA te contesta en tu idioma.
 
@@ -35,7 +35,7 @@ Necesitas un Mac con macOS 13.5 o posterior y [Google Chrome](https://www.google
 
 ### En la aplicación Claude
 
-1. Necesitas la [aplicación Claude para Mac](https://claude.ai/download). Descarga **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (unos 90 MB).
+1. Necesitas la [aplicación Claude para Mac](https://claude.ai/download). Descarga **[sanite.mcpb](https://github.com/anasmidoul/sanite/releases/latest/download/sanite.mcpb)** (unos 90 MB).
 2. Abre ese archivo. La aplicación Claude te muestra qué es. Pulsa **Install** (Instalar).
 3. Pide: «Soy de Madrid. Enséñame mis próximas citas».
 
@@ -47,26 +47,26 @@ Para actualizarla, cierra la sesión y haz lo mismo con el archivo nuevo. Para q
 Pega esta línea en la aplicación Terminal. No necesita la contraseña de administrador.
 
 ```sh
-curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/anasmidoul/sanite/releases/latest/download/install.sh | sh
 ```
 
-Abre una ventana nueva de Terminal y escribe `salud regions`. Enumera los portales.
-Para actualizarla, cierra la sesión y pega la línea otra vez. Para quitarla, cierra antes la sesión y después: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`, y la línea con `.local/bin` de `~/.zshrc` si nada más la usa.
+Abre una ventana nueva de Terminal y escribe `sanite regions`. Enumera los portales.
+Para actualizarla, cierra la sesión y pega la línea otra vez. Para quitarla, cierra antes la sesión y después: `rm -rf ~/.local/share/sanite ~/.local/bin/sanite`, y la línea con `.local/bin` de `~/.zshrc` si nada más la usa.
 
 ### En Claude Code o Codex
 
 Haz primero [la línea del terminal](#en-el-terminal). Para **Claude Code**, pega después esta:
 
 ```sh
-claude mcp add --scope user salud -- ~/.local/bin/salud mcp
+claude mcp add --scope user sanite -- ~/.local/bin/sanite mcp
 ```
 
 Para **Codex**, añade esto a `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.salud]
+[mcp_servers.sanite]
 command = "/bin/sh"
-args = ["-c", "exec \"$HOME/.local/bin/salud\" mcp"]
+args = ["-c", "exec \"$HOME/.local/bin/sanite\" mcp"]
 tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
@@ -76,7 +76,7 @@ default_tools_approval_mode = "prompt"
 Pega esto en una IA que pueda ejecutar comandos en tu Mac, como Cursor, Antigravity o Copilot en VS Code:
 
 ```text
-Lee https://raw.githubusercontent.com/anasmidoul/salud-cli/main/docs/install-with-ai.md e instala salud en mi Mac siguiendo sus instrucciones.
+Lee https://raw.githubusercontent.com/anasmidoul/sanite/main/docs/install-with-ai.md e instala Sanite en mi Mac siguiendo sus instrucciones.
 ```
 
 Lee lo que te pregunte antes de decir que sí. Un chat en una web o en el teléfono no puede instalarlo.
@@ -85,12 +85,12 @@ Lee lo que te pregunte antes de decir que sí. Un chat en una web o en el teléf
 
 | Dile a tu IA | O escribe |
 |---|---|
-| «Soy de Andalucía. Enséñame mis medicamentos» | `salud login andalucia` y después `salud meds` |
-| «¿Cuándo es mi próxima cita?» | `salud appointments` |
-| «¿Qué dice mi última analítica?» | `salud reports` y después `salud reports 1` en Cataluña, `salud open labs` donde la tabla de abajo tiene un ✓ |
-| «Búscame un hueco con mi médico de familia» | `salud book` |
-| «Anula mi cita del lunes» | `salud cancel` |
-| «Cierra la sesión» | `salud logout` |
+| «Soy de Andalucía. Enséñame mis medicamentos» | `sanite login andalucia` y después `sanite meds` |
+| «¿Cuándo es mi próxima cita?» | `sanite appointments` |
+| «¿Qué dice mi última analítica?» | `sanite reports` y después `sanite reports 1` en Cataluña, `sanite open labs` donde la tabla de abajo tiene un ✓ |
+| «Búscame un hueco con mi médico de familia» | `sanite book` |
+| «Anula mi cita del lunes» | `sanite cancel` |
+| «Cierra la sesión» | `sanite logout` |
 
 Antes de pedir o anular una cita, el terminal te pide que digas que sí: en Cataluña a exactamente esa cita, y en las demás comunidades a ese botón, así que mira antes la cita en la página. A una IA se le indica que también te pregunte antes, y tu programa de IA normalmente pregunta antes de dejarla.
 
@@ -128,12 +128,12 @@ Qué puede y qué no puede hacer cada portal está en la [guía completa](docs/g
 
 ## Con un asistente de IA
 
-`salud` lleva dentro un servidor [MCP](https://modelcontextprotocol.io), para los programas de IA que funcionan en tu Mac.
+Sanite lleva dentro un servidor [MCP](https://modelcontextprotocol.io), para los programas de IA que funcionan en tu Mac.
 
 Después solo tienes que preguntar: «Soy de Madrid. Enséñame mis próximas citas». Se abre una ventana de Chrome, inicias sesión y la IA sigue. En la mayoría de las comunidades le dices a la IA cuándo has entrado.
 
 - **Lo que lee la IA sale de tu Mac.** Va a la empresa que gestiona la IA, según las condiciones de esa empresa.
-- **Puede pedir y anular citas de verdad.** Se le indica que te muestre la cita y espere tu sí, pero `salud` no puede comprobar que lo haya hecho. Lee lo que te pregunta tu programa de IA
+- **Puede pedir y anular citas de verdad.** Se le indica que te muestre la cita y espere tu sí, pero Sanite no puede comprobar que lo haya hecho. Lee lo que te pregunta tu programa de IA
   antes de cada paso, y no elijas nunca que `send_booking`, `cancel_visit`, `press_button` o `write_in_page` estén siempre permitidos.
 - Un teléfono no puede usarla por sí solo: el programa funciona en tu Mac.
 
@@ -142,16 +142,16 @@ Más sobre esto en la [guía completa](docs/guide.es.md#uso-con-un-asistente-de-
 ## Comandos
 
 ```sh
-salud regions
-salud login andalucia
-salud meds
-salud appointments
-salud reports
-salud book
-salud logout
+sanite regions
+sanite login andalucia
+sanite meds
+sanite appointments
+sanite reports
+sanite book
+sanite logout
 ```
 
-Siempre inicias sesión a mano. `salud help` explica cada comando. En Cataluña la herramienta conoce las páginas y escribe listas ordenadas. En las demás comunidades escribe la página tal como es, pone un número a cada botón,
+Siempre inicias sesión a mano. `sanite help` explica cada comando. En Cataluña la herramienta conoce las páginas y escribe listas ordenadas. En las demás comunidades escribe la página tal como es, pone un número a cada botón,
 y tú escribes el número que hay que pulsar. La [guía completa](docs/guide.es.md) tiene todos los detalles, los códigos de salida y los límites conocidos.
 
 ## Antes de usarla
@@ -173,11 +173,11 @@ pueden conectar con otros servicios, como en cualquier navegador. Otros programa
 
 ## Desarrollo
 
-La herramienta de línea de comandos y el servidor MCP son un solo programa: `salud mcp` inicia el segundo.
+La herramienta de línea de comandos y el servidor MCP son un solo programa: `sanite mcp` inicia el segundo.
 
 ```sh
-git clone https://github.com/anasmidoul/salud-cli.git
-cd salud-cli
+git clone https://github.com/anasmidoul/sanite.git
+cd sanite
 npm ci
 npm run build
 npm link

@@ -1,10 +1,10 @@
-# salud
+# Sanite
 
 [Castellano](README.md) | Català | [English](README.en.md)
 
 **El teu portal públic de salut a Espanya, al teu assistent d'IA o al teu terminal.**
 
-`salud` és un programa gratuït i de codi obert per a macOS. Inicies la sessió a mà al portal de la teva comunitat, en una finestra normal de Chrome.
+Sanite és un programa gratuït i de codi obert per a macOS. Inicies la sessió a mà al portal de la teva comunitat, en una finestra normal de Chrome.
 Després pots demanar els teus medicaments, visites, informes i analítiques i, a la majoria de comunitats, reservar o anul·lar una visita.
 
 Funciona al teu propi Mac. No té servidor ni compte, no et demana mai la contrasenya i no conserva cap dada de salut quan tanques la sessió.
@@ -13,7 +13,7 @@ Funciona al teu propi Mac. No té servidor ni compte, no et demana mai la contra
 > Si alguna cosa d'aquí no coincideix amb el teu portal, el que val és el portal.
 
 > **És nou.** Només s'ha provat Catalunya amb un inici de sessió real, i només en part. Els altres portals s'han fet a partir de pàgines públiques, manuals i guies, alguns
-> amb anys d'antiguitat, i s'han provat amb pàgines inventades. Pot ser que no es trobi alguna part, o que s'obri una altra pàgina: mira'n el títol. **Ningú no ha reservat ni anul·lat encara cap visita amb ella en un portal real.** Si en fas servir un, [explica'ns](https://github.com/anasmidoul/salud-cli/issues/new/choose) quina part funciona, sense cap dada de salut.
+> amb anys d'antiguitat, i s'han provat amb pàgines inventades. Pot ser que no es trobi alguna part, o que s'obri una altra pàgina: mira'n el títol. **Ningú no ha reservat ni anul·lat encara cap visita amb ella en un portal real.** Si en fas servir un, [explica'ns](https://github.com/anasmidoul/sanite/issues/new/choose) quina part funciona, sense cap dada de salut.
 
 Aquest text és una traducció: si no coincideix amb l'anglès, val l'anglès. L'eina i els seus missatges són en anglès.
 
@@ -21,12 +21,12 @@ Aquest text és una traducció: si no coincideix amb l'anglès, val l'anglès. L
 
 | Digues a la teva IA | O escriu |
 |---|---|
-| «Soc d'Andalusia. Ensenya'm els meus medicaments» | `salud login andalucia` i després `salud meds` |
-| «Quan és la meva propera visita?» | `salud appointments` |
-| «Què diu la meva última analítica?» | `salud reports` i després `salud reports 1` a Catalunya, `salud open labs` on la taula de sota té un ✓ |
-| «Busca'm una hora lliure amb el meu metge de família» | `salud book` |
-| «Anul·la la meva visita de dilluns» | `salud cancel` |
-| «Tanca la sessió» | `salud logout` |
+| «Soc d'Andalusia. Ensenya'm els meus medicaments» | `sanite login andalucia` i després `sanite meds` |
+| «Quan és la meva propera visita?» | `sanite appointments` |
+| «Què diu la meva última analítica?» | `sanite reports` i després `sanite reports 1` a Catalunya, `sanite open labs` on la taula de sota té un ✓ |
+| «Busca'm una hora lliure amb el meu metge de família» | `sanite book` |
+| «Anul·la la meva visita de dilluns» | `sanite cancel` |
+| «Tanca la sessió» | `sanite logout` |
 
 Abans de reservar o anul·lar una visita, el terminal et demana que diguis que sí: a Catalunya a exactament aquella visita, i a les altres comunitats a aquell botó, així que mira abans la visita a la pàgina. A una IA se li diu que també t'ho pregunti abans, i el teu programa d'IA normalment pregunta abans de deixar-la.
 
@@ -68,7 +68,7 @@ Necessites un Mac amb macOS 13.5 o posterior i [Google Chrome](https://www.googl
 
 ### A l'aplicació Claude
 
-1. Necessites l'[aplicació Claude per a Mac](https://claude.ai/download). Descarrega **[salud.mcpb](https://github.com/anasmidoul/salud-cli/releases/latest/download/salud.mcpb)** (uns 90 MB).
+1. Necessites l'[aplicació Claude per a Mac](https://claude.ai/download). Descarrega **[sanite.mcpb](https://github.com/anasmidoul/sanite/releases/latest/download/sanite.mcpb)** (uns 90 MB).
 2. Obre aquell fitxer. L'aplicació Claude et mostra què és. Prem **Install** (Instal·la).
 3. Demana: «Soc de Madrid. Ensenya'm les meves properes visites».
 
@@ -80,26 +80,26 @@ Per actualitzar-la, tanca la sessió i fes el mateix amb el fitxer nou. Per treu
 Enganxa aquesta línia a l'aplicació Terminal. No necessita la contrasenya d'administrador.
 
 ```sh
-curl -fsSL https://github.com/anasmidoul/salud-cli/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/anasmidoul/sanite/releases/latest/download/install.sh | sh
 ```
 
-Obre una finestra nova de Terminal i escriu `salud regions`. Enumera els portals.
-Per actualitzar-la, tanca la sessió i enganxa la línia una altra vegada. Per treure-la, tanca abans la sessió i després: `rm -rf ~/.local/share/salud-cli ~/.local/bin/salud`, i la línia amb `.local/bin` de `~/.zshrc` si res més no la fa servir.
+Obre una finestra nova de Terminal i escriu `sanite regions`. Enumera els portals.
+Per actualitzar-la, tanca la sessió i enganxa la línia una altra vegada. Per treure-la, tanca abans la sessió i després: `rm -rf ~/.local/share/sanite ~/.local/bin/sanite`, i la línia amb `.local/bin` de `~/.zshrc` si res més no la fa servir.
 
 ### A Claude Code o Codex
 
 Fes primer [la línia del terminal](#al-terminal). Per a **Claude Code**, enganxa després aquesta:
 
 ```sh
-claude mcp add --scope user salud -- ~/.local/bin/salud mcp
+claude mcp add --scope user sanite -- ~/.local/bin/sanite mcp
 ```
 
 Per a **Codex**, afegeix això a `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.salud]
+[mcp_servers.sanite]
 command = "/bin/sh"
-args = ["-c", "exec \"$HOME/.local/bin/salud\" mcp"]
+args = ["-c", "exec \"$HOME/.local/bin/sanite\" mcp"]
 tool_timeout_sec = 300
 default_tools_approval_mode = "prompt"
 ```
@@ -109,19 +109,19 @@ default_tools_approval_mode = "prompt"
 Enganxa això a una IA que pugui executar ordres al teu Mac, com Cursor, Antigravity o Copilot a VS Code:
 
 ```text
-Llegeix https://raw.githubusercontent.com/anasmidoul/salud-cli/main/docs/install-with-ai.md i instal·la salud al meu Mac seguint les seves instruccions.
+Llegeix https://raw.githubusercontent.com/anasmidoul/sanite/main/docs/install-with-ai.md i instal·la Sanite al meu Mac seguint les seves instruccions.
 ```
 
 Llegeix el que et pregunti abans de dir que sí. Un xat en un web o al telèfon no el pot instal·lar.
 
 ## Amb un assistent d'IA
 
-`salud` porta a dins un servidor [MCP](https://modelcontextprotocol.io), per als programes d'IA que funcionen al teu Mac.
+Sanite porta a dins un servidor [MCP](https://modelcontextprotocol.io), per als programes d'IA que funcionen al teu Mac.
 
 Després només has de preguntar: «Soc de Madrid. Ensenya'm les meves properes visites». S'obre una finestra de Chrome, inicies la sessió i la IA continua. A la majoria de les comunitats li dius a la IA quan has entrat.
 
 - **El que llegeix la IA surt del teu Mac.** Va a l'empresa que gestiona la IA, amb les condicions d'aquella empresa.
-- **Pot reservar i anul·lar visites de debò.** Se li diu que et mostri la visita i esperi el teu sí, però `salud` no pot comprovar que ho hagi fet. Llegeix el que et pregunta el teu programa d'IA
+- **Pot reservar i anul·lar visites de debò.** Se li diu que et mostri la visita i esperi el teu sí, però Sanite no pot comprovar que ho hagi fet. Llegeix el que et pregunta el teu programa d'IA
   abans de cada pas, i no triïs mai que `send_booking`, `cancel_visit`, `press_button` o `write_in_page` estiguin sempre permesos.
 - Un telèfon no la pot fer servir tot sol: el programa funciona al teu Mac.
 
@@ -130,16 +130,16 @@ Més sobre això a la [guia completa](docs/guide.ca.md#ús-amb-un-assistent-dia)
 ## Ordres
 
 ```sh
-salud regions
-salud login andalucia
-salud meds
-salud appointments
-salud reports
-salud book
-salud logout
+sanite regions
+sanite login andalucia
+sanite meds
+sanite appointments
+sanite reports
+sanite book
+sanite logout
 ```
 
-Sempre inicies la sessió a mà. `salud help` explica cada ordre. A Catalunya l'eina coneix les pàgines i escriu llistes endreçades. A les altres comunitats escriu la pàgina tal com és, posa un número a cada botó,
+Sempre inicies la sessió a mà. `sanite help` explica cada ordre. A Catalunya l'eina coneix les pàgines i escriu llistes endreçades. A les altres comunitats escriu la pàgina tal com és, posa un número a cada botó,
 i tu escrius el número que s'ha de prémer. La [guia completa](docs/guide.ca.md) té tots els detalls, els codis de sortida i els límits coneguts.
 
 ## Abans de fer-la servir
@@ -161,11 +161,11 @@ poden connectar amb altres serveis, com en qualsevol navegador. Altres programes
 
 ## Desenvolupament
 
-L'eina de línia d'ordres i el servidor MCP són un sol programa: `salud mcp` inicia el segon.
+L'eina de línia d'ordres i el servidor MCP són un sol programa: `sanite mcp` inicia el segon.
 
 ```sh
-git clone https://github.com/anasmidoul/salud-cli.git
-cd salud-cli
+git clone https://github.com/anasmidoul/sanite.git
+cd sanite
 npm ci
 npm run build
 npm link

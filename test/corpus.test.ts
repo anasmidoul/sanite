@@ -1,15 +1,15 @@
-// Every value of a few hundred invented reports, compared with what the tool prints. More of them, and others: SALUD_CORPUS=1000 SALUD_CORPUS_FROM=300 node --test test/corpus.test.ts
+// Every value of a few hundred invented reports, compared with what the tool prints. More of them, and others: SANITE_CORPUS=1000 SANITE_CORPUS_FROM=300 node --test test/corpus.test.ts
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test, type TestContext } from "node:test";
 import { Chrome } from "../src/chrome.ts";
 import { PRODUCTION } from "../src/config.ts";
-import { SaludError } from "../src/errors.ts";
+import { SaniteError } from "../src/errors.ts";
 import { readPdf } from "../src/pdf.ts";
 import { byChrome, byHand, type Drawn, fault, type Part } from "./corpus.ts";
 
-const MANY = Number(process.env.SALUD_CORPUS ?? 300);
+const MANY = Number(process.env.SANITE_CORPUS ?? 300);
 
 /** The kinds of layout, and which part of each may be refused. */
 const KINDS = ["one table", "tables below each other", "results in another size", "side by side", "words only set apart", "cells that nearly touch"] as const;
@@ -31,7 +31,7 @@ async function readAll(t: TestContext, reports: AsyncIterable<Drawn & { seed: nu
       assert.equal(fault(pages, report), undefined, `report ${seed}: ${tags.join(" ")}\n${pages.flatMap((p) => p.lines).join("\n")}`);
       texts += report.parts.length;
     } catch (error) {
-      if (!(error instanceof SaludError)) throw error;
+      if (!(error instanceof SaniteError)) throw error;
       assert.equal(error.code, "pdf_unclear", `report ${seed}`);
       count.refused++;
     }
@@ -41,14 +41,14 @@ async function readAll(t: TestContext, reports: AsyncIterable<Drawn & { seed: nu
   for (const [kind, { all, refused }] of counts) assert.ok(refused <= most[kind] * all + 2, `${kind}: ${refused} of ${all} refused`);
 }
 
-const SEEDS = Number(process.env.SALUD_CORPUS_FROM ?? 0);
+const SEEDS = Number(process.env.SANITE_CORPUS_FROM ?? 0);
 
 test("reports written by hand are printed exactly, or refused", async (t) => {
   await readAll(t, (async function* () { for (let seed = SEEDS; seed < SEEDS + MANY; seed++) yield { seed, ...byHand(seed) }; })(), { "one table": 0.08, "tables below each other": 0.15, "results in another size": 0.15, "side by side": 0.8, "words only set apart": 1, "cells that nearly touch": 1 });
 });
 
 test("reports printed by Chrome are printed exactly, or refused", async (t) => {
-  const folder = mkdtempSync(`${tmpdir()}/salud-corpus-`);
+  const folder = mkdtempSync(`${tmpdir()}/sanite-corpus-`);
   const chrome = await Chrome.launch({ ...PRODUCTION, startUrl: "about:blank", chromeArgs: ["--headless=new", "--use-mock-keychain", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"] }, folder);
   try {
     const { targetInfos } = await chrome.send("Target.getTargets");

@@ -8,12 +8,12 @@ import type { Options } from "./config.ts";
 import { codeOf } from "./errors.ts";
 import { checkSocket, cleanLeftovers, socketPath } from "./files.ts";
 import { doneOf } from "./live.ts";
-import { salud } from "./mcp.ts";
+import { sanite } from "./mcp.ts";
 import { Door, hasKey, newKey, same } from "./oauth.ts";
 import { doorPage, langOf, messagePage, windowPage } from "./pages.ts";
 
 /**
- * "salud serve": the same tools at an https address, for one person who runs it on a computer of their own and uses it from a phone or from the web.
+ * "sanite serve": the same tools at an https address, for one person who runs it on a computer of their own and uses it from a phone or from the web.
  * It speaks plain http on this computer only. The https in front of it is made by a tunnel or a web server of the owner.
  * Nothing about a request is logged: an address can hold the token of a window.
  */
@@ -139,10 +139,10 @@ export async function serveHttp(options: Options, { url, host, port }: Serve): P
   await cleanLeftovers(options.base); // Of a session that was killed.
   const { origin, host: name } = new URL(url), resource = new URL(`${origin}/mcp`);
   const door = new Door(options.base, origin), link = new WindowLink(options, origin);
-  const metadata = { oauthMetadata: door.metadata, resourceServerUrl: resource, resourceName: "salud", scopesSupported: ["salud"] };
-  const gate = requireBearerAuth({ verifier: door, requiredScopes: ["salud"], expectedResource: resource, resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(resource) });
+  const metadata = { oauthMetadata: door.metadata, resourceServerUrl: resource, resourceName: "sanite", scopesSupported: ["sanite"] };
+  const gate = requireBearerAuth({ verifier: door, requiredScopes: ["sanite"], expectedResource: resource, resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(resource) });
   // An answer can take minutes, and some tunnels cut a line that is quiet for so long: so it is always a stream, with a sign of life.
-  const mcp = createMcpHandler(salud(options, link), { responseMode: "sse", keepAliveMs: 15_000, maxRequestBodySize: LARGEST_BODY, onerror: () => {}, logger: { debug() {}, warn() {} } });
+  const mcp = createMcpHandler(sanite(options, link), { responseMode: "sse", keepAliveMs: 15_000, maxRequestBodySize: LARGEST_BODY, onerror: () => {}, logger: { debug() {}, warn() {} } });
   const all = limiter(600, 60_000), wrongKeys = limiter(5, 15 * 60_000);
   /** The calls that run, so that a program of the older protocol can cancel one: it says so in another request. */
   const running = new Map<string, AbortController>();
@@ -203,7 +203,7 @@ export async function serveHttp(options: Options, { url, host, port }: Serve): P
     }
   });
   server.maxConnections = 200;
-  // "salud serve key" is another process. Whoever saw the old key must not keep the window or the session either.
+  // "sanite serve key" is another process. Whoever saw the old key must not keep the window or the session either.
   door.onNewKey = () => { link.close(); void ask("logout", options).catch(() => {}); };
   const looks = setInterval(() => door.look(), 1_000).unref();
   await new Promise<void>((resolve, reject) => { server.once("error", reject).listen(port, host, resolve); });
@@ -219,22 +219,22 @@ export async function serveHttp(options: Options, { url, host, port }: Serve): P
   };
 }
 
-const HELP = `salud serve: use salud from your phone or from the web, on this computer of yours.
+const HELP = `sanite serve: use sanite from your phone or from the web, on this computer of yours.
 
-  salud serve key
+  sanite serve key
       Makes your access key and shows it once. Write it down. Any older key stops working.
-  salud serve https://my-computer.example.ts.net
+  sanite serve https://my-computer.example.ts.net
       Starts. That is the https address that leads to this computer, from a tunnel or a web server of yours.
       It listens at 127.0.0.1:8787. For another place, put it at the end, for example: --listen 127.0.0.1:9000
       Press Ctrl-C to log out and stop.
 
 It is for you alone: do not give the address and the key to anybody else. Read this first:
-https://github.com/anasmidoul/salud-cli/blob/main/docs/server.md`;
+https://github.com/anasmidoul/sanite/blob/main/docs/server.md`;
 
-/** What was typed after "salud serve". */
+/** What was typed after "sanite serve". */
 export async function serveCommand(args: string[], options: Options): Promise<number> {
   const say = (text: string) => process.stdout.write(`${text}\n`);
-  const showKey = () => say(`Your access key, shown only now:\n\n   ${newKey(options.base)}\n\nWrite it down. An AI program that you connect asks for it once. For another one: salud serve key`);
+  const showKey = () => say(`Your access key, shown only now:\n\n   ${newKey(options.base)}\n\nWrite it down. An AI program that you connect asks for it once. For another one: sanite serve key`);
   if (args.length === 1 && args[0] === "key") return showKey(), 0;
   const [typed, flag, listen = "127.0.0.1:8787"] = args, [, host, port] = /^\[?([\w.:]+?)\]?:(\d{1,5})$/.exec(listen) ?? [];
   let url: URL | undefined;
@@ -243,12 +243,12 @@ export async function serveCommand(args: string[], options: Options): Promise<nu
   if (!url || url.href !== `${url.origin}/` || !(url.protocol === "https:" || local) || (flag !== undefined && flag !== "--listen") || args.length > 3 || args.length === 2 || !host) return say(HELP), typed ? 2 : 0;
   if (!hasKey(options.base)) {
     // What a service prints goes to a log that stays.
-    if (!process.stdout.isTTY) return process.stderr.write("salud: there is no access key yet. Run this once in a terminal: salud serve key\n"), 2;
+    if (!process.stdout.isTTY) return process.stderr.write("sanite: there is no access key yet. Run this once in a terminal: sanite serve key\n"), 2;
     showKey();
   }
   const { stop } = await serveHttp(options, { url: url.origin, host, port: Number(port) }).catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
-    process.stderr.write(`salud: something already listens at ${listen}. Is salud serve running twice?\n`);
+    process.stderr.write(`sanite: something already listens at ${listen}. Is sanite serve running twice?\n`);
     return { stop: undefined };
   });
   if (!stop) return 2;
@@ -259,7 +259,7 @@ export async function serveCommand(args: string[], options: Options): Promise<nu
       if (asked) return process.exit(1);
       asked = true;
       say("Logging out and deleting the session...");
-      void stop().catch((error: unknown) => { process.stderr.write(`salud: ${codeOf(error)}\n`); }).then(() => resolve(0));
+      void stop().catch((error: unknown) => { process.stderr.write(`sanite: ${codeOf(error)}\n`); }).then(() => resolve(0));
     });
   });
 }

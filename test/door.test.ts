@@ -1,4 +1,4 @@
-// How AI programs come in to "salud serve", and what everybody else gets. Without Chrome.
+// How AI programs come in to "sanite serve", and what everybody else gets. Without Chrome.
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -9,9 +9,9 @@ import { mock, test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { forServer, PRODUCTION } from "../src/config.ts";
-import { type ErrorCode, ERRORS, SaludError } from "../src/errors.ts";
+import { type ErrorCode, ERRORS, SaniteError } from "../src/errors.ts";
 import { claim, socketPath } from "../src/files.ts";
-import { elsewhere, explain, salud } from "../src/mcp.ts";
+import { elsewhere, explain, sanite } from "../src/mcp.ts";
 import { Door, hasKey, newKey } from "../src/oauth.ts";
 import { isFar, openProxy } from "../src/proxy.ts";
 import { serveCommand, serveHttp, WindowLink } from "../src/serve.ts";
@@ -19,7 +19,7 @@ import { fake, until } from "./harness.ts";
 
 const CLAUDE = "https://claude.ai/api/mcp/auth_callback", ORIGIN = "https://mine.example";
 const verifier = randomBytes(32).toString("base64url"), challenge = createHash("sha256").update(verifier).digest("base64url");
-const folder = () => mkdtempSync(`${tmpdir()}/salud-door-`);
+const folder = () => mkdtempSync(`${tmpdir()}/sanite-door-`);
 const post = (path: string, body: Record<string, string> | string, type = "application/x-www-form-urlencoded") => new Request(`${ORIGIN}/${path}`, { method: "POST", headers: { "content-type": type }, body: typeof body === "string" ? body : new URLSearchParams(body).toString() });
 
 /** One program and the steps of its login. */
@@ -65,7 +65,7 @@ test("nobody is sent to an address that is not Claude, ChatGPT or this computer"
     const bad = ["https://evil.example/cb", "http://claude.ai/api/mcp/auth_callback", "https://claude.ai.evil.example/api/mcp/auth_callback", "https://claude.ai/api/mcp/auth_callback/../x", "https://claude.ai/api/mcp/auth_callback?x=1", "https://chatgpt.com/connector/oauth/a/b", "http://localhost.evil.example/cb", "http://localhost@evil.example/", "http://127.0.0.1:80@evil.example/", "javascript:alert(1)"];
     for (const address of bad) {
       assert.equal((await door.register(post("register", JSON.stringify({ redirect_uris: [address] }), "application/json"))).status, 400, address);
-      const made = `salud.${Buffer.from(JSON.stringify([address])).toString("base64url")}`; // Somebody can write such an id by hand.
+      const made = `sanite.${Buffer.from(JSON.stringify([address])).toString("base64url")}`; // Somebody can write such an id by hand.
       const r = await p.ask({ client_id: made, redirect_uri: address });
       assert.deepEqual([r.status, r.headers.get("location")], [400, null], address);
     }
@@ -144,7 +144,7 @@ const http = (port: number, path: string, { method = "GET", headers = {}, body }
 
 test("over http: what is refused before anything reads it", async () => {
   const base = folder(), key = newKey(base), { port, stop } = await serveHttp(forServer({ ...PRODUCTION, ...fake, serveBase: base }), { url: ORIGIN, host: "127.0.0.1", port: 0 });
-  const redirect = encodeURIComponent(CLAUDE), id = `salud.${Buffer.from(JSON.stringify([CLAUDE])).toString("base64url")}`;
+  const redirect = encodeURIComponent(CLAUDE), id = `sanite.${Buffer.from(JSON.stringify([CLAUDE])).toString("base64url")}`;
   const form = (k: string) => `client_id=${id}&redirect_uri=${redirect}&response_type=code&code_challenge=${challenge}&code_challenge_method=S256&key=${k}`;
   const typed = (k: string, who: string) => http(port, "/authorize", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": `9.9.9.9, ${who}` }, body: form(k) });
   try {
@@ -215,7 +215,7 @@ async function session(base: string) {
 }
 
 test("what is typed while the line to the window is cut is not taken as done", async () => {
-  const base = mkdtempSync("/tmp/salud-"), { told, close } = await session(base);
+  const base = mkdtempSync("/tmp/sanite-"), { told, close } = await session(base);
   const links = new WindowLink(forServer({ ...PRODUCTION, serveBase: base }), ORIGIN), link = links.link(true)!, token = link.split("/").at(-1)!;
   try {
     const cookie = (await links.answer(new Request(link, { method: "POST" }), token, undefined)).headers.get("set-cookie")!.split(";")[0]!;
@@ -231,7 +231,7 @@ test("what is typed while the line to the window is cut is not taken as done", a
 });
 
 test("a new key ends the window and the session too, although another process makes it", async () => {
-  const base = mkdtempSync("/tmp/salud-"), closed = mock.method(WindowLink.prototype, "close");
+  const base = mkdtempSync("/tmp/sanite-"), closed = mock.method(WindowLink.prototype, "close");
   newKey(base);
   const { stop } = await serveHttp(forServer({ ...PRODUCTION, ...fake, serveBase: base }), { url: ORIGIN, host: "127.0.0.1", port: 0 }), { told, close } = await session(base);
   try {
@@ -264,20 +264,20 @@ test("which addresses are out in the world", () => {
 
 test("the AI is never told of a terminal, a Mac or a window in front, if the patient is somewhere else", async () => {
   const [near, far] = InMemoryTransport.createLinkedPair(), ai = new Client({ name: "test", version: "1" });
-  await Promise.all([salud(forServer(PRODUCTION), { link: () => undefined, close() {} })().connect(near), ai.connect(far)]);
+  await Promise.all([sanite(forServer(PRODUCTION), { link: () => undefined, close() {} })().connect(near), ai.connect(far)]);
   const { tools } = await ai.listTools();
-  const texts = [ai.getInstructions()!, ...tools.map((t) => JSON.stringify(t)), ...Object.keys(ERRORS).filter((c) => !["no_region", "unsupported"].includes(c)).map((code) => explain(new SaludError(code as ErrorCode, 3), true))];
+  const texts = [ai.getInstructions()!, ...tools.map((t) => JSON.stringify(t)), ...Object.keys(ERRORS).filter((c) => !["no_region", "unsupported"].includes(c)).map((code) => explain(new SaniteError(code as ErrorCode, 3), true))];
   await ai.close();
   // The answers that stand in the code, but for the lines that already have two versions.
-  const code = readFileSync(new URL("../src/mcp.ts", import.meta.url), "utf8").split("export function salud(")[1]!.split("\n").filter((l) => !/away \?|links \?/.test(l) && !/ownRecord === undefined\) return|unseen\) return/.test(l)).join("\n");
+  const code = readFileSync(new URL("../src/mcp.ts", import.meta.url), "utf8").split("export function sanite(")[1]!.split("\n").filter((l) => !/away \?|links \?/.test(l) && !/ownRecord === undefined\) return|unseen\) return/.test(l)).join("\n");
   texts.push(...[...code.matchAll(/(?:next|meaning): (?:"((?:[^"\\]|\\.)*)"|`([^`]*)`)/g)].map((m) => elsewhere(m[1] ?? m[2]!)));
   assert.ok(texts.length > 60);
   for (const text of texts) {
-    assert.doesNotMatch(text, /terminal|\bsalud (login|logout|window|book|cancel|mcp|status|inspect)\b|\bMac\b|macOS|in front now|in front"|Library\/|Press Enter|for a day|up to a day|browser window is/i, text);
+    assert.doesNotMatch(text, /terminal|\bsanite (login|logout|window|book|cancel|mcp|status|inspect)\b|\bMac\b|macOS|in front now|in front"|Library\/|Press Enter|for a day|up to a day|browser window is/i, text);
   }
 });
 
-test("salud serve says what it needs, and never puts the key into a log", async () => {
+test("sanite serve says what it needs, and never puts the key into a log", async () => {
   const base = folder(), options = forServer({ ...PRODUCTION, ...fake, serveBase: `${base}/s` }), out: string[] = [];
   const [say, err] = [process.stdout, process.stderr].map((s) => mock.method(s, "write", (t: string) => { if (typeof t === "string") out.push(t); return true; }));
   try {
@@ -291,5 +291,5 @@ test("salud serve says what it needs, and never puts the key into a log", async 
     assert.equal(await serveCommand(["key"], options), 0);
     assert.ok(hasKey(options.base));
   } finally { say!.mock.restore(); err!.mock.restore(); rmSync(base, { recursive: true }); }
-  assert.match(out.join(""), /salud serve key/);
+  assert.match(out.join(""), /sanite serve key/);
 });

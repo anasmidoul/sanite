@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SaludError } from "../src/errors.ts";
+import { SaniteError } from "../src/errors.ts";
 import { readPdf } from "../src/pdf.ts";
 import { at, type Extra, pdf, picture, row, TABLE } from "./pdfs.ts";
 
 const read = (pages: string[], extra?: Extra) => readPdf(new Uint8Array(pdf(pages, extra)));
-const refused = (code: string, data: Promise<unknown>) => assert.rejects(data, (e: unknown) => e instanceof SaludError && e.code === code);
+const refused = (code: string, data: Promise<unknown>) => assert.rejects(data, (e: unknown) => e instanceof SaniteError && e.code === code);
 
 test("a table keeps each value beside its name, unit and range, exactly as written", async () => {
   const [page] = await read([TABLE]);

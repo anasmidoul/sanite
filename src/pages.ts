@@ -5,12 +5,12 @@ import { viewer } from "./viewer.ts";
 
 const TEXTS = {
   es: {
-    title: "Conectar salud", what: "salud lee tu carpeta de salud de tu portal público y te ayuda con tus visitas. No es oficial.",
+    title: "Conectar sanite", what: "sanite lee tu carpeta de salud de tu portal público y te ayuda con tus visitas. No es oficial.",
     gives: (site: string) => `Si sigues, ${site} podrá usarlo desde este ordenador tuyo:`,
     list: ["Leerá lo que le pidas: medicación, visitas, informes. La empresa de esa IA recibe todo lo que lee.", "Puede pedir y anular visitas de verdad. Antes tiene que preguntarte si estás seguro.", "Tú entras a mano en tu portal cada vez, en una ventana que se abre con un enlace. No se guarda nada de lo que escribes, y al cerrar la sesión se borra todo."],
     local: "Un programa del ordenador donde estás ahora pide entrar. Sigue solo si lo acabas de poner en marcha tú.",
     mine: "Sigue solo si acabas de añadir este conector tú, en tu propia cuenta. Si alguien te ha enviado este enlace, cierra la página: podría leer tus datos.",
-    key: "Clave de acceso", where: "La que mostró salud serve la primera vez.", go: "Conectar", no: "No conectar",
+    key: "Clave de acceso", where: "La que mostró sanite serve la primera vez.", go: "Conectar", no: "No conectar",
     problem: { key: "Esa clave no es correcta.", many: "Demasiados intentos. Espera un cuarto de hora." },
     demo: "PRUEBA CON UN PORTAL INVENTADO. No escribas aquí ningún dato tuyo.",
     messages: {
@@ -25,12 +25,12 @@ const TEXTS = {
     view: { at: "Página abierta", unsafe: "sin https", wait: "Abriendo…", rest: "La IA está leyendo. Espera un momento.", lost: "Se ha cortado la conexión. Volviendo a conectar…", keys: "Teclado", next: "Campo siguiente", enter: "Intro", paste: "Pegar", back: "Atrás", again: "Recargar", tab: "Otra pestaña", shut: "Cerrar pestaña", ok: "Aceptar", cancel: "Cancelar", choose: "Elige una opción", in: ["Ya has entrado", "Vuelve al chat. Esta ventana ya no muestra nada."], over: ["Listo", "Vuelve al chat. Esta ventana ya no muestra nada."], gone: ["La sesión se ha cerrado", "Vuelve al chat."], late: ["Han pasado diez minutos", "Si aún no has terminado, pide otro enlace a la IA en el chat."], done: "He terminado", screen: "Imagen de la página" },
   },
   ca: {
-    title: "Connectar salud", what: "salud llegeix la teva carpeta de salut del teu portal públic i t'ajuda amb les visites. No és oficial.",
+    title: "Connectar sanite", what: "sanite llegeix la teva carpeta de salut del teu portal públic i t'ajuda amb les visites. No és oficial.",
     gives: (site: string) => `Si continues, ${site} podrà fer-lo servir des d'aquest ordinador teu:`,
     list: ["Llegirà el que li demanis: medicació, visites, informes. L'empresa d'aquesta IA rep tot el que llegeix.", "Pot demanar i anul·lar visites de debò. Abans t'ha de preguntar si n'estàs segur.", "Tu entres a mà al teu portal cada vegada, en una finestra que s'obre amb un enllaç. No es desa res del que escrius, i en tancar la sessió s'esborra tot."],
     local: "Un programa de l'ordinador on ets ara demana entrar. Continua només si l'acabes d'engegar tu.",
     mine: "Continua només si acabes d'afegir aquest connector tu, al teu propi compte. Si algú t'ha enviat aquest enllaç, tanca la pàgina: podria llegir les teves dades.",
-    key: "Clau d'accés", where: "La que va mostrar salud serve la primera vegada.", go: "Connectar", no: "No connectar",
+    key: "Clau d'accés", where: "La que va mostrar sanite serve la primera vegada.", go: "Connectar", no: "No connectar",
     problem: { key: "Aquesta clau no és correcta.", many: "Massa intents. Espera un quart d'hora." },
     demo: "PROVA AMB UN PORTAL INVENTAT. No hi escriguis cap dada teva.",
     messages: {
@@ -45,12 +45,12 @@ const TEXTS = {
     view: { at: "Pàgina oberta", unsafe: "sense https", wait: "Obrint…", rest: "La IA està llegint. Espera un moment.", lost: "S'ha tallat la connexió. Tornant a connectar…", keys: "Teclat", next: "Camp següent", enter: "Retorn", paste: "Enganxar", back: "Enrere", again: "Recarregar", tab: "Una altra pestanya", shut: "Tancar pestanya", ok: "Acceptar", cancel: "Cancel·lar", choose: "Tria una opció", in: ["Ja has entrat", "Torna al xat. Aquesta finestra ja no mostra res."], over: ["Fet", "Torna al xat. Aquesta finestra ja no mostra res."], gone: ["La sessió s'ha tancat", "Torna al xat."], late: ["Han passat deu minuts", "Si encara no has acabat, demana un altre enllaç a la IA al xat."], done: "He acabat", screen: "Imatge de la pàgina" },
   },
   en: {
-    title: "Connect salud", what: "salud reads your health record from your public portal and helps with your visits. It is not official.",
+    title: "Connect sanite", what: "sanite reads your health record from your public portal and helps with your visits. It is not official.",
     gives: (site: string) => `If you go on, ${site} can use it on this computer of yours:`,
     list: ["It reads what you ask for: medicines, visits, reports. The company of that AI gets everything it reads.", "It can really book and cancel visits. It must ask you first whether you are sure.", "You log in to your portal by hand each time, in a window that opens with a link. Nothing that you type is kept, and everything is deleted when the session ends."],
     local: "A program on the computer you are using now asks to come in. Go on only if you have just started it yourself.",
     mine: "Go on only if you added this connector yourself, just now, in your own account. If somebody sent you this link, close the page: they could read your data.",
-    key: "Access key", where: "The one that salud serve showed the first time.", go: "Connect", no: "Do not connect",
+    key: "Access key", where: "The one that sanite serve showed the first time.", go: "Connect", no: "Do not connect",
     problem: { key: "That key is not right.", many: "Too many tries. Wait a quarter of an hour." },
     demo: "A TRIAL WITH AN INVENTED PORTAL. Do not type any data of yours here.",
     messages: {

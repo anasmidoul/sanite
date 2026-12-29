@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { crc32, deflateSync } from "node:zlib";
 import type { Options } from "./config.ts";
-import { SaludError } from "./errors.ts";
+import { SaniteError } from "./errors.ts";
 import { sheetOf } from "./pdf.ts";
 
 /**
@@ -91,7 +91,7 @@ async function byPoppler(pdf: Uint8Array, page: number, sheet: { pages: number; 
 export async function drawPage(pdf: Uint8Array, page: number, options: Pick<Options, "osascript" | "drawMs" | "pdftoppm">, signal?: AbortSignal): Promise<{ pages: number; strips: string[]; hard?: "FAINT" | "VERY SMALL" }> {
   const sheet = await sheetOf(pdf, page);
   const drawn = options.pdftoppm ? await byPoppler(pdf, page, sheet, options.pdftoppm, options.drawMs, signal) : await byMac(pdf, page, sheet.turn, options, signal);
-  if (!drawn) throw new SaludError("pdf_broken", sheet.pages || undefined);
+  if (!drawn) throw new SaniteError("pdf_broken", sheet.pages || undefined);
   const { pages, width, height, k, pixels } = drawn;
   // A page without words can hold drawn ones, of a size that nobody knows. A photo has its own size, whatever its paper is.
   const small = sheet.letters ? sheet.letters * k < LEAST : k < 1 && !sheet.photo;

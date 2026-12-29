@@ -1,16 +1,29 @@
 {
-  "name": "salud-cli",
-  "version": "0.1.1",
+  "name": "sanite",
+  "version": "0.2.0",
   "private": true,
   "description": "Your public health portal in Spain, in your terminal or your AI assistant (MCP). Unofficial, for macOS",
-  "keywords": ["mcp", "mcp-server", "cli", "salud", "salut", "health", "spain", "macos"],
-  "homepage": "https://github.com/anasmidoul/salud-cli#readme",
-  "repository": { "type": "git", "url": "git+https://github.com/anasmidoul/salud-cli.git" },
-  "bugs": "https://github.com/anasmidoul/salud-cli/issues",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "cli",
+    "sanite",
+    "salud",
+    "salut",
+    "health",
+    "spain",
+    "macos"
+  ],
+  "homepage": "https://github.com/anasmidoul/sanite#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anasmidoul/sanite.git"
+  },
+  "bugs": "https://github.com/anasmidoul/sanite/issues",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "salud": "dist/main.js"
+    "sanite": "dist/main.js"
   },
   "files": [
     "dist",

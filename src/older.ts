@@ -210,10 +210,10 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
     centre: /\n\s*(?:centre|centro)\b[\s:]*([^\n]+)/i.exec(page.slice(page.search(/\bCIP\b/)))?.[1]?.trim() ?? null,
     already, month: calendar ? said(calendar.querySelector(".ui-datepicker-title")) : null, next: next !== undefined, days: free.map(dayOf),
     chosen: all(calendar, "td.ui-datepicker-current-day[data-month][data-year]").map(dayOf)[0] ?? null,
-    hours: [...new Set(hours.map((el) => hourOf(el)!))], hour: chosenHours.size === 1 ? [...chosenHours][0]! : null, stale: hours.some((el) => el.dataset.salud === hourOf(el)),
+    hours: [...new Set(hours.map((el) => hourOf(el)!))], hour: chosenHours.size === 1 ? [...chosenHours][0]! : null, stale: hours.some((el) => el.dataset.sanite === hourOf(el)),
     strange: !hours.length && numbers,
     text: boxes[0] ? (boxes[0].value.trim() ? "written" : "empty") : null, send: last && !moreLast.length ? (off(last) || getComputedStyle(last).pointerEvents === "none" ? "off" : "on") : null,
-    odd: fields.length > boxes.length || boxes.length > 1, pressed: mark.salud === "pressed" ? true : mark.salud === "not pressed" ? false : null,
+    odd: fields.length > boxes.length || boxes.length > 1, pressed: mark.sanite === "pressed" ? true : mark.sanite === "not pressed" ? false : null,
     onVisits: !blank && !sure && !onReason && /\bcit(a|es|as)\b/.test(fold(page)) && !unread, visits: visits.map(({ when, lines }) => ({ when, lines })),
     cards: listed.map(({ when, lines, ways }) => ({ when, lines, cancel: ways.length === 1 })),
     offers: all(main, PRESSED).filter(cancels).length,
@@ -251,12 +251,12 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
 
   /** Notes in the page that its last button was pressed, also by the person. */
   function watchLastButton() {
-    if (mark.salud) return;
-    mark.salud = "not pressed";
+    if (mark.sanite) return;
+    mark.sanite = "not pressed";
     const note = (event: Event) => {
       if (event.type === "click" && !lastButtons(document).some((b) => b.contains(event.target as Node))) return; // As the page is by then: the site can draw it anew.
-      if (mark.salud === "dropped") return event.preventDefault(), event.stopImmediatePropagation();
-      mark.salud = "pressed";
+      if (mark.sanite === "dropped") return event.preventDefault(), event.stopImmediatePropagation();
+      mark.sanite = "pressed";
     };
     addEventListener("click", note, true);
     addEventListener("submit", note, true);
@@ -307,7 +307,7 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
     case "older.month":
       return press(state.month === q.want ? next : undefined); // Pressing twice must not skip a month.
     case "older.day":
-      for (const el of hours) el.dataset.salud = hourOf(el)!; // They stay on screen until the site has those of the new day.
+      for (const el of hours) el.dataset.sanite = hourOf(el)!; // They stay on screen until the site has those of the new day.
       return press(free.find((cell) => dayOf(cell) === q.want)?.querySelector("a") ?? undefined);
     case "older.hour": {
       watchLastButton(); // With an hour chosen, the person can press it at any moment.
@@ -324,25 +324,25 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
       // The patient's own words, as they gave them, whole or not at all. What somebody else wrote there stays. Only "older.send" says what became of it.
       const [box] = boxes;
       if (box && state.pressed === false && !state.busy && !state.popup && !state.odd && state.person === true && !off(box) && !box.readOnly && box.value !== q.want
-        && (!box.value.trim() || box.value === box.dataset.salud) && !(box.maxLength >= 0 && q.want!.length > box.maxLength)) {
+        && (!box.value.trim() || box.value === box.dataset.sanite) && !(box.maxLength >= 0 && q.want!.length > box.maxLength)) {
         box.value = q.want!;
         // What Chrome itself tells the page after somebody wrote there. Nobody knows which of them this site waits for.
         for (const name of ["input", "keyup", "change"]) box.dispatchEvent(new Event(name, { bubbles: true }));
-        box.dataset.salud = box.value; // The site can have cut it. shortcut: only at once, a later cut is taken for the patient's own change, until the real site shows whether it cuts at all.
+        box.dataset.sanite = box.value; // The site can have cut it. shortcut: only at once, a later cut is taken for the patient's own change, until the real site shows whether it cuts at all.
       }
       return { pressed: false };
     }
     case "older.cancel": {
       // Under exactly the visit that the patient saw. It is marked before the press: the question that follows is only answered if it comes from this one.
       const [visit, ...twins] = listed.filter((v) => JSON.stringify(v.lines) === q.want);
-      if (!visit || twins.length || visit.ways.length !== 1 || !state.onVisits || state.person === false || state.busy || state.popup || mark.saludCancels) return { pressed: false };
-      mark.saludCancels = "asked";
+      if (!visit || twins.length || visit.ways.length !== 1 || !state.onVisits || state.person === false || state.busy || state.popup || mark.saniteCancels) return { pressed: false };
+      mark.saniteCancels = "asked";
       return press(visit.ways[0]);
     }
     case "older.cancel.yes": {
       const yes = question();
-      if (!yes || state.busy || state.person === false || mark.saludCancels !== "asked") return { pressed: false };
-      mark.saludCancels = "yes";
+      if (!yes || state.busy || state.person === false || mark.saniteCancels !== "asked") return { pressed: false };
+      mark.saniteCancels = "yes";
       yes.click();
       return { pressed: true };
     }
@@ -353,8 +353,8 @@ export function older(q: OlderQuery, origin: string, out: string): unknown {
       const unsent = state.pressed === false && !state.busy && !state.popup && !state.odd && state.person === true && state.send !== null;
       const right = unsent && (q.want === undefined || JSON.stringify([state.title, state.chosen, state.hour, state.hours, state.centre]) === q.want);
       if (q.op === "older.drop") {
-        const dropped = right && (q.want === undefined || !boxes[0]?.value.trim() || boxes[0].value === boxes[0].dataset.salud); // An AI throws away nothing that the patient wrote.
-        if (dropped) mark.salud = "dropped"; // From this moment on that button does nothing.
+        const dropped = right && (q.want === undefined || !boxes[0]?.value.trim() || boxes[0].value === boxes[0].dataset.sanite); // An AI throws away nothing that the patient wrote.
+        if (dropped) mark.sanite = "dropped"; // From this moment on that button does nothing.
         return { pressed: false, dropped };
       }
       // Only the patient knows why they want the visit, and the button is off until that is written.

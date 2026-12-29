@@ -1,4 +1,4 @@
-// The pages of a PDF as pictures, drawn by macOS itself, or by pdftoppm on Linux. SALUD_TEST_PDFTOPPM=<its path> tries that one on a Mac.
+// The pages of a PDF as pictures, drawn by macOS itself, or by pdftoppm on Linux. SANITE_TEST_PDFTOPPM=<its path> tries that one on a Mac.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { drawPage } from "../src/pictures.ts";
 import { sleep, until } from "./harness.ts";
 import { at, type Extra, pdf, picture, TABLE } from "./pdfs.ts";
 
-const poppler = PRODUCTION.pdftoppm ?? process.env.SALUD_TEST_PDFTOPPM, drawer = poppler || PRODUCTION.osascript;
+const poppler = PRODUCTION.pdftoppm ?? process.env.SANITE_TEST_PDFTOPPM, drawer = poppler || PRODUCTION.osascript;
 const draw = (file: Buffer, page = 1, { by, ...more }: { by?: string; drawMs?: number } = {}, signal?: AbortSignal) => drawPage(file, page, { ...PRODUCTION, ...(poppler ? { pdftoppm: by ?? poppler } : { osascript: by ?? PRODUCTION.osascript }), ...more }, signal);
 const broken = { code: "pdf_broken" };
 
@@ -40,7 +40,7 @@ const facts = (file: Buffer, change: string) => Buffer.from(file.toString("latin
 const locked = (name: string) => readFileSync(new URL(`${name}.pdf`, import.meta.url));
 
 describe("the pages of a report as pictures", { concurrency: 2 }, () => {
-  const folder = mkdtempSync(`${tmpdir()}/salud-pictures-`);
+  const folder = mkdtempSync(`${tmpdir()}/sanite-pictures-`);
   after(() => rmSync(folder, { recursive: true }));
   /** A program in the place of the one that draws. */
   const program = (name: string, text: string) => { const path = `${folder}/${name}`; writeFileSync(path, `#!/bin/sh\n${text}\n`); chmodSync(path, 0o700); return path; };
@@ -147,7 +147,7 @@ describe("the pages of a report as pictures", { concurrency: 2 }, () => {
     const closed = program("closed", `exec /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network* (with send-signal SIGKILL))(deny file-write* (with send-signal SIGKILL))(allow file-write* (subpath "/dev"))' ${drawer} "$@"`);
     if (process.platform === "darwin") assert.deepEqual(await draw(pdf([TABLE + picture(0, 300, 200, 200)]), 1, { by: closed }), await draw(pdf([TABLE + picture(0, 300, 200, 200)])));
     const environment = program("environment", `[ "$(/usr/bin/env | grep -vcE '^(PWD|SHLVL|_)=')" = 0 ] || exit 1; exec ${drawer} "$@"`);
-    process.env.SALUD_SECRET = "x";
+    process.env.SANITE_SECRET = "x";
     assert.equal((await draw(pdf([TABLE]), 1, { by: environment })).pages, 1);
     for (const [name, text] of [["fails", "echo Secret >&2; exit 1"], ["dies", "kill -9 $$"], ["silent", "cat >/dev/null"], ["half", 'cat >/dev/null; echo "1 1547 2189 2.6"; echo 123'], ["wrong", "cat >/dev/null; echo Secret"]])
       await assert.rejects(draw(pdf([TABLE]), 1, { by: program(name!, text!) }), (e: Error) => (assert.deepEqual({ ...e, message: e.message }, { code: "pdf_broken", count: 1, seen: undefined, message: "pdf_broken" }), true));

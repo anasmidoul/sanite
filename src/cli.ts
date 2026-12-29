@@ -4,7 +4,7 @@ import { createInterface } from "node:readline/promises";
 import { ask, exchange, startDaemon } from "./ask.ts";
 import { forServer, type Options } from "./config.ts";
 import { type Canceling, cleanWords, type Command, isBook, isCommand, isList, isSlots, isWords, type PortalLine, type Sent, type Status } from "./daemon.ts";
-import { CHANGING, codeOf, CUT_OFF, ERRORS, messageOf, SaludError } from "./errors.ts";
+import { CHANGING, codeOf, CUT_OFF, ERRORS, messageOf, SaniteError } from "./errors.ts";
 import { hasQuestion, readQuestion } from "./files.ts";
 import type { Agenda, Booking, OpenedReport, Outline, Person, ReadResult, Visits } from "./lms.ts";
 import { readPdf } from "./pdf.ts";
@@ -12,74 +12,74 @@ import type { PageView } from "./portal.ts";
 import { plainWords, type Region, type Section, SECTIONS } from "./regions.ts";
 import { booking, document, EMERGENCY, heading, human, inWindow, json, line, opened, outline, PAGES, pageText, REPORT, sectionList, SITE } from "./render.ts";
 
-const HELP = `salud: see your own public health record in this terminal, and book a visit. For Catalonia and most other regions of Spain
+const HELP = `sanite: see your own public health record in this terminal, and book a visit. For Catalonia and most other regions of Spain
 Unofficial. Not connected to any health service.
 
 START AND FINISH
 
-  salud login andalucia
+  sanite login andalucia
       Opens a Chrome window at the portal of that region. Log in there yourself, then press Enter here.
-      Everything else needs this first. salud regions lists the names.
-  salud login
+      Everything else needs this first. sanite regions lists the names.
+  sanite login
       The same for Catalonia (La Meva Salut).
-  salud status
+  sanite status
       Says whether you are logged in, and for how many more minutes.
-  salud window
+  sanite window
       Shows that Chrome window. The tool keeps it hidden while you don't need it.
       Your next command hides it again.
-  salud logout
+  sanite logout
       Logs you out, closes that Chrome window and deletes its data.
 
 IN ANY REGION BUT CATALONIA
 
-  salud open meds
+  sanite open meds
       Opens that part of the portal and prints the page, with a number on each button. Then it asks what to press.
-      A button that can change something needs your yes. salud open alone lists the parts of your portal.
-      salud meds, salud appointments, salud book and the like do the same.
+      A button that can change something needs your yes. sanite open alone lists the parts of your portal.
+      sanite meds, sanite appointments, sanite book and the like do the same.
 
 The rest of this page is for Catalonia.
 
 SEE YOUR RECORD
 
-  salud meds
+  sanite meds
       The medicines you have prescribed now: dose, dates and who prescribed them.
-  salud meds --previous
+  sanite meds --previous
       The prescriptions that have ended: only their name and end date.
-  salud appointments
+  sanite appointments
       Your next visits: day, hour, place and professional.
-  salud appointments --past
+  sanite appointments --past
       The visits you have already had.
-  salud reports
+  sanite reports
       The list of your reports and lab results of the last two years. Each has a number in front: 1, 2, 3...
       It only lists them. It opens none.
-  salud reports 1
+  sanite reports 1
       Prints the text of report number 1 of that list. For another one, type its number instead of 1.
-  salud reports 1 --window
+  sanite reports 1 --window
       Shows the original of report number 1 in the Chrome window.
-  salud reports --from 2020-01-31
+  sanite reports --from 2020-01-31
       The same list, but from that day on. 31/01/2020 is fine too.
       The numbers can change: always use the numbers of the last list you saw.
-  salud diagnoses
+  sanite diagnoses
       The diagnoses that are active in your record: only their name and since when.
-  salud diagnoses --past
+  sanite diagnoses --past
       The ones that La Meva Salut calls inactive.
-  salud waiting-lists
+  sanite waiting-lists
       The waiting lists for an operation that you are on, with the usual waiting times.
-  salud notifications
+  sanite notifications
       The messages that La Meva Salut has sent you, with their whole text. It opens none of them.
-  salud notifications --window
-      Shows the page with those messages in the Chrome window, also the older page that salud notifications
+  sanite notifications --window
+      Shows the page with those messages in the Chrome window, also the older page that sanite notifications
       cannot read. Nobody knows whether opening that older page marks them as read.
 
 FIND A FREE HOUR
 
-  salud slots
+  sanite slots
       Only looks, and never books. It asks what the visit is for, and shows the free days and hours.
       Under the hours you see the command that books one of them.
 
 BOOK A VISIT
 
-  salud book
+  sanite book
       Goes with you step by step: what the visit is for, then a free day and hour, then you say yes or no.
       You see the centre, the day and the hour before you say yes, and the professional if the site gives the name.
       Nothing is booked before you type yes.
@@ -88,46 +88,46 @@ BOOK A VISIT
       If the tool could not tell whether an earlier visit was booked, this first shows your next visits
       and asks you about it.
 
-  If you already know what you want, you can skip the questions. First run salud slots once after each login,
+  If you already know what you want, you can skip the questions. First run sanite slots once after each login,
   note the number of your reason, and press Enter to stop. Write the day like 2033-01-05 or 05/01/2033.
-  salud slots 4
+  sanite slots 4
       The first free slot for reason number 4, and the free hours of its day.
       For another reason, type its number instead of 4.
-  salud slots 4 2033-01-05
+  sanite slots 4 2033-01-05
       The same, but with the free hours of that day.
-  salud book 4 2033-01-05 09:30
+  sanite book 4 2033-01-05 09:30
       Shows you the visit for reason 4 on that day at that hour, and books it if you type yes.
 
 CANCEL A VISIT
 
-  salud cancel
+  sanite cancel
       Shows the visits on your centre's booking site, asks which one, and cancels it if you type yes.
 
 WITH AN AI PROGRAM
 
-  salud login --ai
-      Like salud login, but an AI program on this Mac may then read your record, and book or cancel a visit for you.
-  salud mcp
+  sanite login --ai
+      Like sanite login, but an AI program on this Mac may then read your record, and book or cancel a visit for you.
+  sanite mcp
       For that AI program, which starts it by itself.
-  salud serve
-      To use salud from your phone or from the web, through this computer. Without anything else it explains how.
+  sanite serve
+      To use sanite from your phone or from the web, through this computer. Without anything else it explains how.
 
 IF SOMETHING DOES NOT WORK
 
-  salud inspect meds
+  sanite inspect meds
       Prints how that page is built, without your data, so that you can report the problem. Also for:
       previous-meds, appointments, past-appointments, reports, notifications, booking
-  salud inspect page
+  sanite inspect page
       The same for the page you have open in the Chrome window. It presses nothing.
 
-Put --json at the end of a list command, such as salud meds --json, for a form that other programs can read.
+Put --json at the end of a list command, such as sanite meds --json, for a form that other programs can read.
 
 Your health data is printed on this screen, and this tool saves it nowhere. If you run it inside an
 AI assistant, the company behind that assistant receives everything printed.`;
 
-/** Without "npm link" there is no "salud" command, so suggestions repeat what the user really typed. */
-const typed = basename(process.argv[1] ?? "") === "salud" ? "salud" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
-const named = (text: string) => text.replace(/\bsalud (?=(login|meds|appointments|reports|diagnoses|waiting-lists|notifications|slots|book|cancel|status|logout|window|inspect|mcp|help|regions|open|page)\b)/g, `${typed} `);
+/** Without "npm link" there is no "sanite" command, so suggestions repeat what the user really typed. */
+const typed = basename(process.argv[1] ?? "") === "sanite" ? "sanite" : `node ${relative(process.cwd(), process.argv[1] ?? "")}`;
+const named = (text: string) => text.replace(/\bsanite (?=(login|meds|appointments|reports|diagnoses|waiting-lists|notifications|slots|book|cancel|status|logout|window|inspect|mcp|help|regions|open|page)\b)/g, `${typed} `);
 
 /** A day or an hour as people write it, in the form of the commands: 5/1/2033 and 9:30 are fine too. */
 const tidy = (word: string) => word
@@ -143,13 +143,13 @@ const tell = (text: string) => process.stderr.write(`${text}\n`);
 const told = new Set<string>();
 const once = (text: string) => (told.has(text) ? "" : (told.add(text), `${text}\n`));
 /** An answer that can send the person to the window, which is out of the way. */
-const sayWindow = (text: string) => { say(text); if (text.includes("Chrome window")) process.stderr.write(once(named("To see the Chrome window: salud window"))); };
+const sayWindow = (text: string) => { say(text); if (text.includes("Chrome window")) process.stderr.write(once(named("To see the Chrome window: sanite window"))); };
 
 export async function main(typedArgs: string[], options: Options): Promise<number> {
   const args = typedArgs.map(tidy);
   try {
     if (args[0] === "serve") return await (await import("./serve.ts")).serveCommand(typedArgs.slice(1), forServer(options));
-    if (process.platform !== "darwin") throw new SaludError("unsupported");
+    if (process.platform !== "darwin") throw new SaniteError("unsupported");
     const command = args.join(" ");
     if (["", "help", "--help", "-h"].includes(command)) return say(named(HELP)), 0;
     if (command === "regions") return say(named(regionList(options))), 0;
@@ -157,7 +157,7 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
       const ai = args.at(-1) === "--ai";
       const wanted = plainWords((ai ? args.slice(1, -1) : args.slice(1)).join(" "));
       const region = wanted ? Object.entries(options.regions).find(([id, r]) => [plainWords(id), plainWords(r.name)].includes(wanted))?.[0] : undefined;
-      if (wanted && !region && !/^catal(unya|onia|una)$/.test(wanted)) throw new SaludError("no_region");
+      if (wanted && !region && !/^catal(unya|onia|una)$/.test(wanted)) throw new SaniteError("no_region");
       return await login(options, ai, region);
     }
     if (["open", "page", "press", "fill", "fill-yes"].includes(args[0]!)) return await portal(typedArgs, options);
@@ -165,30 +165,30 @@ export async function main(typedArgs: string[], options: Options): Promise<numbe
     // Somebody who can answer questions gets the booking step by step. A script gets the list.
     const asks = process.stdin.isTTY && process.stdout.isTTY;
     if (command === "book" && (!asks || hasQuestion(options))) {
-      if (!hasQuestion(options)) return say(messageOf(new SaludError("no_booking"))), 0;
+      if (!hasQuestion(options)) return say(messageOf(new SaniteError("no_booking"))), 0;
       await settle(options);
-      return say(named("Settled. To book another visit: salud book")), 0;
+      return say(named("Settled. To book another visit: sanite book")), 0;
     }
     if (command === "book" || (command === "slots" && asks)) return await guide(options, command === "book");
     if (command === "cancel") return await cancel(options);
     const asJson = args.at(-1) === "--json";
     const name = (asJson ? args.slice(0, -1) : args).join(" ");
-    if (!isCommand(name) || (asJson && !isList(name) && !isSlots(name))) throw new SaludError("usage");
+    if (!isCommand(name) || (asJson && !isList(name) && !isSlots(name))) throw new SaniteError("usage");
     return await (isBook(name) ? book(name, options) : run(name, asJson, options));
   } catch (error) {
     // In a session of another region, the same words open that part of its portal.
     const section = codeOf(error) === "other_region" && PARTS[args.join(" ")];
-    if (section) return portal(["open", section], options).catch((e: unknown) => { tell(`salud: ${named(messageOf(e))}`); return ERRORS[codeOf(e)][0]; });
+    if (section) return portal(["open", section], options).catch((e: unknown) => { tell(`sanite: ${named(messageOf(e))}`); return ERRORS[codeOf(e)][0]; });
     // Once a slot is ready, "book" turns this into "booking_unknown".
-    tell(codeOf(error) === "cancelled" && /^(slots|book)$/.test(args[0]!) ? `\n${stoppedText(options)}` : `salud: ${named(messageOf(error))}`);
+    tell(codeOf(error) === "cancelled" && /^(slots|book)$/.test(args[0]!) ? `\n${stoppedText(options)}` : `sanite: ${named(messageOf(error))}`);
     if (/^(blocked|page_changed|temporary|other_site|session_closed|session_expired)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !hasQuestion(options)) tell(NOTHING);
     if (args[0] === "cancel" && /^(page_changed|list_changed)$/.test(codeOf(error))) tell("Nothing was cancelled.");
     if (codeOf(error) === "no_link" && /^(slots|book)$/.test(args[0]!)) tell("Your centre may not offer online booking in La Meva Salut.");
-    const seen = error instanceof SaludError && error.seen;
+    const seen = error instanceof SaniteError && error.seen;
     if (seen) tell(`If the tool keeps stopping there, report the lines below: they help to fix it. ${REPORT}\n${seen}`);
     // The lines of its first page mostly have words. For any other page its structure helps more.
-    if (/^(page_changed|no_list)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !/\nwords: (?!left out)/.test(seen || "")) tell(named(seen ? "To help more, report also what this prints: salud inspect page" : "You can go on there yourself. To help to fix this, report the check number and what this prints: salud inspect page"));
-    if (codeOf(error) === "old_screen") tell(named(args[0] === "notifications" ? "To see it in the Chrome window: salud notifications --window\nNobody knows whether opening that older page marks your notifications as read." : `You can read that page yourself in the Chrome window: salud window. To help to add it here, ${/^(diagnoses|waiting-lists)$/.test(args[0]!) ? "leave that page open and report what this prints: salud inspect page" : "report what this prints: salud inspect meds (or appointments, or reports)"}`));
+    if (/^(page_changed|no_list)$/.test(codeOf(error)) && /^(slots|book)$/.test(args[0]!) && !/\nwords: (?!left out)/.test(seen || "")) tell(named(seen ? "To help more, report also what this prints: sanite inspect page" : "You can go on there yourself. To help to fix this, report the check number and what this prints: sanite inspect page"));
+    if (codeOf(error) === "old_screen") tell(named(args[0] === "notifications" ? "To see it in the Chrome window: sanite notifications --window\nNobody knows whether opening that older page marks your notifications as read." : `You can read that page yourself in the Chrome window: sanite window. To help to add it here, ${/^(diagnoses|waiting-lists)$/.test(args[0]!) ? "leave that page open and report what this prints: sanite inspect page" : "report what this prints: sanite inspect meds (or appointments, or reports)"}`));
     return ERRORS[codeOf(error)][0];
   }
 }
@@ -198,8 +198,8 @@ const PARTS: Record<string, Section> = { meds: "meds", appointments: "appointmen
 
 const regionList = ({ regions }: Options) => `Log in to the portal of your region:
 
-   salud login ${"catalunya".padEnd(22)}La Meva Salut (salud login alone does the same)
-${Object.entries(regions).map(([id, r]) => `   salud login ${id.padEnd(22)}${r.portal}`).join("\n")}
+   sanite login ${"catalunya".padEnd(22)}La Meva Salut (sanite login alone does the same)
+${Object.entries(regions).map(([id, r]) => `   sanite login ${id.padEnd(22)}${r.portal}`).join("\n")}
 
 Only the one of Catalonia has been tried with a real patient. The others were made from the public pages of each portal,
 so a part may not be found after the login. Then the tool shows the page and its buttons.`;
@@ -208,16 +208,16 @@ so a part may not be found after the login. Then the tool shows the page and its
 async function portal([verb, ...rest]: string[], options: Options): Promise<number> {
   const { region: name } = (await ask("status", options)) as Status;
   const region = Object.values(options.regions).find((r) => r.name === name);
-  if (!region) throw new SaludError("other_region");
+  if (!region) throw new SaniteError("other_region");
   const asks = process.stdin.isTTY && process.stdout.isTTY;
-  if (verb === "open" && !rest.length) { say(named(`${region.portal} (${region.name}). The parts that this tool knows:\n\n${sectionList(region)}\n\nFor example: salud open ${Object.keys(region.sections)[0]}`)); if (!asks) return 0; }
+  if (verb === "open" && !rest.length) { say(named(`${region.portal} (${region.name}). The parts that this tool knows:\n\n${sectionList(region)}\n\nFor example: sanite open ${Object.keys(region.sections)[0]}`)); if (!asks) return 0; }
   const get = async (command: string) => {
     tell(`Reading ${region.portal}. This can take a minute. Please leave the Chrome window alone.`);
-    const view = (await ask(command as PortalLine, options).catch((error: unknown) => { throw CHANGING.test(command) && CUT_OFF.includes(codeOf(error)) ? new SaludError("pressed_unknown") : error; })) as PageView;
+    const view = (await ask(command as PortalLine, options).catch((error: unknown) => { throw CHANGING.test(command) && CUT_OFF.includes(codeOf(error)) ? new SaniteError("pressed_unknown") : error; })) as PageView;
     if (view.pdf && view.pdf !== "other") {
       try {
         say(`The document that opened:\n\n${document(await readPdf(new Uint8Array(Buffer.from(view.pdf, "base64"))), process.stdout.columns || 80)}`);
-      } catch (error) { tell(`salud: ${messageOf(error)} You can see it in the Chrome window: ${named("salud window")}`); }
+      } catch (error) { tell(`sanite: ${messageOf(error)} You can see it in the Chrome window: ${named("sanite window")}`); }
     }
     if (!view.pdf || view.pdf === "other" || view.lines.length || view.missing) sayWindow(pageText(view, region));
     return view;
@@ -243,11 +243,11 @@ async function portal([verb, ...rest]: string[], options: Options): Promise<numb
     } catch (error) {
       if (words && codeOf(error) === "needs_yes") {
         if (!(await isSure(`choose "${words}"`))) { say("Nothing was chosen."); continue; }
-        try { view = await get(`fill-yes ${number} ${view!.stamp} ${cleanWords(words)}`); } catch (e) { tell(`salud: ${named(messageOf(e))}`); }
+        try { view = await get(`fill-yes ${number} ${view!.stamp} ${cleanWords(words)}`); } catch (e) { tell(`sanite: ${named(messageOf(e))}`); }
         continue;
       }
       if (["cancelled", "session_closed", "not_logged_in"].includes(codeOf(error))) throw error;
-      tell(`salud: ${named(messageOf(error))}`);
+      tell(`sanite: ${named(messageOf(error))}`);
     }
   }
 }
@@ -266,7 +266,7 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
   }
   if (name === "status") {
     const { state, minutesLeft, ai, region } = data as Status;
-    say(state === "open" ? `A session is open${region ? ` at the portal of ${region}` : ""}. It stays open for ${Math.ceil(minutesLeft / 60)} h at most. ${region ?? "La Meva Salut"} can end it sooner.${ai ? " An AI program may read it, and book a visit, through salud mcp." : ""}` : state === "not confirmed" ? named("A window is open, but no person was confirmed. Only salud inspect and salud logout work.") : named("A window is open, waiting for you to finish salud login."));
+    say(state === "open" ? `A session is open${region ? ` at the portal of ${region}` : ""}. It stays open for ${Math.ceil(minutesLeft / 60)} h at most. ${region ?? "La Meva Salut"} can end it sooner.${ai ? " An AI program may read it, and book a visit, through sanite mcp." : ""}` : state === "not confirmed" ? named("A window is open, but no person was confirmed. Only sanite inspect and sanite logout work.") : named("A window is open, waiting for you to finish sanite login."));
   } else if (name === "logout") {
     const { lmsLogout } = data as { lmsLogout: boolean | null };
     if (lmsLogout === false) say("The site's own logout could not be confirmed.");
@@ -278,7 +278,7 @@ async function run(name: Command, asJson: boolean, options: Options): Promise<nu
   } else if (isList(name)) {
     const { items } = data as ReadResult;
     if (asJson) say(json(data as ReadResult)); else sayWindow(human(data as ReadResult));
-    if (name.startsWith("reports") && !asJson) say(named(`${items.length ? "\nTo open one, type its number. For number 1:\n   salud reports 1            prints its text here\n   salud reports 1 --window   shows the original in the Chrome window\n" : ""}\nFor older ones, type an earlier first day, for example:\n   salud reports --from 2020-01-31`));
+    if (name.startsWith("reports") && !asJson) say(named(`${items.length ? "\nTo open one, type its number. For number 1:\n   sanite reports 1            prints its text here\n   sanite reports 1 --window   shows the original in the Chrome window\n" : ""}\nFor older ones, type an earlier first day, for example:\n   sanite reports --from 2020-01-31`));
   } else {
     const { menu, list, detail } = data as Outline;
     say(`Structure of "${name.slice(8)}". Text that is not on a fixed list of labels is hidden.\nThe number of similar blocks (x3) can show how many items you have. Read it before you share it.\n`);
@@ -299,9 +299,9 @@ async function report(name: Command, options: Options): Promise<number> {
     return 0;
   } catch (error) {
     if (!codeOf(error).startsWith("pdf_")) throw error;
-    tell(`salud: ${messageOf(error)}\nOpening the original in the Chrome window instead. Please leave that window alone until it is there.`);
+    tell(`sanite: ${messageOf(error)}\nOpening the original in the Chrome window instead. Please leave that window alone until it is there.`);
     const failed = await get(`${name} --window` as Command).then(() => null, (second: unknown) => second);
-    tell(failed ? `salud: ${named(messageOf(failed))}` : "It is open now, in a new tab. Close that tab when you finish. The tool saves no file.");
+    tell(failed ? `sanite: ${named(messageOf(failed))}` : "It is open now, in a new tab. Close that tab when you finish. The tool saves no file.");
     return ERRORS[codeOf(error)][0]; // Of the first failure, which is about this report.
   }
 }
@@ -330,7 +330,7 @@ async function guide(options: Options, books: boolean): Promise<number> {
       const offered = found.older?.link === false ? [] : hours; // Without that site's list of the visits the tool books nothing there.
       const example = found.older?.days.find((d) => d !== date) ?? found.proposal.date;
       const time = offered.includes(chosen) ? chosen : offered[0];
-      if (!books && time) say(named(`\nTo book ${time} on ${date}, stop here and type the line below. For another hour, change its last part.\n   salud book ${number} ${date} ${time}`));
+      if (!books && time) say(named(`\nTo book ${time} on ${date}, stop here and type the line below. For another hour, change its last part.\n   sanite book ${number} ${date} ${time}`));
       const answer = tidy((await prompt(`\nType ${books && offered.length ? `one of these hours, like ${offered[0]}, to go on, or ` : ""}another day, like ${example}, to see its hours. Press Enter to go back: `)).trim());
       if (!answer) break;
       chosen = answer;
@@ -341,7 +341,7 @@ async function guide(options: Options, books: boolean): Promise<number> {
       }
       const other = `slots ${number} ${answer}`;
       if (isSlots(other)) found = await slots(other as Command, options);
-      else if (hours.includes(answer)) sayWindow(messageOf(new SaludError("no_list")));
+      else if (hours.includes(answer)) sayWindow(messageOf(new SaniteError("no_list")));
       else say(/^\d\d:\d\d$/.test(answer) ? `${answer} is not one of the free hours in this list.` : `The tool did not understand that. Type ${books && offered.length ? `an hour of this list, for example ${offered[0]}, or ` : ""}a day from Monday to Friday, from today on, for example ${example}.`);
     }
     if (!found.left) break; // The window shows a page that is now the person's.
@@ -363,7 +363,7 @@ async function settle(options: Options): Promise<void> {
 La Meva Salut can go on showing an older list for about five minutes, and can leave out appointments without a word.
 If you know now whether that visit is booked, type the word settled. You know it if you see it in a list of your visits, or if your centre told you.
 If you do not know, press Enter to stop, and call your centre: `).catch(() => "");
-  if (answer.trim().toLowerCase() !== "settled") throw new SaludError("booking_open");
+  if (answer.trim().toLowerCase() !== "settled") throw new SaniteError("booking_open");
   await ask("book settled", options);
 }
 
@@ -377,8 +377,8 @@ async function book(name: Command, options: Options): Promise<number> {
     return (await ask(name, options).catch((error: unknown) => {
       if (before || !hasQuestion(options)) throw error;
       // The slot was already chosen, and may be on screen.
-      tell(`\nsalud: ${named(messageOf(error))}`);
-      throw new SaludError("booking_unknown");
+      tell(`\nsanite: ${named(messageOf(error))}`);
+      throw new SaniteError("booking_unknown");
     })) as Booking;
   };
   let result: Booking;
@@ -396,19 +396,19 @@ async function book(name: Command, options: Options): Promise<number> {
   const agenda = older ? "the booking site's list of your visits" : "your agenda";
   const terms = (words = "") => `
 ${words && `Your centre will get this reason: ${words}\n\n`}NOTHING IS BOOKED YET.
-- If you type yes, the tool ${words ? "writes that in the site's box, " : ""}presses ${older ? "«Sol·licitar» («Solicitar» in Spanish)" : "«Enviar sol·licitud» («Enviar solicitud» in Spanish)"} and books exactly this visit. ${older ? "To cancel it afterwards: salud cancel" : "It cannot cancel it afterwards: you do that in your agenda."}
+- If you type yes, the tool ${words ? "writes that in the site's box, " : ""}presses ${older ? "«Sol·licitar» («Solicitar» in Spanish)" : "«Enviar sol·licitud» («Enviar solicitud» in Spanish)"} and books exactly this visit. ${older ? "To cancel it afterwards: sanite cancel" : "It cannot cancel it afterwards: you do that in your agenda."}
 - If you type no, or press Ctrl-C, nothing is booked, and the tool leaves that page.
-- You can also press that button yourself in the Chrome window${named(", which salud window shows from another terminal")}.${words && " Look first whether your whole reason is there: the tool writes it only after your yes."} Then press Enter here, and the tool looks at ${agenda}.
+- You can also press that button yourself in the Chrome window${named(", which sanite window shows from another terminal")}.${words && " Look first whether your whole reason is there: the tool writes it only after your yes."} Then press Enter here, and the tool looks at ${agenda}.
 - Do not close this terminal window before you answer: then the tool cannot check whether the visit is booked.
 The session stays open while you read, but not longer than 24 hours after login.
 `;
   const { date, time } = result.proposal!;
   const left = new AbortController();
   // Without this, Ctrl-C while the agenda is read would leave "nothing is booked yet" as the last word.
-  const stopped = () => { tell(`\nsalud: ${named(messageOf(new SaludError("booking_unknown")))}`); process.exit(ERRORS.booking_unknown[0]); };
+  const stopped = () => { tell(`\nsanite: ${named(messageOf(new SaniteError("booking_unknown")))}`); process.exit(ERRORS.booking_unknown[0]); };
   process.once("SIGINT", stopped);
   try {
-    const lost = ask("book hold", options, left.signal).then(() => { throw new SaludError("session_closed"); });
+    const lost = ask("book hold", options, left.signal).then(() => { throw new SaniteError("session_closed"); });
     lost.catch(() => {});
     // Ctrl-C, and the end of the input, are a no.
     const no = (error: unknown) => { if (codeOf(error) !== "cancelled") throw error; return "no"; };
@@ -429,23 +429,23 @@ The session stays open while you read, but not longer than 24 hours after login.
       if (answer !== "yes") {
         tell("\nMaking sure that the last button was not pressed. Please wait a few seconds.");
         if (await ask("book drop", options)) {
-          say(named("\nNOT BOOKED. The last button was not pressed, and the tool has left that page. To choose another visit: salud book"));
+          say(named("\nNOT BOOKED. The last button was not pressed, and the tool has left that page. To choose another visit: sanite book"));
           return ERRORS.cancelled[0];
         }
       }
       tell(`${answer === "yes" ? "Booking it, and then reading" : "Reading"} ${agenda}. This can take a minute or more. Please leave the Chrome window alone.`);
       sent = (await ask(answer === "yes" ? `book send ${name.slice(5)}${words && ` ${words}`}` : "book check", options)) as Sent;
-      if (sent.page === "waits") tell(`\n${PAGES.waits}\n${named("You can try shorter words here. If you wrote in that box yourself, look at it with salud window, in another terminal, and send it there. Enter here stops, and leaves that page.")}`);
+      if (sent.page === "waits") tell(`\n${PAGES.waits}\n${named("You can try shorter words here. If you wrote in that box yourself, look at it with sanite window, in another terminal, and send it there. Enter here stops, and leaves that page.")}`);
     } while (sent.page === "waits");
     const { visit, page } = sent;
-    if (!visit && (page || older)) tell(`\n${page ? PAGES[page] : named("If the Chrome window shows the booking site's own list of your visits, look there: salud appointments can leave such a visit out.")}`);
-    if (!visit) throw new SaludError("booking_unknown");
-    say(`\nBOOKED: ${older ? "the booking site now lists" : "your agenda in La Meva Salut now shows"} a visit on ${date} at ${time} that was not there before.\n   ${visit.map(line).join("\n   ")}${older ? named("\nsalud appointments may not show it. To cancel it: salud cancel") : ""}`);
+    if (!visit && (page || older)) tell(`\n${page ? PAGES[page] : named("If the Chrome window shows the booking site's own list of your visits, look there: sanite appointments can leave such a visit out.")}`);
+    if (!visit) throw new SaniteError("booking_unknown");
+    say(`\nBOOKED: ${older ? "the booking site now lists" : "your agenda in La Meva Salut now shows"} a visit on ${date} at ${time} that was not there before.\n   ${visit.map(line).join("\n   ")}${older ? named("\nsanite appointments may not show it. To cancel it: sanite cancel") : ""}`);
     return 0;
   } catch (error) {
     // From here on nothing that fails may read like "not booked".
-    if (codeOf(error) !== "booking_unknown") tell(`\nsalud: ${named(messageOf(error))}`);
-    throw new SaludError("booking_unknown");
+    if (codeOf(error) !== "booking_unknown") tell(`\nsanite: ${named(messageOf(error))}`);
+    throw new SaniteError("booking_unknown");
   } finally {
     left.abort();
     process.removeListener("SIGINT", stopped);
@@ -461,15 +461,15 @@ async function cancel(options: Options): Promise<number> {
   if (!visits.some((v) => v.cancel)) return 0;
   const number = Number((await prompt("Type the number of the visit to cancel, or press Enter to stop: ")).trim());
   const visit = visits.find((v) => v.number === number);
-  if (!visit) throw new SaludError(number ? "no_cancel" : "cancelled");
-  if (!visit.cancel) throw new SaludError("no_cancel");
+  if (!visit) throw new SaniteError(number ? "no_cancel" : "cancelled");
+  if (!visit.cancel) throw new SaniteError("no_cancel");
   say(`\nTHIS VISIT WILL BE CANCELLED\n   ${shown(visit)}\nThis cannot be undone: the hour goes to somebody else.`);
   if ((await prompt("Type the whole word yes to cancel it, or no to keep it: ")).trim().toLowerCase() !== "yes") return say("Nothing was cancelled."), 0;
   tell("Cancelling. This can take a minute or more. Please leave the Chrome window alone.");
-  const { became } = (await ask(`cancel ${number}-${list}`, options).catch((error: unknown) => { throw CUT_OFF.includes(codeOf(error)) ? new SaludError("cancel_unknown") : error; })) as Canceling;
+  const { became } = (await ask(`cancel ${number}-${list}`, options).catch((error: unknown) => { throw CUT_OFF.includes(codeOf(error)) ? new SaniteError("cancel_unknown") : error; })) as Canceling;
   if (became === "gone") return say("\nCANCELLED. The booking site no longer lists that visit."), 0;
   sayWindow(became === "listed" ? "\nNOT CANCELLED, as far as the booking site shows: it still lists that visit. Look at it in the Chrome window, or call your centre."
-    : "\nNOT CANCELLED YET. The booking site asks or says something that this tool does not answer. Look at the Chrome window and answer it there. Then see what is left with: salud cancel".replace("salud cancel", named("salud cancel")));
+    : "\nNOT CANCELLED YET. The booking site asks or says something that this tool does not answer. Look at the Chrome window and answer it there. Then see what is left with: sanite cancel".replace("sanite cancel", named("sanite cancel")));
   return ERRORS.cancel_unknown[0];
 }
 
@@ -483,9 +483,9 @@ async function prompt(text: string, meanwhile?: Promise<never>): Promise<string>
   await new Promise((r) => { setTimeout(r, 100); });
   process.stdin.off("data", early).pause();
   process.stdin.setRawMode?.(false);
-  if (stopped || process.stdin.readableEnded) throw new SaludError("cancelled");
+  if (stopped || process.stdin.readableEnded) throw new SaniteError("cancelled");
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
-  const closed = new Promise<never>((_, reject) => { terminal.once("close", () => reject(new SaludError("cancelled"))); });
+  const closed = new Promise<never>((_, reject) => { terminal.once("close", () => reject(new SaniteError("cancelled"))); });
   closed.catch(() => {});
   try {
     return await Promise.race([terminal.question(text), closed, ...(meanwhile ? [meanwhile] : [])]);
@@ -496,7 +496,7 @@ async function prompt(text: string, meanwhile?: Promise<never>): Promise<string>
 
 const AI_NOTICE = `
 AI ACCESS, FOR THIS SESSION ONLY
-Any AI program on this Mac that you have connected to "salud mcp" can then read what you can read here:
+Any AI program on this Mac that you have connected to "sanite mcp" can then read what you can read here:
 prescriptions, appointments, the list of reports, the text of a report, diagnoses, waiting lists and notifications.
 It can also look for free slots, which sends La Meva Salut the reason for the visit, and book a visit, with a reason in words that it types for you.
 - Everything it reads goes to the company that runs that AI, under that company's terms. This tool cannot take it back.
@@ -504,38 +504,38 @@ It can also look for free slots, which sends La Meva Salut the reason for the vi
   identity numbers, and a notification or a comment can name you too.
 - THE AI CAN REALLY BOOK A VISIT FOR YOU. It is told to do that only if you ask for that visit, but this tool cannot check it.
   It can also cancel one, and is told to ask you first.
-- The AI cannot log in for you, choose the person, or turn this access on. salud logout ends it.
+- The AI cannot log in for you, choose the person, or turn this access on. sanite logout ends it.
 `;
 
 const regionNotice = (region: Region) => `
 AI ACCESS, FOR THIS SESSION ONLY
-Any AI program on this Mac that you have connected to "salud mcp" can then read the pages of ${region.portal} that you can read, with your name if they show it.
+Any AI program on this Mac that you have connected to "sanite mcp" can then read the pages of ${region.portal} that you can read, with your name if they show it.
 - Everything it reads goes to the company that runs that AI, under that company's terms. This tool cannot take it back.
 - THE AI CAN REALLY PRESS BUTTONS THERE, AND SO BOOK OR CANCEL A VISIT. It is told to ask you first for each button that can change something, but this tool cannot check that it did.
-- It cannot log in for you, or turn this access on. salud logout ends it.
+- It cannot log in for you, or turn this access on. sanite logout ends it.
 `;
 
 const READY = `
 Ready. Now you can type:
-   salud meds            the medicines you have prescribed now
-   salud appointments    your next visits
-   salud reports         your reports and lab results, each with a number
-   salud diagnoses       the diagnoses in your record
-   salud notifications   the messages that La Meva Salut has sent you
-   salud slots           looks for free hours, and books nothing
-   salud book            books a visit, step by step
-   salud cancel          cancels a visit, after your yes
-   salud window          shows the Chrome window
-   salud help            everything else
+   sanite meds            the medicines you have prescribed now
+   sanite appointments    your next visits
+   sanite reports         your reports and lab results, each with a number
+   sanite diagnoses       the diagnoses in your record
+   sanite notifications   the messages that La Meva Salut has sent you
+   sanite slots           looks for free hours, and books nothing
+   sanite book            books a visit, step by step
+   sanite cancel          cancels a visit, after your yes
+   sanite window          shows the Chrome window
+   sanite help            everything else
 Chrome is hidden now, but still open: don't quit it, the tool works there. It comes back by itself when La Meva Salut needs you.
-When you finish: salud logout`;
+When you finish: sanite logout`;
 
 async function login(options: Options, ai: boolean, id?: string): Promise<number> {
   const region = id === undefined ? undefined : options.regions[id];
   const daemon = startDaemon(options, id);
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   // Ctrl-C or the end of input: leaving drops the channel, and the background process then closes everything.
-  const stopped = new Promise<never>((_, reject) => { terminal.once("close", () => reject(new SaludError("cancelled"))); });
+  const stopped = new Promise<never>((_, reject) => { terminal.once("close", () => reject(new SaniteError("cancelled"))); });
   stopped.catch(() => {});
   const question = (text: string) => Promise.race([terminal.question(text), stopped, lost(daemon)]);
   try {
@@ -563,7 +563,7 @@ It then hides that Chrome, and leaves your own Chrome alone. Keep only one tab o
       try {
         if (typed.trim() === "inspect" && !region) {
           await exchange(daemon, "keep");
-          say(named("No person was confirmed. Only salud inspect, salud status and salud logout will work."));
+          say(named("No person was confirmed. Only sanite inspect, sanite status and sanite logout will work."));
           return 0;
         }
         const person = (await Promise.race([exchange(daemon, "attach"), stopped])) as Person;
@@ -572,7 +572,7 @@ It then hides that Chrome, and leaves your own Chrome alone. Keep only one tab o
           const allowed = ai && (await question("Type yes to allow it, or press Enter to go on without AI access: ")).trim().toLowerCase() === "yes";
           await exchange(daemon, allowed ? "confirm ai" : "confirm");
           if (ai) say(allowed ? "\nAI access is on." : "\nAI access stays off.");
-          say(named(`\nReady. Now you can type:\n   salud open            the parts of this portal: ${Object.keys(region.sections).join(", ")}\n   salud open ${(Object.keys(region.sections)[0] ?? "").padEnd(11)}opens one of them\n   salud page            the page that is open in the Chrome window\n   salud window          shows the Chrome window\nWhen you finish: salud logout`));
+          say(named(`\nReady. Now you can type:\n   sanite open            the parts of this portal: ${Object.keys(region.sections).join(", ")}\n   sanite open ${(Object.keys(region.sections)[0] ?? "").padEnd(11)}opens one of them\n   sanite page            the page that is open in the Chrome window\n   sanite window          shows the Chrome window\nWhen you finish: sanite logout`));
           return 0;
         }
         say(`\nRecord open: ${line(person.name)}${person.representedBy === null ? "" : `\n(opened from the account of ${line(person.representedBy)})`}`);
@@ -591,7 +591,7 @@ It then hides that Chrome, and leaves your own Chrome alone. Keep only one tab o
         if (code === "session_closed" || code === "cancelled") throw error;
         tell(`\n${named(messageOf(error))}`);
         // On other pages the tool has let go of the window, and there is nothing to inspect.
-        if ((code === "person_unclear" || code === "blocked") && ((await ask("status", options)) as Status).state === "not confirmed") tell(named("If this keeps happening, type inspect and press Enter: the window stays open for salud inspect only."));
+        if ((code === "person_unclear" || code === "blocked") && ((await ask("status", options)) as Status).state === "not confirmed") tell(named("If this keeps happening, type inspect and press Enter: the window stays open for sanite inspect only."));
       }
     }
   } finally {
@@ -602,4 +602,4 @@ It then hides that Chrome, and leaves your own Chrome alone. Keep only one tab o
   }
 }
 
-const lost = (daemon: ChildProcess) => new Promise<never>((_, reject) => { daemon.once("disconnect", () => reject(new SaludError("session_closed"))); });
+const lost = (daemon: ChildProcess) => new Promise<never>((_, reject) => { daemon.once("disconnect", () => reject(new SaniteError("session_closed"))); });

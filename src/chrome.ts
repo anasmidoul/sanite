@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import type { Options } from "./config.ts";
-import { type ErrorCode, SaludError } from "./errors.ts";
+import { type ErrorCode, SaniteError } from "./errors.ts";
 import type { Live } from "./live.ts";
 import { openProxy } from "./proxy.ts";
 
@@ -71,7 +71,7 @@ export class Chrome {
   /** Opens a visible window at the start page. Nothing is written to the pipe here. */
   static async launch(options: Options, session: string): Promise<Chrome> {
     const binary = options.chrome.find(existsSync);
-    if (!binary) throw new SaludError("chrome_missing");
+    if (!binary) throw new SaniteError("chrome_missing");
     const profile = `${session}/profile`;
     const downloads = `${session}/downloads`;
     mkdirSync(`${profile}/Default`, { recursive: true, mode: 0o700 });
@@ -100,7 +100,7 @@ export class Chrome {
     if (screen) child.once("exit", () => screen.process.kill()).once("error", () => screen.process.kill());
     const chrome = new Chrome(child, options.loadMs);
     const early = await Promise.race([chrome.exited.then(() => true), new Promise<false>((r) => { setTimeout(r, 1000, false); }), new Promise<true>((r) => { child.once("error", () => r(true)); })]);
-    if (early) throw new SaludError("chrome_missing");
+    if (early) throw new SaniteError("chrome_missing");
     return chrome;
   }
 
@@ -114,7 +114,7 @@ export class Chrome {
     writeFileSync(file, Buffer.concat([Buffer.from([255, 255, 0, 0, 0, 0]), part(Buffer.from("MIT-MAGIC-COOKIE-1")), part(randomBytes(16))]), { mode: 0o600 });
     const process = spawn("/usr/bin/Xvfb", ["-displayfd", "3", "-screen", "0", "1400x1100x24", "-nolisten", "tcp", "-nolisten", "local", "-auth", file, "-terminate"], { stdio: ["ignore", "ignore", "ignore", "pipe"] });
     const number = await new Promise<string>((resolve) => { let text = ""; process.once("error", () => resolve("")).once("exit", () => resolve("")); (process.stdio[3] as Readable).on("data", (d: Buffer) => { text += d; if (text.endsWith("\n")) resolve(text.trim()); }); });
-    if (!number) throw new SaludError("chrome_missing");
+    if (!number) throw new SaniteError("chrome_missing");
     return { name: `:${number}`, process };
   }
 
@@ -129,7 +129,7 @@ export class Chrome {
   stopHiding(): void { this.#hider?.kill(); }
 
   #drop(code: ErrorCode) {
-    for (const { reject } of this.#waiting.values()) reject(new SaludError(code));
+    for (const { reject } of this.#waiting.values()) reject(new SaniteError(code));
     this.#waiting.clear();
   }
 
@@ -138,10 +138,10 @@ export class Chrome {
 
   /** Chrome may never answer: a stalled server holds up "navigate", a dead page holds up "evaluate". */
   send(method: string, params: object = {}, sessionId?: string): Promise<any> {
-    if (this.process.exitCode !== null || this.process.signalCode !== null) return Promise.reject(new SaludError("session_closed"));
+    if (this.process.exitCode !== null || this.process.signalCode !== null) return Promise.reject(new SaniteError("session_closed"));
     const id = this.#next++;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { if (this.#waiting.delete(id)) reject(new SaludError("temporary")); }, this.#limit);
+      const timer = setTimeout(() => { if (this.#waiting.delete(id)) reject(new SaniteError("temporary")); }, this.#limit);
       this.#waiting.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
       this.#out.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
     });

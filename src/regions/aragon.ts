@@ -1,6 +1,6 @@
 import type { Region } from "../regions.ts";
 
-const RECORD = "https://www.saludinforma.es/portalsi/web/salud/servicios-prestaciones/carpeta-de-salud";
+const RECORD = "https://www.saludinforma.es/portalsi/web/salud/servicios-prestaciones/carpeta-de-sanite";
 const VISITS = "https://www.saludinforma.es/CitaPreviaTotem/citaprevia/start.htm";
 const GUESSED = "The words of this menu are only known from the page before the login.";
 

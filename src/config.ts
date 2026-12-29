@@ -12,15 +12,15 @@ export interface Options {
   /** The older booking site of primary care, which LMS opens in a tab of its own for some centres. The tool only goes there through LMS. */
   bookingSite: string;
   startUrl: string;
-  /** The other regions, by the name typed after "salud login". */
+  /** The other regions, by the name typed after "sanite login". */
   regions: Record<string, Region>;
   /** The one of this session. None: La Meva Salut, in Catalonia. */
   region?: Region;
   /** Private folder that holds the session. */
   base: string;
-  /** Only for "salud serve", on a Mac: the folder of the other commands, which can be in use too. A booking that may have been sent is remembered for both. */
+  /** Only for "sanite serve", on a Mac: the folder of the other commands, which can be in use too. A booking that may have been sent is remembered for both. */
   localBase?: string;
-  /** The same for "salud serve". It also keeps there which AI programs may come in. */
+  /** The same for "sanite serve". It also keeps there which AI programs may come in. */
   serveBase: string;
   chrome: string[];
   chromeArgs: string[];
@@ -45,7 +45,7 @@ export interface Options {
   osascript: string;
   /** The program of Linux for that. Undefined: macOS does it. */
   pdftoppm?: string;
-  /** Only for "salud serve": its owner is somewhere else and sees Chrome as pictures, and no page of it reaches what is near this computer. "near": what it may reach there all the same, and "far": whether it reaches the internet. Only the tests and the demo change them. */
+  /** Only for "sanite serve": its owner is somewhere else and sees Chrome as pictures, and no page of it reaches what is near this computer. "near": what it may reach there all the same, and "far": whether it reaches the internet. Only the tests and the demo change them. */
   remote?: { near: string[]; far: boolean };
   drawMs: number;
   /** How long LMS must keep saying "nothing here" before the tool believes it. */
@@ -60,8 +60,8 @@ export const PRODUCTION: Options = {
   bookingSite: "https://citasalut.gencat.cat/PPM/",
   startUrl: "https://lamevasalut.gencat.cat/v2",
   regions: REGIONS,
-  base: `${homedir()}/Library/Caches/salud-cli`,
-  serveBase: `${homedir()}/${process.platform === "darwin" ? "Library/Caches" : ".cache"}/salud-serve`,
+  base: `${homedir()}/Library/Caches/sanite`,
+  serveBase: `${homedir()}/${process.platform === "darwin" ? "Library/Caches" : ".cache"}/sanite-serve`,
   chrome: [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     `${homedir()}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
@@ -89,5 +89,5 @@ export const PRODUCTION: Options = {
 /** The same tool for the portal of another region. */
 export const forRegion = (options: Options, id: string | undefined): Options => (id === undefined ? options : { ...options, region: options.regions[id]!, startUrl: options.regions[id]!.start });
 
-/** What "salud serve" uses: a session of its own, beside the one of the other commands, that never lasts longer than the portals keep one. */
+/** What "sanite serve" uses: a session of its own, beside the one of the other commands, that never lasts longer than the portals keep one. */
 export const forServer = (options: Options): Options => ({ ...options, base: options.serveBase, localBase: process.platform === "darwin" ? (options.localBase ?? options.base) : options.serveBase, remote: options.remote ?? { near: [], far: true }, totalMs: Math.min(options.totalMs, 60 * 60_000) });
